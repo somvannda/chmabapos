@@ -95,8 +95,9 @@ async def test_serial_units_are_the_stock_and_balances_cannot_disagree() -> None
 
         inventory_row = await _inventory_row(client, headers, product_id)
         assert {row["name"]: row["on_hand"] for row in inventory_row["variants"]} == {"128GB": 3, "256GB": 2}
-        # Variant stock lives on the variants, not the product row.
-        assert inventory_row["on_hand"] == 0
+        # The product-level on_hand surfaces the summed variant stock so every
+        # consumer (catalogue, inventory, purchasing) agrees on the unit count.
+        assert inventory_row["on_hand"] == 5
 
         # The till reports the same unit counts.
         search = await client.get(f"/api/v1/pos/search?q={catalog_row['sku']}", headers=headers)

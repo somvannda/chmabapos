@@ -607,8 +607,50 @@ function LiveDashboardView({ workspace, products, inventory, report, onNavigate,
         </div>)}</div>}
       </section>)}
     </div>
+    <PinnedReports onNavigate={onNavigate} />
     <p className="mt-4 text-[10px] text-[#a1a2ab]">Projections are estimates based on the selected period. Sales figures cover paid orders only.</p>
   </div>;
+}
+
+function PinnedReports({ onNavigate }) {
+  const [pinned, setPinned] = useState([]);
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem("chmaba.pinned_reports");
+      setPinned(raw ? JSON.parse(raw) : []);
+    } catch {
+      setPinned([]);
+    }
+  }, []);
+  if (!pinned.length) return null;
+  const unpin = (id) => {
+    const next = pinned.filter((p) => p.id !== id);
+    setPinned(next);
+    localStorage.setItem("chmaba.pinned_reports", JSON.stringify(next));
+  };
+  return (
+    <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      {pinned.map((r) => (
+        <section key={r.id} className="card-border surface-shadow rounded-2xl bg-white p-4 dark:border-[#33343a] dark:bg-[#1f2025]">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <p className="truncate text-sm font-extrabold dark:text-[#e4e4e8]">{r.name}</p>
+              <p className="mt-1 text-[10px] text-[#999aa4]">{(r.metrics || []).join(", ")} by {(r.dimensions || []).join(", ")}</p>
+            </div>
+            <IconButton label="Unpin" onClick={() => unpin(r.id)}><X size={13} /></IconButton>
+          </div>
+          <div className="mt-3 flex flex-wrap gap-1">
+            {r.filters && Object.entries(r.filters).filter(([, v]) => v).map(([k, v]) => (
+              <Badge key={k} tone="neutral">{k}: {String(v).slice(0, 18)}</Badge>
+            ))}
+            {r.topN && <Badge tone="violet">top {r.topN}</Badge>}
+            {r.compare && <Badge tone="green">vs prev</Badge>}
+          </div>
+          <button onClick={() => onNavigate && onNavigate("reports")} className="mt-3 w-full rounded-lg bg-[#17181c] py-1.5 text-[11px] font-bold text-white">Open report</button>
+        </section>
+      ))}
+    </div>
+  );
 }
 
 function LiveAuditView({ token, notify }) {  const [logs, setLogs] = useState([]);  const [loading, setLoading] = useState(true);  const [error, setError] = useState("");  useEffect(() => {    (async () => { try { setLogs(await api.auditLogs(token)); } catch (requestError) { setError(requestError.message || "Could not load activity"); } finally { setLoading(false); } })();  }, [token]);  return <div className="mx-auto max-w-[1460px] p-5 lg:p-8"><div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end"><div><h2 className="text-2xl font-extrabold tracking-[-.05em]">Activity</h2><p className="mt-1 text-sm text-[#898a95]">Recent changes made by your team across the workspace.</p></div><Badge tone="green" dot>Audited</Badge></div>{error && <p className="mt-5 rounded-xl border border-[#ffd7d2] bg-[#fff5f3] px-3 py-2.5 text-xs text-[#c2564b]">{error}</p>}<div className="mt-7 rounded-2xl border border-[#e9e9ef] bg-white p-4 sm:p-6"><div className="app-scrollbar overflow-x-auto"><table className="mobile-table w-full border-collapse text-left"><thead><tr className="border-y border-[#f0f0f3] text-[10px] font-bold uppercase tracking-wide text-[#a1a2ab]"><th className="py-3 pl-2 font-bold">When</th><th className="px-4 py-3 font-bold">Who</th><th className="px-4 py-3 font-bold">Action</th><th className="px-4 py-3 font-bold">Details</th></tr></thead><tbody>{logs.length === 0 && !loading && <tr><td colSpan="4" className="py-14 text-center text-sm text-[#92939d]">No activity recorded yet.</td></tr>}{logs.map((entry) => <tr key={entry.id} className="border-b border-[#f2f2f5] last:border-0"><td className="py-3.5 pl-2 text-xs text-[#92939d]">{formatDateTime(entry.created_at)}</td><td className="px-4 py-3.5 text-xs font-extrabold text-[#34353d]">{entry.actor}</td><td className="px-4 py-3.5"><Badge tone="violet">{entry.action}</Badge> <span className="ml-1 text-[10px] text-[#a1a2ab]">{entry.entity_type}</span></td><td className="px-4 py-3.5 text-xs text-[#656670]">{Object.entries(entry.details || {}).map(([key, value]) => `${key}: ${value}`).join(" · ")}</td></tr>)}</tbody></table></div></div></div>;}

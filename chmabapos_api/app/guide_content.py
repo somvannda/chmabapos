@@ -3118,7 +3118,7 @@ GUIDES: Final[list[dict[str, Any]]] = [
                     "Choose the supplier and add a note.",
                     "Create the order and check it under Open orders.",
                 ],
-                "tip": "If no supplier price is on file, the unit cost you type becomes the cost used for margin.",
+                "tip": "If no matching supplier offer is on file, the unit cost you type becomes the cost used for margin.",
             },
             {
                 "heading": "Receive the delivery",

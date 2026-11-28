@@ -154,6 +154,7 @@ from app.schemas import (
     BillingReceiptRead,
     BillingScheduleRequest,
     CategoryCreateRequest,
+    CategoryMarginRow,
     CategoryUpdateRequest,
     CategoryRead,
     CompanyCurrencyRead,
@@ -316,6 +317,12 @@ from app.schemas import (
     ApprovalRequestRead,
     default_approval_policy,
     MarginReport,
+    CustomReportRow,
+    CustomReportResponse,
+    CustomReportAIRequest,
+    CustomReportAIResponse,
+    CustomReportInsightsRequest,
+    CustomReportInsightsResponse,
     ConditionBatteryBucket,
     ConditionGradeMarginRow,
     ConditionOnHandRow,
@@ -390,6 +397,7 @@ from app.schemas import (
     SupportTicketAiDraftRequest,
     TokenResponse,
     UserRead,
+    VariantMarginRow,
     VariantStockTransferRequest,
     VerifyEmailRequest,
     WorkspaceRead,
@@ -542,7 +550,7 @@ def product_read(product: Product, balance: InventoryBalance | None = None, vari
         created_at=product.created_at,
         updated_at=product.updated_at,
         category=CategoryRead.model_validate(product.category) if product.category else None,
-        on_hand=balance.on_hand if balance else 0,
+        on_hand=sum((variant.on_hand or 0) for variant in (variants or [])) if variants else (balance.on_hand if balance else 0),
         reorder_point=balance.reorder_point if balance else 10,
         variants=variants or [],
     )
@@ -4643,6 +4651,12 @@ async def list_products(
                     variant.on_hand = float(serial_by_variant.get(variant.id, Decimal("0")))
             else:
                 read.on_hand = float(serial_by_product.get(read.id, Decimal("0")))
+    # Variant products keep their stock per variant; surface the summed total
+    # at the product level so every consumer (catalogue, inventory, purchasing)
+    # agrees on how many units are available instead of some showing 0.
+    for read in reads:
+        if read.variants:
+            read.on_hand = sum((variant.on_hand or 0) for variant in read.variants)
     return reads
 
 
@@ -7252,6 +7266,11 @@ async def inventory_for_product(db: AsyncSession, store_id: UUID, product: Produ
                 variant_on_hand = serial_by_variant.get(variant.id, Decimal("0"))
             variant_reorder = variant_balance.reorder_point if variant_balance else 10
             variant_rows.append(InventoryVariantRead(variant_id=variant.id, name=variant.name, sku=variant.sku, on_hand=float(variant_on_hand), reorder_point=variant_reorder, status=stock_state(variant_on_hand, variant_reorder), price=variant.price, cost_price=variant.cost_price))
+        # A variant product keeps its stock per variant and leaves the product-level
+        # balance at zero. Surface the summed variant stock at the product level so
+        # every consumer (purchase order dropdown, inventory page, products page)
+        # agrees on how many units are available, instead of some showing 0.
+        on_hand = sum((Decimal(str(row.on_hand)) for row in variant_rows), Decimal("0"))
     elif product.track_serials:
         # A tracked product without variants keeps its units on the product row.
         on_hand = serial_by_product.get(product.id, Decimal("0"))
@@ -7264,10 +7283,9 @@ async def list_inventory(context: StoreContext = Depends(get_store_context), db:
     inventory = [await inventory_for_product(db, context.store.id, product) for product in products]
 
     def effective_status(item: InventoryRead) -> str:
-        # A variant product keeps its stock per variant and leaves the
-        # product-level balance at zero, so judge the summed variant stock.
-        quantity = sum(variant.on_hand for variant in item.variants) if item.variants else item.on_hand
-        return stock_state(quantity, item.reorder_point or 10)
+        # on_hand already reflects summed variant stock for variant products,
+        # so a single check covers both variant and non-variant products.
+        return stock_state(item.on_hand, item.reorder_point or 10)
 
     return [item for item in inventory if not low_stock or effective_status(item) in {"low", "out"}]
 
@@ -11270,8 +11288,13 @@ async def report_margin(
     variant_ids = {item.variant_id for order in orders for item in order.items if item.variant_id}
     product_costs = {pid: cost for pid, cost in (await db.execute(select(Product.id, Product.cost_price).where(Product.id.in_(product_ids)))).all()} if product_ids else {}
     variant_costs = {vid: cost for vid, cost in (await db.execute(select(ProductVariant.id, ProductVariant.cost_price).where(ProductVariant.id.in_(variant_ids)))).all()} if variant_ids else {}
+    product_categories = {pid: cat_id for pid, cat_id in (await db.execute(select(Product.id, Product.category_id).where(Product.id.in_(product_ids)))).all()} if product_ids else {}
+    category_ids = {cid for cid in product_categories.values() if cid}
+    category_names = {cid: name for cid, name in (await db.execute(select(Category.id, Category.name).where(Category.id.in_(category_ids)))).all()} if category_ids else {}
     rows: dict[str, dict] = {}
     combos: dict[str, dict] = {}
+    by_variant: dict[str, dict] = {}
+    by_category: dict[str, dict] = {}
     for order in orders:
         order_subtotal = order.subtotal or Decimal("0.00")
         for item in order.items:
@@ -11292,17 +11315,31 @@ async def report_margin(
             entry["revenue"] += line_revenue
             if item.cost_price is not None:
                 # Cost frozen at fulfillment — historical margin is immutable.
-                entry["cost"] += item.cost_price * item.quantity
-                continue
-            serials = list(item.serials or [])
-            serial_costs = [serial.cost_price for serial in serials if serial.cost_price is not None]
-            if serials and len(serial_costs) == len(serials):
-                entry["cost"] += sum(serial_costs, Decimal("0"))
+                line_cost = item.cost_price * item.quantity
             else:
-                unit_cost = variant_costs.get(item.variant_id) if item.variant_id else None
-                if unit_cost is None:
-                    unit_cost = product_costs.get(item.product_id)
-                entry["cost"] += (unit_cost or Decimal("0")) * item.quantity
+                serials = list(item.serials or [])
+                serial_costs = [serial.cost_price for serial in serials if serial.cost_price is not None]
+                if serials and len(serial_costs) == len(serials):
+                    line_cost = sum(serial_costs, Decimal("0"))
+                else:
+                    unit_cost = variant_costs.get(item.variant_id) if item.variant_id else None
+                    if unit_cost is None:
+                        unit_cost = product_costs.get(item.product_id)
+                    line_cost = (unit_cost or Decimal("0")) * item.quantity
+            entry["cost"] += line_cost
+
+            if item.variant_id:
+                variant_entry = by_variant.setdefault(str(item.variant_id), {"product_id": item.product_id, "product_name": item.product_name, "variant_name": item.variant_name or item.product_name, "sku": item.sku, "quantity": Decimal("0"), "revenue": Decimal("0"), "cost": Decimal("0")})
+                variant_entry["quantity"] += item.quantity
+                variant_entry["revenue"] += line_revenue
+                variant_entry["cost"] += line_cost
+
+            category_id = product_categories.get(item.product_id)
+            category_key = str(category_id) if category_id else "uncategorized"
+            category_entry = by_category.setdefault(category_key, {"category_id": category_id, "name": category_names.get(category_id, "Uncategorized") if category_id else "Uncategorized", "quantity": Decimal("0"), "revenue": Decimal("0"), "cost": Decimal("0")})
+            category_entry["quantity"] += item.quantity
+            category_entry["revenue"] += line_revenue
+            category_entry["cost"] += line_cost
 
     def margin_percent(margin: Decimal, revenue: Decimal) -> float:
         return float((margin / revenue * Decimal("100")).quantize(Decimal("0.01"))) if revenue > 0 else 0.0
@@ -11324,7 +11361,319 @@ async def report_margin(
             combo_uuid = None
         combo_rows.append(ComboMarginRow(combo_id=combo_uuid, combo_name=entry["name"], quantity=float(entry["quantity"]), revenue=entry["revenue"].quantize(Decimal("0.01")), cost=entry["cost"].quantize(Decimal("0.01")), margin=margin.quantize(Decimal("0.01")), margin_percent=margin_percent(margin, entry["revenue"])))
     combo_rows.sort(key=lambda row: row.margin, reverse=True)
-    return MarginReport(from_date=start_date, to_date=end_date, currency_code=context.store.currency_code, revenue=total_revenue.quantize(Decimal("0.01")), cost=total_cost.quantize(Decimal("0.01")), margin=total_margin.quantize(Decimal("0.01")), margin_percent=margin_percent(total_margin, total_revenue), rows=report_rows, combos=combo_rows)
+    variant_rows = []
+    for variant_id, entry in by_variant.items():
+        margin = entry["revenue"] - entry["cost"]
+        variant_rows.append(VariantMarginRow(product_id=entry["product_id"], product_name=entry["product_name"], variant_id=UUID(variant_id), variant_name=entry["variant_name"], sku=entry["sku"], quantity=float(entry["quantity"]), revenue=entry["revenue"].quantize(Decimal("0.01")), cost=entry["cost"].quantize(Decimal("0.01")), margin=margin.quantize(Decimal("0.01")), margin_percent=margin_percent(margin, entry["revenue"])))
+    variant_rows.sort(key=lambda row: row.margin, reverse=True)
+    category_rows = []
+    for key, entry in by_category.items():
+        margin = entry["revenue"] - entry["cost"]
+        category_rows.append(CategoryMarginRow(category_id=entry["category_id"], category_name=entry["name"], quantity=float(entry["quantity"]), revenue=entry["revenue"].quantize(Decimal("0.01")), cost=entry["cost"].quantize(Decimal("0.01")), margin=margin.quantize(Decimal("0.01")), margin_percent=margin_percent(margin, entry["revenue"])))
+    category_rows.sort(key=lambda row: row.margin, reverse=True)
+    return MarginReport(from_date=start_date, to_date=end_date, currency_code=context.store.currency_code, revenue=total_revenue.quantize(Decimal("0.01")), cost=total_cost.quantize(Decimal("0.01")), margin=total_margin.quantize(Decimal("0.01")), margin_percent=margin_percent(total_margin, total_revenue), rows=report_rows, combos=combo_rows, by_variant=variant_rows, by_category=category_rows)
+
+
+_CUSTOM_REPORT_METRICS = {"revenue", "cost", "margin", "margin_percent", "quantity", "transactions", "items_sold", "avg_unit_price"}
+_CUSTOM_REPORT_DIMENSIONS = {"product", "category", "variant", "day", "payment_method", "order_type", "source"}
+_CUSTOM_REPORT_FILTERS = {"category", "product", "payment_method", "order_type", "source"}
+
+
+def _aggregate_custom_report(orders, requested_metrics, requested_dims, product_categories, category_names, product_names, variant_names, filters):
+    buckets: dict[str, dict] = {}
+
+    def bucket_key(order, item):
+        parts, label_parts = [], []
+        for dim in requested_dims:
+            if dim == "product":
+                pid = item.product_id if item else None
+                parts.append(str(pid)); label_parts.append(product_names.get(pid, item.product_name if item else "Unknown"))
+            elif dim == "category":
+                pid = item.product_id if item else None
+                cid = product_categories.get(pid)
+                parts.append(str(cid)); label_parts.append(category_names.get(cid, "Uncategorized") if cid else "Uncategorized")
+            elif dim == "variant":
+                vid = item.variant_id if item else None
+                parts.append(str(vid)); label_parts.append(variant_names.get(vid, item.variant_name if item else "N/A") or "N/A")
+            elif dim == "day":
+                ts = order.paid_at or order.created_at
+                parts.append(ts.date().isoformat()); label_parts.append(ts.date().isoformat())
+            elif dim == "payment_method":
+                methods = ",".join(sorted({t.method for t in order.tenders})) or "unknown"
+                parts.append(methods); label_parts.append(methods)
+            elif dim == "order_type":
+                parts.append(order.order_type or "unknown"); label_parts.append(order.order_type or "unknown")
+            elif dim == "source":
+                parts.append(order.source or "pos"); label_parts.append(order.source or "pos")
+        return ("|".join(parts), " · ".join(label_parts))
+
+    def order_passes(order):
+        if filters.get("payment_methods"):
+            order_methods = {t.method for t in order.tenders}
+            if not order_methods.intersection(filters["payment_methods"]):
+                return False
+        if filters.get("order_types") and (order.order_type or "takeaway") not in filters["order_types"]:
+            return False
+        if filters.get("sources") and (order.source or "pos") not in filters["sources"]:
+            return False
+        return True
+
+    def item_passes(item):
+        if filters.get("category_ids") and product_categories.get(item.product_id) not in filters["category_ids"]:
+            return False
+        if filters.get("product_ids") and item.product_id not in filters["product_ids"]:
+            return False
+        return True
+
+    order_level_only = any(dim in ("payment_method", "order_type", "source", "day") for dim in requested_dims) and not any(dim in ("product", "category", "variant") for dim in requested_dims)
+
+    for order in orders:
+        if not order_passes(order):
+            continue
+        order_subtotal = order.subtotal or Decimal("0.00")
+        if order_level_only:
+            key, label = bucket_key(order, None)
+            entry = buckets.setdefault(key, {"label": label, "revenue": Decimal("0"), "cost": Decimal("0"), "quantity": Decimal("0"), "transactions": set(), "units": Decimal("0"), "unit_prices": Decimal("0")})
+            entry["revenue"] += order.subtotal - (order.discount or Decimal("0"))
+            entry["transactions"].add(order.id)
+            for item in order.items:
+                if item.combo_id or item.combo_name or not item_passes(item):
+                    continue
+                if item.cost_price is not None:
+                    entry["cost"] += item.cost_price * item.quantity
+                entry["quantity"] += item.quantity
+                entry["units"] += item.quantity
+                entry["unit_prices"] += item.unit_price * item.quantity
+            continue
+        for item in order.items:
+            if item.combo_id or item.combo_name or not item_passes(item):
+                continue
+            discount_share = (order.discount * item.line_total / order_subtotal) if order_subtotal > 0 and order.discount else Decimal("0.00")
+            line_revenue = item.line_total - discount_share
+            key, label = bucket_key(order, item)
+            entry = buckets.setdefault(key, {"label": label, "revenue": Decimal("0"), "cost": Decimal("0"), "quantity": Decimal("0"), "transactions": set(), "units": Decimal("0"), "unit_prices": Decimal("0")})
+            entry["revenue"] += line_revenue
+            entry["quantity"] += item.quantity
+            entry["units"] += item.quantity
+            entry["unit_prices"] += item.unit_price * item.quantity
+            if item.cost_price is not None:
+                entry["cost"] += item.cost_price * item.quantity
+            entry["transactions"].add(order.id)
+
+    def margin_pct(margin, revenue):
+        return float((margin / revenue * Decimal("100")).quantize(Decimal("0.01"))) if revenue > 0 else 0.0
+
+    rows = []
+    totals = {"revenue": Decimal("0"), "cost": Decimal("0"), "margin": Decimal("0"), "quantity": Decimal("0"), "items_sold": Decimal("0"), "transactions": 0}
+    for key, entry in buckets.items():
+        revenue = entry["revenue"]; cost = entry["cost"]; margin = revenue - cost
+        qty = entry["quantity"]; units = entry["units"]; txns = len(entry["transactions"])
+        avg_price = (entry["unit_prices"] / units).quantize(Decimal("0.01")) if units > 0 else Decimal("0.00")
+        totals["revenue"] += revenue; totals["cost"] += cost; totals["margin"] += margin
+        totals["quantity"] += qty; totals["items_sold"] += units; totals["transactions"] += txns
+        rows.append(CustomReportRow(key=key, label=entry["label"], quantity=float(qty), revenue=revenue.quantize(Decimal("0.01")), cost=cost.quantize(Decimal("0.01")), margin=margin.quantize(Decimal("0.01")), margin_percent=margin_pct(margin, revenue), transactions=txns, items_sold=float(units), avg_unit_price=avg_price))
+    return rows, totals
+
+
+@router.get("/reports/custom", response_model=CustomReportResponse, tags=["reports"])
+async def report_custom(
+    context: StoreContext = Depends(get_store_context_read),
+    db: AsyncSession = Depends(get_db),
+    from_date: date | None = Query(default=None),
+    to_date: date | None = Query(default=None),
+    metrics: str = Query(default="revenue,quantity"),
+    group_by: str = Query(default="product"),
+    categories: str = Query(default=None),
+    products: str = Query(default=None),
+    payment_methods: str = Query(default=None),
+    order_types: str = Query(default=None),
+    sources: str = Query(default=None),
+    sort_by: str = Query(default=None),
+    sort_dir: str = Query(default="desc"),
+    top_n: int | None = Query(default=None, ge=1, le=500),
+    compare: bool = Query(default=False),
+) -> CustomReportResponse:
+    await require_plan_feature(db, context.membership.company_id, "advanced_reports")
+    start_date, end_date, start_at, end_at = _report_window(context.store, from_date, to_date)
+    requested_metrics = [m.strip() for m in metrics.split(",") if m.strip() in _CUSTOM_REPORT_METRICS] or ["revenue", "quantity"]
+    requested_dims = [d.strip() for d in group_by.split(",") if d.strip() in _CUSTOM_REPORT_DIMENSIONS] or ["product"]
+    filters = {
+        "category_ids": set(categories.split(",")) if categories else set(),
+        "product_ids": set(products.split(",")) if products else set(),
+        "payment_methods": set(payment_methods.split(",")) if payment_methods else set(),
+        "order_types": set(order_types.split(",")) if order_types else set(),
+        "sources": set(sources.split(",")) if sources else set(),
+    }
+    sort_metric = sort_by if sort_by in _CUSTOM_REPORT_METRICS else requested_metrics[0]
+    sort_key_map = {"revenue": "revenue", "cost": "cost", "margin": "margin", "quantity": "quantity", "transactions": "transactions", "items_sold": "items_sold", "avg_unit_price": "avg_unit_price", "margin_percent": "margin_percent"}
+    sort_field = sort_key_map.get(sort_metric, "revenue")
+
+    async def run_window(s_at, e_at):
+        orders = (await db.execute(select(Order).where(Order.store_id == context.store.id, Order.status == "paid", func.coalesce(Order.paid_at, Order.created_at) >= s_at, func.coalesce(Order.paid_at, Order.created_at) < e_at).options(selectinload(Order.items), selectinload(Order.tenders)))).scalars().unique().all()
+        pids = {item.product_id for order in orders for item in order.items}
+        vids = {item.variant_id for order in orders for item in order.items if item.variant_id}
+        prod_cats = {pid: cat for pid, cat in (await db.execute(select(Product.id, Product.category_id).where(Product.id.in_(pids)))).all()} if pids else {}
+        cids = {c for c in prod_cats.values() if c}
+        cat_names = {cid: name for cid, name in (await db.execute(select(Category.id, Category.name).where(Category.id.in_(cids)))).all()} if cids else {}
+        prod_names = {pid: name for pid, name in (await db.execute(select(Product.id, Product.name).where(Product.id.in_(pids)))).all()} if pids else {}
+        var_names = {vid: name for vid, name in (await db.execute(select(ProductVariant.id, ProductVariant.name).where(ProductVariant.id.in_(vids)))).all()} if vids else {}
+        resolved_filters = dict(filters)
+        if filters.get("category_ids"):
+            name_to_id = {n.lower(): cid for cid, n in cat_names.items()}
+            resolved = set()
+            for raw in filters["category_ids"]:
+                if raw in cids:
+                    resolved.add(raw)
+                elif name_to_id.get(raw.lower()):
+                    resolved.add(name_to_id[raw.lower()])
+            resolved_filters["category_ids"] = resolved
+        if filters.get("product_ids"):
+            name_to_id = {n.lower(): pid for pid, n in prod_names.items()}
+            resolved = set()
+            for raw in filters["product_ids"]:
+                if raw in pids:
+                    resolved.add(raw)
+                elif name_to_id.get(raw.lower()):
+                    resolved.add(name_to_id[raw.lower()])
+            resolved_filters["product_ids"] = resolved
+        return _aggregate_custom_report(orders, requested_metrics, requested_dims, prod_cats, cat_names, prod_names, var_names, resolved_filters)
+
+    rows, totals = await run_window(start_at, end_at)
+    rows.sort(key=lambda r: float(getattr(r, sort_field)), reverse=(sort_dir != "asc"))
+    if top_n:
+        rows = rows[:top_n]
+    totals_out = {k: (v.quantize(Decimal("0.01")) if isinstance(v, Decimal) else Decimal(v)) for k, v in totals.items()}
+
+    prev_rows, prev_totals = [], {}
+    prev_start = prev_end = None
+    if compare:
+        window_days = (end_date - start_date).days + 1
+        prev_end = start_date - timedelta(days=1)
+        prev_start = prev_end - timedelta(days=window_days - 1)
+        prev_start_at = datetime.combine(prev_start, datetime.min.time(), tzinfo=timezone.utc)
+        prev_end_at = datetime.combine(prev_end + timedelta(days=1), datetime.min.time(), tzinfo=timezone.utc)
+        prev_rows, prev_totals_raw = await run_window(prev_start_at, prev_end_at)
+        prev_rows.sort(key=lambda r: float(getattr(r, sort_field)), reverse=(sort_dir != "asc"))
+        if top_n:
+            prev_rows = prev_rows[:top_n]
+        prev_totals = {k: (v.quantize(Decimal("0.01")) if isinstance(v, Decimal) else Decimal(v)) for k, v in prev_totals_raw.items()}
+
+    filters_out = {
+        "categories": sorted(filters["category_ids"]),
+        "products": sorted(filters["product_ids"]),
+        "payment_methods": sorted(filters["payment_methods"]),
+        "order_types": sorted(filters["order_types"]),
+        "sources": sorted(filters["sources"]),
+    }
+    return CustomReportResponse(from_date=start_date, to_date=end_date, currency_code=context.store.currency_code, metrics=requested_metrics, group_by=requested_dims, sort_by=sort_metric, sort_dir=sort_dir, top_n=top_n, filters=filters_out, rows=rows, totals=totals_out, previous_from_date=prev_start, previous_to_date=prev_end, previous_rows=prev_rows, previous_totals=prev_totals)
+
+
+@router.post("/reports/custom/ai", response_model=CustomReportAIResponse, tags=["reports"])
+async def report_custom_ai(
+    context: StoreContext = Depends(get_store_context_read),
+    db: AsyncSession = Depends(get_db),
+    body: CustomReportAIRequest = Body(...),
+) -> CustomReportAIResponse:
+    """Turn a natural-language request into a custom-report configuration."""
+    await require_plan_feature(db, context.membership.company_id, "advanced_reports")
+    today = date.today().isoformat()
+    system = (
+        "You are a reporting assistant for a point-of-sale system. Convert the user's request into a JSON report configuration. "
+        "Available metrics: revenue, cost, margin, margin_percent, quantity, transactions, items_sold, avg_unit_price. "
+        "Available group_by dimensions: product, category, variant, day, payment_method, order_type, source. "
+        "Available filters (use only when mentioned): category, product, payment_method, order_type, source. "
+        "sort_by must be one of the metrics, sort_dir is 'asc' or 'desc'. "
+        "Return ONLY a JSON object with keys: metrics (array), group_by (array), filters (object mapping filter name to comma-joined values or omit), "
+        "sort_by (string|null), sort_dir (string), top_n (number|null), from_date (string|null), to_date (string|null), explanation (string). "
+        f"Today's date is {today}. Date format: YYYY-MM-DD."
+    )
+    try:
+        result = await ai_service.complete_chat(db, system=system, messages=[{"role": "user", "content": body.query}], temperature=0.2, max_tokens=700)
+        content = result["content"]
+        import json as _json
+        try:
+            parsed = _json.loads(content)
+        except Exception:
+            match = re.search(r"\{[\s\S]*\}", content)
+            parsed = _json.loads(match.group(0)) if match else {}
+    except ai_service.AINotConfiguredError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception:
+        raise HTTPException(status_code=502, detail="AI provider failed to generate a report config.")
+
+    metrics = [m for m in parsed.get("metrics", []) if m in _CUSTOM_REPORT_METRICS] or ["revenue"]
+    group_by = [d for d in parsed.get("group_by", []) if d in _CUSTOM_REPORT_DIMENSIONS] or ["product"]
+    sort_by = parsed.get("sort_by") if parsed.get("sort_by") in _CUSTOM_REPORT_METRICS else None
+    sort_dir = "asc" if str(parsed.get("sort_dir", "desc")).lower() == "asc" else "desc"
+    top_n = parsed.get("top_n") if isinstance(parsed.get("top_n"), int) and 1 <= parsed["top_n"] <= 500 else None
+    raw_filters = parsed.get("filters", {}) or {}
+    filters = {}
+    for fk, fv in raw_filters.items():
+        if fk in _CUSTOM_REPORT_FILTERS and fv:
+            filters[fk] = str(fv)
+    from_date = parsed.get("from_date") or None
+    to_date = parsed.get("to_date") or None
+    explanation = parsed.get("explanation", "") or ""
+    return CustomReportAIResponse(metrics=metrics, group_by=group_by, filters=filters, sort_by=sort_by, sort_dir=sort_dir, top_n=top_n, from_date=from_date, to_date=to_date, explanation=explanation)
+
+
+@router.post("/reports/custom/insights", response_model=CustomReportInsightsResponse, tags=["reports"])
+async def report_custom_insights(
+    context: StoreContext = Depends(get_store_context_read),
+    db: AsyncSession = Depends(get_db),
+    body: CustomReportInsightsRequest = Body(...),
+) -> CustomReportInsightsResponse:
+    """Generate a short natural-language insight summary for a custom report."""
+    await require_plan_feature(db, context.membership.company_id, "advanced_reports")
+    rows = body.rows or []
+    if not rows:
+        return CustomReportInsightsResponse(insights="No data available for this report yet.")
+    metrics = body.metrics or []
+    group_by = body.group_by or []
+    primary = metrics[0] if metrics else "revenue"
+    total_val = float(body.totals.get(primary, 0)) if body.totals else 0.0
+    top = max(rows, key=lambda r: float(r.get(primary, 0) or 0), default=None)
+    bottom = min(rows, key=lambda r: float(r.get(primary, 0) or 0), default=None) if len(rows) > 1 else None
+    dim_label = ", ".join(group_by) if group_by else "segment"
+    prev_total = None
+    if body.previous_totals and primary in body.previous_totals:
+        prev_total = float(body.previous_totals[primary] or 0)
+    data_summary = f"Report grouped by {dim_label}. Primary metric: {primary}. Total {primary}: {total_val}. Rows: {len(rows)}."
+    if top:
+        data_summary += f" Top {dim_label}: {top.get('label', '')} ({top.get(primary, 0)})."
+    if bottom:
+        data_summary += f" Lowest {dim_label}: {bottom.get('label', '')} ({bottom.get(primary, 0)})."
+    if prev_total is not None and prev_total > 0:
+        change = ((total_val - prev_total) / prev_total) * 100
+        data_summary += f" Previous period total: {prev_total}. Change: {change:+.1f}%."
+    system = (
+        "You are a retail analytics assistant. Given a report data summary, produce 2-3 concise, actionable insight bullets. "
+        "Highlight the best performer, the weakest performer, and any notable trend. Keep each bullet under 15 words. "
+        "Use plain language a store owner would understand. Return ONLY the bullet text separated by newlines."
+    )
+    try:
+        result = await ai_service.complete_chat(db, system=system, messages=[{"role": "user", "content": data_summary}], temperature=0.3, max_tokens=300)
+        insights = result["content"].strip()
+    except ai_service.AINotConfiguredError:
+        insights = _fallback_insights(rows, primary, dim_label, top, bottom, total_val, prev_total)
+    except Exception:
+        insights = _fallback_insights(rows, primary, dim_label, top, bottom, total_val, prev_total)
+    return CustomReportInsightsResponse(insights=insights)
+
+
+def _fallback_insights(rows, primary, dim_label, top, bottom, total_val, prev_total) -> str:
+    bullets = []
+    if top:
+        bullets.append(f"Top {dim_label}: {top.get('label', '')} leads with {top.get(primary, 0)} {primary}.")
+    if bottom and bottom.get("label") != top.get("label"):
+        bullets.append(f"Lowest {dim_label}: {bottom.get('label', '')} at {bottom.get(primary, 0)} {primary}.")
+    if prev_total is not None and prev_total > 0:
+        change = ((total_val - prev_total) / prev_total) * 100
+        direction = "up" if change >= 0 else "down"
+        bullets.append(f"Total {primary} is {direction} {abs(change):.1f}% vs the previous period.")
+    if not bullets:
+        bullets.append(f"{len(rows)} {dim_label}(s) in this report.")
+    return "\n".join(f"• {b}" for b in bullets)
 
 
 @router.get("/reports/condition", response_model=ConditionReport, tags=["reports"])
@@ -11976,7 +12325,7 @@ async def load_supplier_prices(db: AsyncSession, company_id: UUID, product_id: U
             select(SupplierPrice, Supplier.name)
             .outerjoin(Supplier, Supplier.id == SupplierPrice.supplier_id)
             .where(SupplierPrice.company_id == company_id, SupplierPrice.product_id == product_id)
-            .order_by(SupplierPrice.is_preferred.desc(), Supplier.name)
+            .order_by(Supplier.name, SupplierPrice.variant_id)
         )
     ).all()
     return [supplier_price_read(row, name) for row, name in rows]
@@ -11993,7 +12342,7 @@ async def list_product_supplier_prices(product_id: UUID, membership: Membership 
 
 @router.put("/products/{product_id}/supplier-prices", response_model=list[SupplierPriceRead], tags=["purchases"])
 async def set_product_supplier_prices(product_id: UUID, payload: SupplierPricesSetRequest, membership: Membership = purchasing_roles, db: AsyncSession = Depends(get_db)) -> list[SupplierPriceRead]:
-    """Replace the supplier quotes for a product.
+    """Replace the supplier offers for a product.
 
     The payload is authoritative: any stored row whose target is absent is
     removed. A product with variants is priced per variant; a product without
@@ -12013,7 +12362,6 @@ async def set_product_supplier_prices(product_id: UUID, payload: SupplierPricesS
         if missing:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Unknown supplier: {missing.pop()}")
     seen: set[tuple[UUID, UUID | None]] = set()
-    preferred_targets: set[UUID | None] = set()
     for item in payload.prices:
         if item.variant_id is not None and item.variant_id not in variant_ids:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Variant does not belong to this product")
@@ -12021,12 +12369,8 @@ async def set_product_supplier_prices(product_id: UUID, payload: SupplierPricesS
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="This product has variants; set variant_id on every supplier price")
         target = (item.supplier_id, item.variant_id)
         if target in seen:
-            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Duplicate supplier price for the same target")
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Duplicate supplier offer for the same target")
         seen.add(target)
-        if item.is_preferred:
-            if item.variant_id in preferred_targets:
-                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Only one preferred supplier is allowed per variant")
-            preferred_targets.add(item.variant_id)
     existing = (await db.execute(select(SupplierPrice).where(SupplierPrice.company_id == membership.company_id, SupplierPrice.product_id == product.id))).scalars().all()
     existing_by_target = {(row.supplier_id, row.variant_id): row for row in existing}
     kept: set[tuple[UUID, UUID | None]] = set()
@@ -12040,7 +12384,6 @@ async def set_product_supplier_prices(product_id: UUID, payload: SupplierPricesS
         row.supplier_sku = item.supplier_sku.strip() if item.supplier_sku else None
         row.lead_time_days = item.lead_time_days
         row.min_order_qty = item.min_order_qty
-        row.is_preferred = item.is_preferred
         row.note = item.note.strip() if item.note else None
         kept.add((item.supplier_id, item.variant_id))
     for target, row in existing_by_target.items():
@@ -12116,6 +12459,8 @@ async def create_purchase(payload: dict, membership: Membership = purchasing_rol
         supplier = (await db.execute(select(Supplier).where(Supplier.id == supplier_uuid, Supplier.company_id == context.membership.company_id))).scalar_one_or_none()
         if not supplier:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Supplier not found")
+        if not supplier.is_active:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Supplier is inactive; activate it before creating a purchase order")
         supplier_id = supplier.id
     else:
         supplier_id = None
@@ -12423,6 +12768,11 @@ async def delete_supplier(supplier_id: UUID, membership: Membership = purchasing
     supplier = (await db.execute(select(Supplier).where(Supplier.id == supplier_id, Supplier.company_id == membership.company_id))).scalar_one_or_none()
     if not supplier:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Supplier not found")
+    has_purchase_history = (await db.execute(select(PurchaseOrder.id).where(PurchaseOrder.supplier_id == supplier.id).limit(1))).scalar_one_or_none() is not None
+    has_offers = (await db.execute(select(SupplierPrice.id).where(SupplierPrice.supplier_id == supplier.id).limit(1))).scalar_one_or_none() is not None
+    has_serial_history = (await db.execute(select(ProductSerial.id).where(ProductSerial.supplier_id == supplier.id).limit(1))).scalar_one_or_none() is not None
+    if has_purchase_history or has_offers or has_serial_history:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Supplier has offers or stock history; deactivate it to preserve records")
     await db.delete(supplier)
     await db.commit()
     return {"ok": True}

@@ -40,7 +40,7 @@ async def _product(client: AsyncClient, headers: dict[str, str], name: str = "Pr
 
 
 @pytest.mark.asyncio
-async def test_supplier_prices_are_per_variant() -> None:
+async def test_supplier_offers_are_per_variant_and_ignore_legacy_preference() -> None:
     """The same spec from two suppliers gets two rows, not two variants."""
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         headers = await _setup_store(client)
@@ -66,6 +66,7 @@ async def test_supplier_prices_are_per_variant() -> None:
         )
         assert saved.status_code == 200, saved.text
         assert len(saved.json()) == 3
+        assert all("is_preferred" not in row for row in saved.json())
 
         # A product that has variants must be priced per variant.
         rejected = await client.put(
@@ -103,3 +104,97 @@ async def test_supplier_prices_for_product_without_variants() -> None:
         )
         assert cleared.status_code == 200, cleared.text
         assert cleared.json() == []
+
+
+@pytest.mark.asyncio
+async def test_same_supplier_can_have_different_prices_for_different_products() -> None:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        headers = await _setup_store(client)
+        supplier_id = await _supplier(client, headers, "Shared Supplier")
+        first_product = await _product(client, headers, "First Product")
+        second_product = await _product(client, headers, "Second Product")
+
+        for product_id, unit_cost in ((first_product, "10.00"), (second_product, "25.00")):
+            saved = await client.put(
+                f"/api/v1/products/{product_id}/supplier-prices",
+                headers=headers,
+                json={"prices": [{"supplier_id": supplier_id, "unit_cost": unit_cost}]},
+            )
+            assert saved.status_code == 200, saved.text
+
+        first_quotes = await client.get(f"/api/v1/products/{first_product}/supplier-prices", headers=headers)
+        second_quotes = await client.get(f"/api/v1/products/{second_product}/supplier-prices", headers=headers)
+        assert first_quotes.status_code == second_quotes.status_code == 200
+        assert [row["unit_cost"] for row in first_quotes.json()] == ["10.00"]
+        assert [row["unit_cost"] for row in second_quotes.json()] == ["25.00"]
+
+
+@pytest.mark.asyncio
+async def test_inactive_supplier_cannot_be_used_on_new_purchase_order() -> None:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        headers = await _setup_store(client)
+        supplier_id = await _supplier(client, headers, "Inactive Supplier")
+        product_id = await _product(client, headers)
+
+        deactivated = await client.patch(
+            f"/api/v1/suppliers/{supplier_id}",
+            headers=headers,
+            json={"is_active": False},
+        )
+        assert deactivated.status_code == 200, deactivated.text
+
+        response = await client.post(
+            "/api/v1/purchases",
+            headers=headers,
+            json={
+                "supplier_id": supplier_id,
+                "items": [{"product_id": product_id, "quantity": 1, "unit_cost": "10.00"}],
+            },
+        )
+        assert response.status_code == 409, response.text
+        assert "inactive" in response.json()["detail"].lower()
+
+
+@pytest.mark.asyncio
+async def test_supplier_with_offers_cannot_be_deleted() -> None:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        headers = await _setup_store(client)
+        supplier_id = await _supplier(client, headers, "Supplier With Offer")
+        product_id = await _product(client, headers)
+
+        saved = await client.put(
+            f"/api/v1/products/{product_id}/supplier-prices",
+            headers=headers,
+            json={"prices": [{"supplier_id": supplier_id, "unit_cost": "12.50"}]},
+        )
+        assert saved.status_code == 200, saved.text
+
+        deleted = await client.delete(f"/api/v1/suppliers/{supplier_id}", headers=headers)
+        assert deleted.status_code == 409, deleted.text
+        suppliers = await client.get("/api/v1/suppliers", headers=headers)
+        assert suppliers.status_code == 200
+        assert any(row["id"] == supplier_id for row in suppliers.json())
+
+
+@pytest.mark.asyncio
+async def test_supplier_with_purchase_history_cannot_be_deleted() -> None:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        headers = await _setup_store(client)
+        supplier_id = await _supplier(client, headers, "Supplier With History")
+        product_id = await _product(client, headers)
+
+        purchase = await client.post(
+            "/api/v1/purchases",
+            headers=headers,
+            json={
+                "supplier_id": supplier_id,
+                "items": [{"product_id": product_id, "quantity": 1, "unit_cost": "10.00"}],
+            },
+        )
+        assert purchase.status_code == 201, purchase.text
+
+        deleted = await client.delete(f"/api/v1/suppliers/{supplier_id}", headers=headers)
+        assert deleted.status_code == 409, deleted.text
+        history = await client.get("/api/v1/purchases", headers=headers)
+        assert history.status_code == 200
+        assert history.json()[0]["supplier"] == "Supplier With History"
