@@ -44,17 +44,65 @@ async def weighted_average_cost(db: AsyncSession, store_id: UUID, product_id: UU
     return None
 
 
-async def resolve_order_item_unit_cost(db: AsyncSession, order: Order, item: OrderItem) -> Decimal | None:
+def _batch_ordering(method: str):
+    if method == "fifo":
+        return (ProductBatch.created_at,)
+    return (ProductBatch.expiry_date.asc().nulls_last(), ProductBatch.created_at)
+
+
+async def _batch_unit_cost(db: AsyncSession, company_id: UUID, store_id: UUID, product_id: UUID, variant_id: UUID | None, quantity: Decimal, method: str) -> Decimal | None:
+    """Weighted per-unit cost drawn from batches in the costing-method order.
+
+    FIFO takes the oldest-received batch first (``created_at``), FEFO takes the
+    soonest-expiring batch first (``expiry_date``). Each consumed layer
+    contributes its own ``cost_price`` to the average; layers without a cost are
+    skipped. Returns ``None`` when no costed batch covers any of the quantity.
+    """
+    conditions = [
+        ProductBatch.company_id == company_id,
+        ProductBatch.product_id == product_id,
+        ProductBatch.store_id == store_id,
+        ProductBatch.quantity_on_hand > 0,
+    ]
+    if variant_id:
+        conditions.append(ProductBatch.variant_id == variant_id)
+    else:
+        conditions.append(ProductBatch.variant_id.is_(None))
+    batches = (await db.execute(select(ProductBatch).where(*conditions).order_by(*_batch_ordering(method)))).scalars().all()
+    remaining = Decimal(quantity)
+    covered_cost = Decimal("0")
+    covered_qty = Decimal("0")
+    for batch in batches:
+        if remaining <= 0:
+            break
+        take = min(batch.quantity_on_hand, remaining)
+        if batch.cost_price is not None:
+            covered_cost += Decimal(batch.cost_price) * take
+            covered_qty += take
+        remaining -= take
+    if covered_qty > 0:
+        return (covered_cost / covered_qty).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    return None
+
+
+async def resolve_order_item_unit_cost(db: AsyncSession, order: Order, item: OrderItem, store: Store) -> Decimal | None:
     """Best-known per-unit cost for an order line at fulfillment time.
 
-    Serial units carry their own receipt cost; otherwise use the weighted
-    average of costed receipts, then fall back to the variant/product catalog
-    cost. ``None`` means "unknown" and is left for the margin report to resolve.
+    Serial units carry their own receipt cost regardless of the store's costing
+    method. Otherwise the store's ``costing_method`` picks the basis: WAC uses
+    the weighted average of costed stock movements; FIFO/FEFO price the line
+    from the matching batch layers and fall back to WAC, then the variant or
+    product catalog cost. ``None`` means "unknown".
     """
     serials = list(item.serials or [])
     serial_costs = [serial.cost_price for serial in serials if serial.cost_price is not None]
     if serials and len(serial_costs) == len(serials) and item.quantity:
         return (sum(serial_costs, Decimal("0")) / Decimal(item.quantity)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    method = store.costing_method
+    if method in ("fifo", "fefo"):
+        batch_cost = await _batch_unit_cost(db, store.company_id, order.store_id, item.product_id, item.variant_id, item.quantity, method)
+        if batch_cost is not None:
+            return batch_cost
     average = await weighted_average_cost(db, order.store_id, item.product_id, item.variant_id)
     if average is not None:
         return average
@@ -98,12 +146,14 @@ async def resolve_combo_unit_cost(db: AsyncSession, order: Order, item: OrderIte
     return total.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
-async def _deplete_component(db: AsyncSession, order: Order, company_id: UUID, product_id: UUID, variant_id: UUID | None, quantity: Decimal, *, deplete_balance: bool = True) -> None:
-    """Draw one combo component down: balance, movement, then FEFO batches.
+async def _deplete_component(db: AsyncSession, order: Order, company_id: UUID, product_id: UUID, variant_id: UUID | None, quantity: Decimal, *, costing_method: str = "wac", deplete_balance: bool = True) -> None:
+    """Draw one combo component down: balance, movement, then batches.
 
     ``deplete_balance=False`` is used for a reservation whose stock was already
     held at deposit time: the shelf balance must not be reduced twice, but the
-    batch consumption still happens at collection so FEFO tracks the sale.
+    batch consumption still happens at collection so the chosen costing method
+    tracks the sale. Batches are consumed in FIFO/FEFO order per the store's
+    costing method; WAC falls back to FEFO for the physical rotation.
     """
     if deplete_balance:
         if variant_id:
@@ -126,7 +176,7 @@ async def _deplete_component(db: AsyncSession, order: Order, company_id: UUID, p
                 ProductBatch.store_id == order.store_id,
                 ProductBatch.quantity_on_hand > 0,
             )
-            .order_by(ProductBatch.expiry_date.asc().nulls_last(), ProductBatch.created_at)
+            .order_by(*_batch_ordering(costing_method))
         )
     ).scalars().all()
     for batch in batches:
@@ -143,7 +193,7 @@ async def deplete_combo_components(db: AsyncSession, order: Order, item: OrderIt
         product_id = UUID(component["product_id"])
         variant_id = UUID(component["variant_id"]) if component.get("variant_id") else None
         quantity = Decimal(str(component.get("quantity", "1"))) * item.quantity
-        await _deplete_component(db, order, store.company_id, product_id, variant_id, quantity, deplete_balance=deplete_balance)
+        await _deplete_component(db, order, store.company_id, product_id, variant_id, quantity, costing_method=store.costing_method, deplete_balance=deplete_balance)
 
 
 async def _hold_component(db: AsyncSession, order: Order, product_id: UUID, variant_id: UUID | None, quantity: Decimal) -> None:
@@ -432,7 +482,7 @@ async def complete_order(db: AsyncSession, order_id: UUID, approved_at: datetime
             item.cost_price = await resolve_combo_unit_cost(db, order, item)
             await deplete_combo_components(db, order, item, store, deplete_balance=not order.stock_held)
             continue
-        item.cost_price = await resolve_order_item_unit_cost(db, order, item)
+        item.cost_price = await resolve_order_item_unit_cost(db, order, item, store)
         if not order.stock_held:
             # A reservation already drew the balance down at deposit time; only
             # batch consumption and serial transitions remain for collection.
@@ -517,7 +567,7 @@ async def complete_order(db: AsyncSession, order_id: UUID, approved_at: datetime
                 ingredient_balance.on_hand -= ingredient_quantity
                 db.add(StockMovement(store_id=order.store_id, product_id=UUID(ingredient_id), quantity=-ingredient_quantity, movement_type="sale", reason="modifier_recipe", reference_id=order.order_number, created_by=order.created_by))
         remaining = item.quantity
-        batches = (await db.execute(select(ProductBatch).where(ProductBatch.company_id == store.company_id, ProductBatch.product_id == item.product_id, ProductBatch.variant_id == item.variant_id, ProductBatch.store_id == order.store_id, ProductBatch.quantity_on_hand > 0).order_by(ProductBatch.expiry_date.asc().nulls_last(), ProductBatch.created_at))).scalars().all()
+        batches = (await db.execute(select(ProductBatch).where(ProductBatch.company_id == store.company_id, ProductBatch.product_id == item.product_id, ProductBatch.variant_id == item.variant_id, ProductBatch.store_id == order.store_id, ProductBatch.quantity_on_hand > 0).order_by(*_batch_ordering(store.costing_method)))).scalars().all()
         for batch in batches:
             if remaining <= 0:
                 break

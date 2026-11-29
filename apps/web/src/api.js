@@ -323,6 +323,12 @@ export const api = {
     const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== undefined && value !== null && value !== ""));
     return request(`/reports/margin${query.toString() ? `?${query}` : ""}`, { token, storeId });
   },
+  customReport: (token, storeId, params = {}) => {
+    const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== undefined && value !== null && value !== ""));
+    return request(`/reports/custom${query.toString() ? `?${query}` : ""}`, { token, storeId });
+  },
+  customReportAI: (token, storeId, query) => request("/reports/custom/ai", { token, storeId, ...json("POST", { query }) }),
+  customReportInsights: (token, storeId, payload) => request("/reports/custom/insights", { token, storeId, ...json("POST", payload) }),
   conditionReport: (token, storeId, params = {}) => {
     const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== undefined && value !== null && value !== ""));
     return request(`/reports/condition${query.toString() ? `?${query}` : ""}`, { token, storeId });

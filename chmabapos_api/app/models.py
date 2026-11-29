@@ -284,6 +284,11 @@ class Store(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
+    @property
+    def costing_method(self) -> str:
+        method = (self.preferences or {}).get("costing_method", "wac")
+        return method if method in ("fifo", "fefo", "wac") else "wac"
+
     company: Mapped[Company] = relationship(back_populates="stores")
 
 
@@ -1410,7 +1415,6 @@ class SupplierPrice(Base):
     supplier_sku: Mapped[str | None] = mapped_column(String(80), nullable=True)
     lead_time_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
     min_order_qty: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    is_preferred: Mapped[bool] = mapped_column(Boolean, default=False)
     note: Mapped[str | None] = mapped_column(String(255), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)

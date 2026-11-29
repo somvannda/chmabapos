@@ -874,7 +874,6 @@ class SupplierPriceRead(APIModel):
     supplier_sku: str | None = None
     lead_time_days: int | None = None
     min_order_qty: int | None = None
-    is_preferred: bool = False
     note: str | None = None
     updated_at: datetime | None = None
 
@@ -890,7 +889,6 @@ class SupplierPriceInput(BaseModel):
     supplier_sku: str | None = Field(default=None, max_length=80)
     lead_time_days: int | None = Field(default=None, ge=0, le=3650)
     min_order_qty: int | None = Field(default=None, ge=1, le=1_000_000)
-    is_preferred: bool = False
     note: str | None = Field(default=None, max_length=255)
 
 
@@ -1140,6 +1138,29 @@ class ComboMarginRow(APIModel):
     margin_percent: float
 
 
+class VariantMarginRow(APIModel):
+    product_id: UUID
+    product_name: str
+    variant_id: UUID
+    variant_name: str
+    sku: str
+    quantity: float
+    revenue: Decimal
+    cost: Decimal
+    margin: Decimal
+    margin_percent: float
+
+
+class CategoryMarginRow(APIModel):
+    category_id: UUID | None = None
+    category_name: str
+    quantity: float
+    revenue: Decimal
+    cost: Decimal
+    margin: Decimal
+    margin_percent: float
+
+
 class MarginReport(APIModel):
     from_date: date
     to_date: date
@@ -1150,6 +1171,70 @@ class MarginReport(APIModel):
     margin_percent: float
     rows: list[MarginReportRow] = Field(default_factory=list)
     combos: list[ComboMarginRow] = Field(default_factory=list)
+    by_variant: list[VariantMarginRow] = Field(default_factory=list)
+    by_category: list[CategoryMarginRow] = Field(default_factory=list)
+
+
+class CustomReportRow(APIModel):
+    key: str
+    label: str
+    quantity: float = 0.0
+    revenue: Decimal = Decimal("0.00")
+    cost: Decimal = Decimal("0.00")
+    margin: Decimal = Decimal("0.00")
+    margin_percent: float = 0.0
+    transactions: int = 0
+    items_sold: float = 0.0
+    avg_unit_price: Decimal = Decimal("0.00")
+
+
+class CustomReportResponse(APIModel):
+    from_date: date
+    to_date: date
+    currency_code: str
+    metrics: list[str] = Field(default_factory=list)
+    group_by: list[str] = Field(default_factory=list)
+    sort_by: str | None = None
+    sort_dir: str = "desc"
+    top_n: int | None = None
+    filters: dict[str, list[str] | str | None] = Field(default_factory=dict)
+    rows: list[CustomReportRow] = Field(default_factory=list)
+    totals: dict[str, Decimal] = Field(default_factory=dict)
+    previous_from_date: date | None = None
+    previous_to_date: date | None = None
+    previous_rows: list[CustomReportRow] = Field(default_factory=list)
+    previous_totals: dict[str, Decimal] = Field(default_factory=dict)
+
+
+class CustomReportAIRequest(APIModel):
+    query: str
+
+
+class CustomReportAIResponse(APIModel):
+    metrics: list[str]
+    group_by: list[str]
+    filters: dict[str, str] = Field(default_factory=dict)
+    sort_by: str | None = None
+    sort_dir: str = "desc"
+    top_n: int | None = None
+    from_date: date | None = None
+    to_date: date | None = None
+    explanation: str = ""
+
+
+class CustomReportInsightsRequest(APIModel):
+    metrics: list[str] = Field(default_factory=list)
+    group_by: list[str] = Field(default_factory=list)
+    rows: list[dict] = Field(default_factory=list)
+    totals: dict[str, float | str] = Field(default_factory=dict)
+    previous_rows: list[dict] | None = None
+    previous_totals: dict[str, float | str] | None = None
+    from_date: date | None = None
+    to_date: date | None = None
+
+
+class CustomReportInsightsResponse(APIModel):
+    insights: str = ""
 
 
 class ConditionGradeMarginRow(APIModel):

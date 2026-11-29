@@ -107,10 +107,12 @@ async def test_the_androids_own_receive_body_receives_into_the_variant_with_its_
             )
             assert response.status_code == 200, response.text
 
-            # The units went where the body said: onto the variant, not the product's own balance.
+            # The units went where the body said: onto the variant. A variant product reports its
+            # summed variant stock at the product level, so the figure equals the quantity only
+            # because every unit sits on that one variant - and the variant row proves it did.
             inventory = (await client.get("/api/v1/inventory", headers=store_headers)).json()
             row = next(item for item in inventory if item["product_id"] == product["id"])
-            assert Decimal(str(row["on_hand"])) == Decimal("0"), row
+            assert Decimal(str(row["on_hand"])) == Decimal(body["quantity"]), row
             variant = next(item for item in row["variants"] if item["variant_id"] == variant_id)
             assert Decimal(str(variant["on_hand"])) == Decimal(body["quantity"]), row
 
