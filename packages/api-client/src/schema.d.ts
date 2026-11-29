@@ -3518,6 +3518,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/custom": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Report Custom */
+        get: operations["report_custom_api_v1_reports_custom_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/custom/ai": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report Custom Ai
+         * @description Turn a natural-language request into a custom-report configuration.
+         */
+        post: operations["report_custom_ai_api_v1_reports_custom_ai_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/custom/insights": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report Custom Insights
+         * @description Generate a short natural-language insight summary for a custom report.
+         */
+        post: operations["report_custom_insights_api_v1_reports_custom_insights_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/condition": {
         parameters: {
             query?: never;
@@ -3840,7 +3897,7 @@ export interface paths {
         get: operations["list_product_supplier_prices_api_v1_products__product_id__supplier_prices_get"];
         /**
          * Set Product Supplier Prices
-         * @description Replace the supplier quotes for a product.
+         * @description Replace the supplier offers for a product.
          *
          *     The payload is authoritative: any stored row whose target is absent is
          *     removed. A product with variants is priced per variant; a product without
@@ -9674,6 +9731,23 @@ export interface components {
             /** Parent Id */
             parent_id?: string | null;
         };
+        /** CategoryMarginRow */
+        CategoryMarginRow: {
+            /** Category Id */
+            category_id?: string | null;
+            /** Category Name */
+            category_name: string;
+            /** Quantity */
+            quantity: number;
+            /** Revenue */
+            revenue: string;
+            /** Cost */
+            cost: string;
+            /** Margin */
+            margin: string;
+            /** Margin Percent */
+            margin_percent: number;
+        };
         /** CategoryRead */
         CategoryRead: {
             /**
@@ -10706,6 +10780,170 @@ export interface components {
             primary_code: string;
             /** Enabled Codes */
             enabled_codes: string[];
+        };
+        /** CustomReportAIRequest */
+        CustomReportAIRequest: {
+            /** Query */
+            query: string;
+        };
+        /** CustomReportAIResponse */
+        CustomReportAIResponse: {
+            /** Metrics */
+            metrics: string[];
+            /** Group By */
+            group_by: string[];
+            /** Filters */
+            filters?: {
+                [key: string]: string;
+            };
+            /** Sort By */
+            sort_by?: string | null;
+            /**
+             * Sort Dir
+             * @default desc
+             */
+            sort_dir: string;
+            /** Top N */
+            top_n?: number | null;
+            /** From Date */
+            from_date?: string | null;
+            /** To Date */
+            to_date?: string | null;
+            /**
+             * Explanation
+             * @default
+             */
+            explanation: string;
+        };
+        /** CustomReportInsightsRequest */
+        CustomReportInsightsRequest: {
+            /** Metrics */
+            metrics?: string[];
+            /** Group By */
+            group_by?: string[];
+            /** Rows */
+            rows?: {
+                [key: string]: unknown;
+            }[];
+            /** Totals */
+            totals?: {
+                [key: string]: number | string;
+            };
+            /** Previous Rows */
+            previous_rows?: {
+                [key: string]: unknown;
+            }[] | null;
+            /** Previous Totals */
+            previous_totals?: {
+                [key: string]: number | string;
+            } | null;
+            /** From Date */
+            from_date?: string | null;
+            /** To Date */
+            to_date?: string | null;
+        };
+        /** CustomReportInsightsResponse */
+        CustomReportInsightsResponse: {
+            /**
+             * Insights
+             * @default
+             */
+            insights: string;
+        };
+        /** CustomReportResponse */
+        CustomReportResponse: {
+            /**
+             * From Date
+             * Format: date
+             */
+            from_date: string;
+            /**
+             * To Date
+             * Format: date
+             */
+            to_date: string;
+            /** Currency Code */
+            currency_code: string;
+            /** Metrics */
+            metrics?: string[];
+            /** Group By */
+            group_by?: string[];
+            /** Sort By */
+            sort_by?: string | null;
+            /**
+             * Sort Dir
+             * @default desc
+             */
+            sort_dir: string;
+            /** Top N */
+            top_n?: number | null;
+            /** Filters */
+            filters?: {
+                [key: string]: string[] | string | null;
+            };
+            /** Rows */
+            rows?: components["schemas"]["CustomReportRow"][];
+            /** Totals */
+            totals?: {
+                [key: string]: string;
+            };
+            /** Previous From Date */
+            previous_from_date?: string | null;
+            /** Previous To Date */
+            previous_to_date?: string | null;
+            /** Previous Rows */
+            previous_rows?: components["schemas"]["CustomReportRow"][];
+            /** Previous Totals */
+            previous_totals?: {
+                [key: string]: string;
+            };
+        };
+        /** CustomReportRow */
+        CustomReportRow: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /**
+             * Quantity
+             * @default 0
+             */
+            quantity: number;
+            /**
+             * Revenue
+             * @default 0.00
+             */
+            revenue: string;
+            /**
+             * Cost
+             * @default 0.00
+             */
+            cost: string;
+            /**
+             * Margin
+             * @default 0.00
+             */
+            margin: string;
+            /**
+             * Margin Percent
+             * @default 0
+             */
+            margin_percent: number;
+            /**
+             * Transactions
+             * @default 0
+             */
+            transactions: number;
+            /**
+             * Items Sold
+             * @default 0
+             */
+            items_sold: number;
+            /**
+             * Avg Unit Price
+             * @default 0.00
+             */
+            avg_unit_price: string;
         };
         /** CustomerBriefRead */
         CustomerBriefRead: {
@@ -12951,6 +13189,10 @@ export interface components {
             rows?: components["schemas"]["MarginReportRow"][];
             /** Combos */
             combos?: components["schemas"]["ComboMarginRow"][];
+            /** By Variant */
+            by_variant?: components["schemas"]["VariantMarginRow"][];
+            /** By Category */
+            by_category?: components["schemas"]["CategoryMarginRow"][];
         };
         /** MarginReportRow */
         MarginReportRow: {
@@ -16494,11 +16736,6 @@ export interface components {
             lead_time_days?: number | null;
             /** Min Order Qty */
             min_order_qty?: number | null;
-            /**
-             * Is Preferred
-             * @default false
-             */
-            is_preferred: boolean;
             /** Note */
             note?: string | null;
         };
@@ -16533,11 +16770,6 @@ export interface components {
             lead_time_days?: number | null;
             /** Min Order Qty */
             min_order_qty?: number | null;
-            /**
-             * Is Preferred
-             * @default false
-             */
-            is_preferred: boolean;
             /** Note */
             note?: string | null;
             /** Updated At */
@@ -17496,6 +17728,35 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+        };
+        /** VariantMarginRow */
+        VariantMarginRow: {
+            /**
+             * Product Id
+             * Format: uuid
+             */
+            product_id: string;
+            /** Product Name */
+            product_name: string;
+            /**
+             * Variant Id
+             * Format: uuid
+             */
+            variant_id: string;
+            /** Variant Name */
+            variant_name: string;
+            /** Sku */
+            sku: string;
+            /** Quantity */
+            quantity: number;
+            /** Revenue */
+            revenue: string;
+            /** Cost */
+            cost: string;
+            /** Margin */
+            margin: string;
+            /** Margin Percent */
+            margin_percent: number;
         };
         /**
          * VariantStockTransferRequest
@@ -24675,6 +24936,121 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MarginReport"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    report_custom_api_v1_reports_custom_get: {
+        parameters: {
+            query?: {
+                from_date?: string | null;
+                to_date?: string | null;
+                metrics?: string;
+                group_by?: string;
+                categories?: string;
+                products?: string;
+                payment_methods?: string;
+                order_types?: string;
+                sources?: string;
+                sort_by?: string;
+                sort_dir?: string;
+                top_n?: number | null;
+                compare?: boolean;
+            };
+            header?: {
+                "X-Store-ID"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomReportResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    report_custom_ai_api_v1_reports_custom_ai_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Store-ID"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomReportAIRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomReportAIResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    report_custom_insights_api_v1_reports_custom_insights_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Store-ID"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomReportInsightsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomReportInsightsResponse"];
                 };
             };
             /** @description Validation Error */
