@@ -9,6 +9,7 @@ from sqlalchemy import text
 
 from app.db import SessionLocal
 from app.main import app
+from app.services import health as health_service
 
 
 async def create_free_workspace(client: AsyncClient, email: str, plan: str = "free") -> tuple[dict, dict]:
@@ -88,7 +89,15 @@ async def test_attention_requires_platform_admin() -> None:
 
 
 @pytest.mark.asyncio
-async def test_attention_reports_expected_items() -> None:
+async def test_attention_reports_expected_items(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The endpoint prepends a `system_health` item whenever the host's health
+    # probe reports a degraded or down check, so asserting the exact list would
+    # otherwise depend on the machine running the suite. Pin the probe to
+    # healthy here and cover only the billing/workspace attention items.
+    async def _healthy_snapshot(*_args: object, **_kwargs: object) -> dict:
+        return {"checks": []}
+
+    monkeypatch.setattr(health_service, "snapshot", _healthy_snapshot)
     email = f"admin-att-{uuid.uuid4().hex[:10]}@example.com"
     company_id = None
     try:
