@@ -4,7 +4,7 @@ Supplier offers are selected by the buyer when creating a purchase order; no
 supplier is designated as the preferred source for a product or variant. Refresh
 the persisted help article when it still contains the removed Preferred workflow.
 
-Revision ID: 20261128_remove_supplier_price_preference
+Revision ID: 20261128_supplier_offers
 Revises: c4f7a1e9b2d6
 Create Date: 2026-11-28
 """
@@ -15,7 +15,7 @@ from alembic import op
 import sqlalchemy as sa
 
 
-revision: str = "20261128_remove_supplier_price_preference"
+revision: str = "20261128_supplier_offers"
 down_revision: Union[str, None] = "c4f7a1e9b2d6"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
