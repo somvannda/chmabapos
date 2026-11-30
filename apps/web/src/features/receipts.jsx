@@ -42,6 +42,25 @@ const RECEIPT_TRANSLATIONS = {
     total: "Total",
     served_by: "Served by",
     thank_you: "Thank you for shopping with",
+    buyback_heading: "BUYBACK RECEIPT",
+    trade_in_heading: "TRADE-IN RECEIPT",
+    buyback_no: "Buyback #",
+    trade_in_no: "Trade-in #",
+    device: "Device",
+    item: "Item",
+    serial: "Serial",
+    item_identifier: "Item ID",
+    imei: "IMEI",
+    condition: "Condition",
+    battery: "Battery",
+    paid_to_customer: "Paid to customer",
+    trade_in_credit: "Trade-in credit",
+    payout_method: "Payout method",
+    payout_store_credit: "Store credit",
+    payout_cash: "Cash",
+    payout_khqr: "KHQR",
+    payout_bank_transfer: "Bank transfer",
+    declaration: "I confirm this item is my property and free of encumbrances.",
   },
   km: {
     receipt_no: "លេខវិក្កយបត្រ",
@@ -60,10 +79,38 @@ const RECEIPT_TRANSLATIONS = {
     total: "សរុប",
     served_by: "បម្រើដោយ",
     thank_you: "អរគុណដែលបានទិញជាមួយ",
+    buyback_heading: "វិក្កយបត្រទិញវិញ",
+    trade_in_heading: "បង្កាន់ដៃដោះដូរទំនិញ",
+    buyback_no: "លេខទិញវិញ",
+    trade_in_no: "លេខដោះដូរទំនិញ",
+    device: "ឧបករណ៍",
+    item: "ទំនិញ",
+    serial: "លេខសេរី",
+    item_identifier: "លេខសម្គាល់ទំនិញ",
+    imei: "IMEI",
+    condition: "ស្ថានភាព",
+    battery: "ថ្ម",
+    paid_to_customer: "បានបង់ប្រាក់ដល់អតិថិជន",
+    trade_in_credit: "ឥណទានដោះដូរទំនិញ",
+    payout_method: "វិធីបង់ប្រាក់",
+    payout_store_credit: "ឥណទានហាង",
+    payout_cash: "សាច់ប្រាក់",
+    payout_khqr: "KHQR",
+    payout_bank_transfer: "ផ្ទេរប្រាក់តាមធនាគារ",
+    declaration: "ខ្ញុំបញ្ជាក់ថាទំនិញនេះជាទ្រព្យសម្បត្តិរបស់ខ្ញុំនិងគ្មានបំណុល។",
   },
 };
 
 const RECEIPT_ALIGN = { left: "Left", center: "Center", right: "Right" };
+
+// Payout codes stored on the trade-in mapped to their receipt label keys, so a
+// buyback receipt prints "Bank transfer" rather than the raw enum.
+const BUYBACK_PAYOUT_LABELS = {
+  store_credit: "payout_store_credit",
+  cash: "payout_cash",
+  khqr: "payout_khqr",
+  bank_transfer: "payout_bank_transfer",
+};
 
 const RECEIPT_SIZE = { sm: "Small", md: "Normal", lg: "Large" };
 
@@ -98,6 +145,34 @@ const RECEIPT_SECTIONS = [
   { id: "customer_email", label: "Customer email", align: "left", span: "1" },
   { id: "items", label: "Items & totals", align: "left", span: "3" },
   { id: "note", label: "Note", align: "center", span: "3" },
+  // Buyback / trade-in receipt sections. These are only offered in the buyback
+  // template editor; the sales template editor keeps the list above.
+  { id: "buyback_heading", label: "Trade-in / buyback heading", align: "center", span: "3" },
+  { id: "device", label: "Trade-in item (product + condition)", align: "left", span: "3" },
+  { id: "serial_imei", label: "Identifier (serial / IMEI)", align: "left", span: "3" },
+  { id: "payout", label: "Payout method & amount", align: "left", span: "3" },
+  { id: "declaration", label: "Ownership declaration", align: "center", span: "3" },
+];
+
+const BUYBACK_RECEIPT_SECTION_IDS = [
+  "logo",
+  "business_name",
+  "store_name",
+  "order_number",
+  "receipt_date",
+  "cashier",
+  "address",
+  "phone",
+  "email",
+  "tax_id",
+  "customer_name",
+  "customer_phone",
+  "buyback_heading",
+  "device",
+  "serial_imei",
+  "payout",
+  "declaration",
+  "note",
 ];
 
 const ORDER_TYPE_LABELS = { takeaway: "Takeaway", dine_in: "Dine-in", delivery: "Delivery" };
@@ -643,22 +718,55 @@ function LabelInput({ label, enDefault, kmDefault, enVal, kmVal, onChange }) {
 function buildInitialTemplates(prefs) {
   const saved = prefs.receipt_templates;
   if (saved && typeof saved === "object" && Object.keys(saved).length) {
-    return Object.fromEntries(Object.entries(saved).map(([name, layout]) => [name, normalizeLayoutArray(layout)]));
+    const salesTemplates = Object.fromEntries(Object.entries(saved)
+      .filter(([name]) => name !== "buyback")
+      .map(([name, layout]) => [name, normalizeLayoutArray(layout)]));
+    if (Object.keys(salesTemplates).length) return salesTemplates;
   }
   return { Default: Array.isArray(prefs.receipt_layout) ? normalizeLayoutArray(prefs.receipt_layout) : [] };
 }
 
+function buildInitialBuybackTemplates(prefs) {
+  const saved = prefs.buyback_receipt_templates;
+  if (saved && typeof saved === "object" && Object.keys(saved).length) {
+    return Object.fromEntries(Object.entries(saved).map(([name, layout]) => [name, normalizeBuybackLayout(layout)]));
+  }
+  const legacyLayout = prefs.receipt_templates?.buyback;
+  return {
+    Default: Array.isArray(legacyLayout)
+      ? normalizeBuybackLayout(legacyLayout)
+      : getBuybackLayout(prefs),
+  };
+}
+
 function buildInitialName(prefs) {
   const saved = prefs.receipt_templates;
-  const names = saved && typeof saved === "object" ? Object.keys(saved) : [];
+  const names = saved && typeof saved === "object" ? Object.keys(saved).filter((name) => name !== "buyback") : [];
   if (prefs.receipt_active_template && names.includes(prefs.receipt_active_template)) return prefs.receipt_active_template;
   if (prefs.receipt_default_template && names.includes(prefs.receipt_default_template)) return prefs.receipt_default_template;
   if (names.length) return names[0];
   return "Default";
 }
 
+function buildInitialBuybackName(prefs) {
+  const templates = prefs.buyback_receipt_templates;
+  const names = templates && typeof templates === "object" ? Object.keys(templates) : [];
+  if (prefs.buyback_receipt_active_template && names.includes(prefs.buyback_receipt_active_template)) return prefs.buyback_receipt_active_template;
+  if (prefs.buyback_receipt_default_template && names.includes(prefs.buyback_receipt_default_template)) return prefs.buyback_receipt_default_template;
+  return names[0] || "Default";
+}
+
 function ReceiptsPane({ workspace, onUpdateStore, notify, loading }) {
   const prefs = workspace?.store?.preferences || {};
+  const [activeTab, setActiveTab] = useState("sales");
+  const [buybackForm, setBuybackForm] = useState({
+    buyback_receipt_prefix: prefs.buyback_receipt_prefix || "BB",
+    buyback_receipt_size: prefs.buyback_receipt_size || prefs.receipt_size || "thermal",
+    buyback_receipt_template: prefs.buyback_receipt_template || (["professional", "detailed"].includes(prefs.receipt_template) ? "professional" : "classic"),
+    buyback_receipt_logo: prefs.buyback_receipt_logo || "",
+    buyback_receipt_declaration: prefs.buyback_receipt_declaration || "",
+    buyback_receipt_note: prefs.buyback_receipt_note ?? prefs.receipt_note ?? "",
+  });
   const [form, setForm] = useState({
     receipt_prefix: prefs.receipt_prefix || "CHM",
     tax_label: prefs.tax_label || "Service tax",
@@ -676,19 +784,44 @@ function ReceiptsPane({ workspace, onUpdateStore, notify, loading }) {
     receipt_show_attributes: prefs.receipt_show_attributes !== false,
     receipt_show_serial: prefs.receipt_show_serial !== false,
   });
-  const [templates, setTemplates] = useState(() => buildInitialTemplates(prefs));
-  const [activeName, setActiveName] = useState(() => buildInitialName(prefs));
-  const [defaultName, setDefaultName] = useState(() => {
+  const [salesTemplates, setSalesTemplates] = useState(() => buildInitialTemplates(prefs));
+  const [buybackTemplates, setBuybackTemplates] = useState(() => buildInitialBuybackTemplates(prefs));
+  const [salesActiveName, setSalesActiveName] = useState(() => buildInitialName(prefs));
+  const [buybackActiveName, setBuybackActiveName] = useState(() => buildInitialBuybackName(prefs));
+  const [salesDefaultName, setSalesDefaultName] = useState(() => {
     const names = prefs.receipt_templates && typeof prefs.receipt_templates === "object" ? Object.keys(prefs.receipt_templates) : [];
-    if (prefs.receipt_default_template && names.includes(prefs.receipt_default_template)) return prefs.receipt_default_template;
-    if (prefs.receipt_active_template && names.includes(prefs.receipt_active_template)) return prefs.receipt_active_template;
-    if (names.length) return names[0];
-    return "Default";
+    const salesNames = names.filter((name) => name !== "buyback");
+    if (prefs.receipt_default_template && salesNames.includes(prefs.receipt_default_template)) return prefs.receipt_default_template;
+    if (prefs.receipt_active_template && salesNames.includes(prefs.receipt_active_template)) return prefs.receipt_active_template;
+    return salesNames[0] || "Default";
+  });
+  const [buybackDefaultName, setBuybackDefaultName] = useState(() => {
+    const names = prefs.buyback_receipt_templates && typeof prefs.buyback_receipt_templates === "object"
+      ? Object.keys(prefs.buyback_receipt_templates)
+      : [];
+    if (prefs.buyback_receipt_default_template && names.includes(prefs.buyback_receipt_default_template)) return prefs.buyback_receipt_default_template;
+    if (prefs.buyback_receipt_active_template && names.includes(prefs.buyback_receipt_active_template)) return prefs.buyback_receipt_active_template;
+    return names[0] || "Default";
   });
   const [newName, setNewName] = useState("");
   const [labelsOpen, setLabelsOpen] = useState(false);
   const [dragIndex, setDragIndex] = useState(null);
 
+  const isBuybackTab = activeTab === "buyback";
+  const activeForm = isBuybackTab ? buybackForm : form;
+  const setActiveForm = isBuybackTab ? setBuybackForm : setForm;
+  const templates = isBuybackTab ? buybackTemplates : salesTemplates;
+  const setTemplates = isBuybackTab ? setBuybackTemplates : setSalesTemplates;
+  const activeName = isBuybackTab ? buybackActiveName : salesActiveName;
+  const setActiveName = isBuybackTab ? setBuybackActiveName : setSalesActiveName;
+  const defaultName = isBuybackTab ? buybackDefaultName : salesDefaultName;
+  const setDefaultName = isBuybackTab ? setBuybackDefaultName : setSalesDefaultName;
+  const prefixKey = isBuybackTab ? "buyback_receipt_prefix" : "receipt_prefix";
+  const sizeKey = isBuybackTab ? "buyback_receipt_size" : "receipt_size";
+  const templateKey = isBuybackTab ? "buyback_receipt_template" : "receipt_template";
+  const logoKey = isBuybackTab ? "buyback_receipt_logo" : "receipt_logo";
+  const noteKey = isBuybackTab ? "buyback_receipt_note" : "receipt_note";
+  const logoPreview = activeForm[logoKey] || (isBuybackTab ? prefs.receipt_logo : "");
   const layout = templates[activeName] || [];
   const updateLayout = (updater) => setTemplates((current) => ({
     ...current,
@@ -700,16 +833,28 @@ function ReceiptsPane({ workspace, onUpdateStore, notify, loading }) {
     const active = nextActive && nextTemplates[nextActive] ? nextActive : names[0] || "Default";
     const def = nextDefault && nextTemplates[nextDefault] ? nextDefault : active;
     const selectedLayout = nextTemplates[active] || [];
-    const updated = await onUpdateStore({
-      preferences: {
+    const preferences = isBuybackTab
+      ? {
+        ...prefs,
+        ...buybackForm,
+        buyback_receipt_templates: nextTemplates,
+        buyback_receipt_active_template: active,
+        buyback_receipt_default_template: def,
+      }
+      : {
         ...prefs,
         ...form,
-        receipt_templates: nextTemplates,
+        receipt_templates: {
+          ...nextTemplates,
+          ...(Array.isArray(prefs.receipt_templates?.buyback) && !prefs.buyback_receipt_templates
+            ? { buyback: prefs.receipt_templates.buyback }
+            : {}),
+        },
         receipt_active_template: active,
         receipt_default_template: def,
         receipt_layout: selectedLayout,
-      },
-    });
+      };
+    const updated = await onUpdateStore({ preferences });
     if (updated) notify("Receipt saved");
     return updated;
   };
@@ -720,7 +865,7 @@ function ReceiptsPane({ workspace, onUpdateStore, notify, loading }) {
     const file = event.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = () => setForm({ ...form, receipt_logo: String(reader.result) });
+    reader.onload = () => setActiveForm((current) => ({ ...current, [logoKey]: String(reader.result) }));
     reader.readAsDataURL(file);
   };
 
@@ -784,8 +929,14 @@ function ReceiptsPane({ workspace, onUpdateStore, notify, loading }) {
     await persist(templates, activeName, activeName);
   };
 
-  const showNote = layout.find((section) => section.type === "note")?.enabled !== false;
-  const setShowNote = (checked) => updateLayout((current) => current.map((section) => (section.type === "note" ? { ...section, enabled: checked } : section)));
+  const showNote = layout.some((section) => section.type === "note" && section.enabled);
+  const setShowNote = (checked) => {
+    if (checked && !layout.some((section) => section.type === "note")) {
+      addSection("note");
+      return;
+    }
+    updateLayout((current) => current.map((section) => (section.type === "note" ? { ...section, enabled: checked } : section)));
+  };
 
   const priceToggles = [
     { key: "charge_tax", label: "Apply service tax", detail: "Charge tax on sales (based on the service tax rate)" },
@@ -800,52 +951,74 @@ function ReceiptsPane({ workspace, onUpdateStore, notify, loading }) {
     { key: "receipt_show_serial", label: "Show serial numbers", detail: "Print the serial / IMEI for each sold unit" },
   ];
 
-  const availableSections = RECEIPT_SECTIONS.filter((def) => !layout.some((section) => section.type === def.id));
+  const availableSections = RECEIPT_SECTIONS.filter((def) => (
+    isBuybackTab
+      ? BUYBACK_RECEIPT_SECTION_IDS.includes(def.id)
+      : !BUYBACK_RECEIPT_SECTION_IDS.includes(def.id)
+  ) && !layout.some((section) => section.type === def.id));
 
   return (
     <div className="rounded-2xl border border-[#e9e9ef] bg-white p-5 sm:p-7">
       <div className="flex items-start justify-between">
         <div>
           <h3 className="text-sm font-extrabold">Receipts</h3>
-          <p className="mt-1 text-xs leading-5 text-[#92939d]">Build a layout block by block and watch the paper preview update as you go.</p>
+          <p className="mt-1 text-xs leading-5 text-[#92939d]">Configure sales and buyback documents independently.</p>
         </div>
         <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#f0efff] text-[#6957f5]"><Receipt size={17} /></div>
+      </div>
+
+      <div className="mt-5 flex w-fit max-w-full gap-1 rounded-xl bg-[#f5f5f8] p-1" role="tablist" aria-label="Receipt type">
+        {[{ id: "sales", label: "Sales receipt" }, { id: "buyback", label: "Buyback / trade-in" }].map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === tab.id}
+            onClick={() => setActiveTab(tab.id)}
+            className={`rounded-lg px-3 py-2 text-xs font-bold transition ${activeTab === tab.id ? "bg-white text-[#6957f5] shadow-sm" : "text-[#777883] hover:text-[#4f5059]"}`}
+          >
+            {tab.label}
+          </button>
+        ))}
       </div>
 
       <div className="mt-6 grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(320px,400px)]">
         <div className="space-y-6">
           <div className="flex items-center gap-3">
             <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#e7e7ed] bg-[#fafafd]">
-              {form.receipt_logo ? <img src={form.receipt_logo} alt="logo" className="h-full w-full object-contain p-1" /> : <Receipt size={20} className="text-[#a1a2ab]" />}
+              {logoPreview ? <img src={logoPreview} alt="receipt logo" className="h-full w-full object-contain p-1" /> : <Receipt size={20} className="text-[#a1a2ab]" />}
             </div>
-            <label className="flex-1 text-xs font-semibold text-[#6957f5]">
-              <input type="file" accept="image/*" className="hidden" onChange={readLogo} />
-              <span className="cursor-pointer">Upload logo</span>
-              {form.receipt_logo && <button type="button" onClick={() => setForm({ ...form, receipt_logo: "" })} className="ml-2 text-[#c2564b]">Remove</button>}
-            </label>
+            <div className="flex-1 text-xs font-semibold">
+              <label className="text-[#6957f5]">
+                <input type="file" accept="image/*" className="hidden" onChange={readLogo} />
+                <span className="cursor-pointer">{isBuybackTab ? "Upload buyback logo" : "Upload logo"}</span>
+              </label>
+              {activeForm[logoKey] && <button type="button" onClick={() => setActiveForm({ ...activeForm, [logoKey]: "" })} className="ml-2 text-[#c2564b]">Use sales logo</button>}
+              {isBuybackTab && !activeForm[logoKey] && <span className="ml-2 text-[10px] font-normal text-[#92939d]">Using sales receipt logo</span>}
+            </div>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Order prefix" value={form.receipt_prefix} onChange={(event) => setForm({ ...form, receipt_prefix: event.target.value })} />
-            <Field label="Tax label" value={form.tax_label} onChange={(event) => setForm({ ...form, tax_label: event.target.value })} />
+          <div className={`grid gap-4 ${isBuybackTab ? "sm:grid-cols-1" : "sm:grid-cols-2"}`}>
+            <Field label={isBuybackTab ? "Buyback receipt prefix" : "Order prefix"} value={activeForm[prefixKey]} onChange={(event) => setActiveForm({ ...activeForm, [prefixKey]: event.target.value })} />
+            {!isBuybackTab && <Field label="Tax label" value={form.tax_label} onChange={(event) => setForm({ ...form, tax_label: event.target.value })} />}
           </div>
 
           <div className="grid gap-4 sm:grid-cols-3">
             <label className="block">
               <span className="mb-1.5 block text-xs font-semibold text-[#4f5059]">Paper size</span>
-              <Dropdown value={form.receipt_size} onChange={(v) => setForm({ ...form, receipt_size: v })} options={[{ value: "thermal", label: "Thermal 80mm" }, { value: "a5", label: "A5 (148 × 210 mm)" }, { value: "a4", label: "A4 (210 × 297 mm)" }]} />
+              <Dropdown value={activeForm[sizeKey]} onChange={(v) => setActiveForm({ ...activeForm, [sizeKey]: v })} options={[{ value: "thermal", label: "Thermal 80mm" }, { value: "a5", label: "A5 (148 × 210 mm)" }, { value: "a4", label: "A4 (210 × 297 mm)" }]} />
             </label>
             <label className="block">
               <span className="mb-1.5 block text-xs font-semibold text-[#4f5059]">Template</span>
-              <Dropdown value={form.receipt_template} disabled={form.receipt_size === "thermal"} onChange={(v) => setForm({ ...form, receipt_template: v })} options={[{ value: "classic", label: "Classic" }, { value: "professional", label: "Professional" }]} />
+              <Dropdown value={activeForm[templateKey]} disabled={activeForm[sizeKey] === "thermal"} onChange={(v) => setActiveForm({ ...activeForm, [templateKey]: v })} options={[{ value: "classic", label: "Classic" }, { value: "professional", label: "Professional" }]} />
             </label>
-            <label className="block">
+            {!isBuybackTab && <label className="block">
               <span className="mb-1.5 block text-xs font-semibold text-[#4f5059]">Language</span>
               <Dropdown value={form.receipt_language} onChange={(v) => setForm({ ...form, receipt_language: v })} options={Object.entries(RECEIPT_LANG).map(([key, label]) => ({ value: key, label }))} />
-            </label>
+            </label>}
           </div>
 
-          <div className="rounded-xl border border-[#e9e9ef]">
+          {!isBuybackTab && <div className="rounded-xl border border-[#e9e9ef]">
             <button type="button" onClick={() => setLabelsOpen((value) => !value)} className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left">
               <span>
                 <span className="block text-xs font-extrabold text-[#303139]">Custom labels</span>
@@ -876,18 +1049,18 @@ function ReceiptsPane({ workspace, onUpdateStore, notify, loading }) {
                 })}
               </div>
             )}
-          </div>
+          </div>}
 
-          <div className="space-y-1">
+          {!isBuybackTab && <div className="space-y-1">
             {priceToggles.map((option) => (
               <label key={option.key} className="flex items-center gap-3 rounded-xl border border-[#e9e9ef] px-4 py-3">
                 <input type="checkbox" checked={Boolean(form[option.key])} onChange={(event) => setForm({ ...form, [option.key]: event.target.checked })} className="h-4 w-4 accent-[#6957f5]" />
                 <span className="text-xs font-semibold text-[#4f5059]">{option.label} <span className="block text-[10px] font-normal text-[#92939d]">{option.detail}</span></span>
               </label>
             ))}
-          </div>
+          </div>}
 
-          <div className="rounded-xl border border-[#e9e9ef] p-4">
+          {!isBuybackTab && <div className="rounded-xl border border-[#e9e9ef] p-4">
             <p className="text-xs font-extrabold text-[#303139]">Item details on receipt</p>
             <p className="mt-0.5 text-[10px] text-[#92939d]">Choose what prints under each item line on both the Classic (thermal) and Professional templates. Details only appear when the product has them, so you can keep a narrow thermal receipt short by turning off the fields you do not need.</p>
             <div className="mt-2 space-y-1">
@@ -898,11 +1071,11 @@ function ReceiptsPane({ workspace, onUpdateStore, notify, loading }) {
                 </label>
               ))}
             </div>
-          </div>
+          </div>}
 
           <div className="rounded-xl border border-[#e9e9ef] p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs font-extrabold text-[#303139]">Receipt layout</p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-extrabold text-[#303139]">{isBuybackTab ? "Buyback receipt layout" : "Receipt layout"}</p>
               <div className="flex items-center gap-2">
                 <Dropdown value={activeName} onChange={(v) => switchTemplate(v)} triggerClass="h-9 rounded-lg border border-[#dfdfe8] bg-white px-2.5 text-xs font-semibold text-[#292a31] dark:border-[#363740] dark:bg-[#1f2025] dark:text-[#e4e4e8]" options={Object.keys(templates).map((name) => ({ value: name, label: name }))} />
                 <button type="button" title={defaultName === activeName ? "This is the default template" : "Set as default template"} onClick={makeDefault} className={`flex h-9 items-center gap-1 rounded-lg border px-2.5 text-[11px] font-bold transition ${defaultName === activeName ? "border-[#c4f27c] bg-[#f6ffe8] text-[#4d7a1f]" : "border-[#dfdfe8] bg-white text-[#777883] hover:bg-[#f7f7fa]"}`}>
@@ -911,7 +1084,7 @@ function ReceiptsPane({ workspace, onUpdateStore, notify, loading }) {
                 <button type="button" title="Delete template" onClick={deleteTemplate} disabled={Object.keys(templates).length <= 1} className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#dfdfe8] bg-white text-[#c2564b] transition hover:bg-[#fff0ee] disabled:opacity-40"><Trash2 size={14} /></button>
               </div>
             </div>
-            <p className="mt-0.5 text-[10px] text-[#92939d]">Add blocks, then drag to reorder, set width, height, font size and text style per element.</p>
+            <p className="mt-0.5 text-[10px] text-[#92939d]">{isBuybackTab ? "Only buyback-specific blocks are available. Add and arrange the details for your trade-in document." : "Add blocks, then drag to reorder, set width, height, font size and text style per element."}</p>
 
             <div className="mt-3 flex flex-wrap gap-1.5">
               {availableSections.map((def) => (
@@ -933,7 +1106,7 @@ function ReceiptsPane({ workspace, onUpdateStore, notify, loading }) {
               {layout.length === 0 ? (
                 <div className="flex flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-[#c9c9d2] bg-white/60 px-4 py-10 text-center">
                   <p className="text-[11px] font-bold text-[#5c5d66]">Your template is empty</p>
-                  <p className="text-[10px] text-[#92939d]">Click a block above to add it. Receipts fall back to a standard layout until you save one.</p>
+                  <p className="text-[10px] text-[#92939d]">Click a block above to add it. The receipt uses the default layout until you save changes.</p>
                 </div>
               ) : (
                 <div className="flex flex-wrap items-start gap-1.5">
@@ -992,29 +1165,57 @@ function ReceiptsPane({ workspace, onUpdateStore, notify, loading }) {
             <div className="flex items-center justify-between gap-3">
               <label className="flex items-center gap-2.5">
                 <input type="checkbox" checked={showNote} onChange={(event) => setShowNote(event.target.checked)} className="h-4 w-4 accent-[#6957f5]" />
-                <span className="text-xs font-extrabold text-[#303139]">Note</span>
+                <span className="text-xs font-extrabold text-[#303139]">{isBuybackTab ? "Buyback note" : "Note"}</span>
               </label>
               <span className="text-[10px] text-[#92939d]">Shown at the bottom of the receipt</span>
             </div>
-            <textarea value={form.receipt_note} disabled={!showNote} onChange={(event) => setForm({ ...form, receipt_note: event.target.value })} rows={3} placeholder="Thank you! See you again soon." className="mt-3 w-full resize-y rounded-xl border border-[#dfdfe8] bg-white px-3.5 py-2.5 text-sm text-[#22232a] outline-none placeholder:text-[#aaabb4] focus:border-[#887bf3] focus:ring-4 focus:ring-[#6957f5]/10 disabled:opacity-50" />
+            <textarea value={activeForm[noteKey]} disabled={!showNote} onChange={(event) => setActiveForm({ ...activeForm, [noteKey]: event.target.value })} rows={3} placeholder={isBuybackTab ? "Thank you for trading in with us." : "Thank you! See you again soon."} className="mt-3 w-full resize-y rounded-xl border border-[#dfdfe8] bg-white px-3.5 py-2.5 text-sm text-[#22232a] outline-none placeholder:text-[#aaabb4] focus:border-[#887bf3] focus:ring-4 focus:ring-[#6957f5]/10 disabled:opacity-50" />
           </div>
 
+          {isBuybackTab && (
+            <div className="rounded-xl border border-[#e9e9ef] p-4">
+              <label className="block">
+                <span className="mb-1.5 block text-xs font-semibold text-[#4f5059]">Ownership declaration</span>
+                <span className="mb-2 block text-[10px] text-[#92939d]">Printed verbatim when the declaration block is enabled in the layout.</span>
+                <textarea
+                  value={buybackForm.buyback_receipt_declaration}
+                  onChange={(event) => setBuybackForm({ ...buybackForm, buyback_receipt_declaration: event.target.value })}
+                  rows={3}
+                  placeholder="I confirm this item is my property and free of encumbrances."
+                  className="w-full resize-y rounded-xl border border-[#dfdfe8] bg-white px-3.5 py-2.5 text-sm text-[#22232a] outline-none placeholder:text-[#aaabb4] focus:border-[#887bf3] focus:ring-4 focus:ring-[#6957f5]/10"
+                />
+              </label>
+            </div>
+          )}
+
           <div className="flex justify-end border-t border-[#eeeeF2] pt-5">
-            <Button onClick={save} disabled={loading}>{loading ? "Saving..." : "Save receipt"} <Check size={14} /></Button>
+            <Button onClick={save} disabled={loading}>{loading ? "Saving..." : isBuybackTab ? "Save buyback receipt" : "Save receipt"} <Check size={14} /></Button>
           </div>
         </div>
 
         <div className="lg:sticky lg:top-5">
-          <ReceiptLiveSheet
-            workspace={workspace}
-            draft={{
-              ...form,
-              receipt_templates: { [activeName]: layout },
-              receipt_active_template: activeName,
-              receipt_default_template: activeName,
-              receipt_layout: layout,
-            }}
-          />
+          {isBuybackTab ? (
+            <BuybackReceiptLiveSheet
+              workspace={workspace}
+              draft={{
+                ...buybackForm,
+                buyback_receipt_templates: { [activeName]: layout },
+                buyback_receipt_active_template: activeName,
+                buyback_receipt_default_template: activeName,
+              }}
+            />
+          ) : (
+            <ReceiptLiveSheet
+              workspace={workspace}
+              draft={{
+                ...form,
+                receipt_templates: { [activeName]: layout },
+                receipt_active_template: activeName,
+                receipt_default_template: activeName,
+                receipt_layout: layout,
+              }}
+            />
+          )}
         </div>
       </div>
     </div>
@@ -1068,6 +1269,291 @@ function ReceiptModal({ order, workspace, onClose, token, storeId, notify, onPri
   );
 }
 
+function getBuybackLayout(prefs = {}) {
+  const templates = prefs?.buyback_receipt_templates;
+  if (templates && typeof templates === "object") {
+    const names = Object.keys(templates);
+    const preferred = [prefs.buyback_receipt_default_template, prefs.buyback_receipt_active_template]
+      .find((name) => name && names.includes(name));
+    const name = preferred || names[0];
+    if (name && Array.isArray(templates[name])) return normalizeBuybackLayout(templates[name]);
+  }
+  // Read the original single-layout preference until a store saves the new
+  // buyback-specific templates.
+  const legacyTemplates = prefs?.receipt_templates;
+  if (legacyTemplates && typeof legacyTemplates === "object" && Array.isArray(legacyTemplates.buyback)) {
+    return normalizeBuybackLayout(legacyTemplates.buyback);
+  }
+  return normalizeBuybackLayout([
+    "logo",
+    "business_name",
+    "buyback_heading",
+    "order_number",
+    "receipt_date",
+    "customer_name",
+    "customer_phone",
+    "device",
+    "serial_imei",
+    "payout",
+    "declaration",
+    "note",
+  ].map((id) => {
+    const def = RECEIPT_SECTIONS.find((item) => item.id === id);
+    return { id, type: id, enabled: true, align: def?.align || "left", span: def?.span || "3" };
+  }));
+}
+
+function normalizeBuybackLayout(layout) {
+  return normalizeLayoutArray(layout).filter((section) => (
+    section.type === "blank" || BUYBACK_RECEIPT_SECTION_IDS.includes(section.type)
+  ));
+}
+
+function getBuybackReceiptSize(prefs = {}) {
+  return prefs.buyback_receipt_size || prefs.receipt_size || "thermal";
+}
+
+function getBuybackReceiptTemplate(prefs = {}) {
+  const size = getBuybackReceiptSize(prefs);
+  if (size === "thermal") return "classic";
+  const template = prefs.buyback_receipt_template || (prefs.receipt_template === "detailed" ? "professional" : prefs.receipt_template);
+  return template === "professional" ? "professional" : "classic";
+}
+
+function BuybackSection({ type, tradeIn, workspace, lang = "en", labels = {} }) {
+  const currency = workspace?.store?.currency_code || workspace?.company?.default_currency_code || "USD";
+  const isElectronics = workspace?.company?.vertical === "electronics";
+  const prefs = workspace?.store?.preferences || {};
+  const customerName = tradeIn?.customer?.name || tradeIn?.customer_name;
+  const customerPhone = tradeIn?.customer?.phone;
+  const receiptPrefix = String(prefs.buyback_receipt_prefix || "BB").trim().toUpperCase() || "BB";
+  const address = workspace?.store?.address || workspace?.company?.address;
+  const phone = workspace?.company?.phone || workspace?.store?.phone;
+  const email = workspace?.store?.email || workspace?.company?.email;
+  const taxId = workspace?.company?.tax_id;
+  if (type === "logo") {
+    const logo = prefs.buyback_receipt_logo || prefs.receipt_logo;
+    return logo ? (
+      <img src={logo} alt="logo" className="inline-block h-auto max-h-10 w-auto max-w-full object-contain" />
+    ) : null;
+  }
+  if (type === "buyback_heading") return <p className="text-base font-extrabold uppercase tracking-[.2em]">{tLabel(lang, tradeIn.kind === "trade_in" ? "trade_in_heading" : "buyback_heading", labels)}</p>;
+  if (type === "business_name") return <p className="text-sm font-extrabold tracking-[-.04em]">{workspace?.company?.name || "Chmaba"}</p>;
+  if (type === "store_name") return <p className="text-[10px] font-extrabold text-[#34353d]">{workspace?.store?.name || "Store"}</p>;
+  if (type === "order_number")
+    return <p className="text-[10px] text-[#92939d]"><span className="font-bold text-[#34353d]">{tLabel(lang, tradeIn.kind === "trade_in" ? "trade_in_no" : "buyback_no", labels)}:</span> <span className="font-extrabold text-[#34353d]">{receiptPrefix}-{tradeIn.id.slice(0, 8).toUpperCase()}</span></p>;
+  if (type === "receipt_date")
+    return <p className="text-[10px] text-[#92939d]"><span className="font-bold text-[#34353d]">{tLabel(lang, "date", labels)}:</span> {formatDateTime(tradeIn.created_at)}</p>;
+  if (type === "cashier") {
+    const cashier = tradeIn.cashier_name;
+    if (!cashier) return null;
+    return <p className="text-[10px] text-[#92939d]">{tLabel(lang, "cashier", labels)}: {cashier}</p>;
+  }
+  if (type === "address") return address ? <p className="text-[10px] text-[#92939d]">{address}</p> : null;
+  if (type === "phone") return phone ? <p className="text-[10px] text-[#92939d]">{tLabel(lang, "phone", labels)}: {phone}</p> : null;
+  if (type === "email") return email ? <p className="text-[10px] text-[#92939d]">{tLabel(lang, "email", labels)}: {email}</p> : null;
+  if (type === "tax_id") return taxId ? <p className="text-[10px] text-[#92939d]">{tLabel(lang, "tax_id", labels)}: {taxId}</p> : null;
+  if (type === "customer_name") {
+    if (!customerName) return null;
+    return <p className="text-[10px] font-bold text-[#34353d]">{tLabel(lang, "customer", labels)}: {customerName}</p>;
+  }
+  if (type === "customer_phone") return customerPhone ? <p className="text-[10px] text-[#92939d]"><span className="font-bold text-[#34353d]">{tLabel(lang, "phone", labels)}:</span> {customerPhone}</p> : null;
+  if (type === "device") {
+    const parts = [tradeIn.product_name];
+    if (tradeIn.variant_name) parts.push(tradeIn.variant_name);
+    return (
+      <div className="border-t border-[#eeeeF2] pt-2">
+        <p className="text-[11px] font-bold text-[#202128]">{tLabel(lang, isElectronics ? "device" : "item", labels)}: {parts.join(" · ")}</p>
+        {isElectronics && tradeIn.condition_grade && <p className="mt-0.5 text-[10px] text-[#6b6c76]">{tLabel(lang, "condition", labels)}: {tradeIn.condition_grade}</p>}
+        {isElectronics && tradeIn.battery_health != null && <p className="text-[10px] text-[#6b6c76]">{tLabel(lang, "battery", labels)}: {tradeIn.battery_health}%</p>}
+      </div>
+    );
+  }
+  if (type === "serial_imei") {
+    return (
+      <div className="text-[10px] text-[#6b6c76]">
+        <p><span className="font-bold text-[#34353d]">{tLabel(lang, isElectronics ? "serial" : "item_identifier", labels)}:</span> <span className="font-mono">{tradeIn.serial_number}</span></p>
+        {isElectronics && tradeIn.imei && <p><span className="font-bold text-[#34353d]">{tLabel(lang, "imei", labels)}:</span> <span className="font-mono">{tradeIn.imei}</span></p>}
+      </div>
+    );
+  }
+  if (type === "payout") {
+    const fallbackCode = tradeIn.kind === "trade_in" ? "store_credit" : "cash";
+    const code = String(tradeIn.payout_method || fallbackCode);
+    const method = BUYBACK_PAYOUT_LABELS[code] ? tLabel(lang, BUYBACK_PAYOUT_LABELS[code], labels) : (tradeIn.payout_method || tLabel(lang, BUYBACK_PAYOUT_LABELS[fallbackCode], labels));
+    return (
+      <div className="border-t border-[#eeeeF2] pt-2">
+        <p className="text-[10px] text-[#6b6c76]"><span className="font-bold text-[#34353d]">{tLabel(lang, "payout_method", labels)}:</span> {method}</p>
+        <p className="mt-1 text-sm font-extrabold text-[#202128]">{tLabel(lang, tradeIn.kind === "trade_in" ? "trade_in_credit" : "paid_to_customer", labels)}: {formatCurrencyAmount(Number(tradeIn.assessed_value), currency)}</p>
+      </div>
+    );
+  }
+  if (type === "declaration") {
+    return <p className="whitespace-pre-wrap text-[9px] leading-4 text-[#92939d]">{prefs.buyback_receipt_declaration || tLabel(lang, "declaration", labels)}</p>;
+  }
+  if (type === "note") {
+    const note = tradeIn.notes || prefs.buyback_receipt_note;
+    if (!note) return null;
+    return <p className="whitespace-pre-wrap text-[10px] text-[#92939d]">{note}</p>;
+  }
+  return null;
+}
+
+function BuybackReceiptBody({ tradeIn, workspace }) {
+  const prefs = workspace?.store?.preferences || {};
+  const lang = prefs.receipt_language || "en";
+  const labels = prefs.receipt_labels || { en: {}, km: {} };
+  const sections = getBuybackLayout(prefs).filter((section) => section.enabled);
+  return (
+    <div className="receipt-content overflow-hidden px-3 py-1">
+      <div className="flex flex-wrap items-start" style={{ gap: "0.25rem 0.5rem" }}>
+        {sections.map((section) => (
+          <div key={section.id} className="min-w-0" style={sectionWrapperStyle(section, "0.5rem")}>
+            {section.type === "blank" ? null : (
+              <BuybackSection type={section.type} tradeIn={tradeIn} workspace={workspace} lang={lang} labels={labels} />
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function BuybackReceiptLiveSheet({ workspace, draft }) {
+  const prefs = {
+    ...(workspace?.store?.preferences || {}),
+    ...(draft || {}),
+  };
+  const size = prefs.buyback_receipt_size === "a4" ? "a4" : prefs.buyback_receipt_size === "a5" ? "a5" : "thermal";
+  const template = size === "thermal" ? "classic" : prefs.buyback_receipt_template === "professional" ? "professional" : "classic";
+  const mmW = size === "thermal" ? 80 : size === "a5" ? 148 : 210;
+  const mmH = size === "thermal" ? null : size === "a5" ? 210 : 297;
+  const width = Math.round(mmW * 3.779527559055118);
+  const minHeight = mmH ? Math.round(mmH * 3.779527559055118) : null;
+  const previewWorkspace = {
+    ...workspace,
+    store: {
+      ...(workspace?.store || {}),
+      preferences: prefs,
+    },
+  };
+  const tradeIn = {
+    id: "preview-buyback-1042",
+    status: "accepted",
+    kind: "buyback",
+    created_at: "2026-09-01T10:24:00",
+    customer: { name: "Pisey Chan", phone: "+855 12 345 678" },
+    product_name: "MacBook Air 13-inch",
+    variant_name: "8GB/256GB · Midnight",
+    serial_number: "C02XK1ABCD",
+    imei: "356789012345678",
+    condition_grade: "excellent",
+    battery_health: 92,
+    assessed_value: 420,
+    payout_method: "cash",
+  };
+  const contentSignature = JSON.stringify([
+    getBuybackLayout(prefs),
+    prefs.buyback_receipt_prefix,
+    prefs.buyback_receipt_logo,
+    prefs.buyback_receipt_declaration,
+    prefs.buyback_receipt_note,
+  ]);
+  const [holder, setHolder] = useState(null);
+  const [sheet, setSheet] = useState(null);
+  const [scale, setScale] = useState(1);
+  const [contentH, setContentH] = useState(minHeight || 600);
+  useEffect(() => {
+    if (!holder) return undefined;
+    const fit = () => {
+      const styles = window.getComputedStyle(holder);
+      const padX = (parseFloat(styles.paddingLeft) || 0) + (parseFloat(styles.paddingRight) || 0);
+      const available = holder.clientWidth - padX - 8;
+      setScale(Math.min(1, Math.max(0.25, available / width)));
+    };
+    fit();
+    if (typeof ResizeObserver !== "undefined") {
+      const observer = new ResizeObserver(fit);
+      observer.observe(holder);
+      return () => observer.disconnect();
+    }
+    return undefined;
+  }, [holder, width]);
+  useEffect(() => {
+    if (!sheet) return undefined;
+    const raf = requestAnimationFrame(() => setContentH((current) => {
+      const next = minHeight || sheet.scrollHeight;
+      return Math.abs(current - next) > 2 ? next : current;
+    }));
+    return () => cancelAnimationFrame(raf);
+  }, [sheet, minHeight, contentSignature, template, size]);
+  const displayW = Math.round(width * scale);
+  const displayH = Math.round(contentH * scale);
+  const label = { thermal: "Thermal 80mm", a5: "A5 · 148 × 210 mm", a4: "A4 · 210 × 297 mm" }[size];
+  const content = <BuybackReceiptBody tradeIn={tradeIn} workspace={previewWorkspace} />;
+  return (
+    <div className="rounded-2xl border border-[#e9e9ef] bg-white p-4 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h4 className="text-sm font-extrabold">Live buyback receipt preview</h4>
+          <p className="mt-1 text-[11px] text-[#999aa4]">Preview updates as you change the buyback settings.</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Badge tone="violet">{label} · {template === "professional" ? "Professional" : "Classic"}</Badge>
+          <Button size="xs" variant="outline" onClick={() => window.print()}><Printer size={13} /> Print test</Button>
+        </div>
+      </div>
+      <div ref={setHolder} className="app-scrollbar mt-4 overflow-x-auto rounded-xl border border-[#ececf1] bg-[#eef0f4] px-5 py-6">
+        <div className="receipt-paper mx-auto overflow-hidden bg-white shadow-[0_6px_24px_rgba(20,21,28,.08)]" style={{ width: displayW, height: displayH }}>
+          <div style={{ width, minHeight, transform: `scale(${scale})`, transformOrigin: "top left" }} ref={setSheet}>
+            {content}
+          </div>
+        </div>
+      </div>
+      <div className="hidden print:block">
+        <div className="receipt-print-area bg-white text-[#202128]" data-receipt-size={size} data-template={template} style={{ width }}>
+          {content}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function BuybackReceiptPrintSheet({ tradeIn, workspace }) {
+  if (!tradeIn) return null;
+  const prefs = workspace?.store?.preferences || {};
+  const receiptSize = getBuybackReceiptSize(prefs);
+  const receiptTemplate = getBuybackReceiptTemplate(prefs);
+  return (
+    <div className="receipt-print-only" aria-hidden="true">
+      <div className="receipt-print-area bg-white text-[#202128]" data-receipt-size={receiptSize} data-template={receiptTemplate}>
+        <BuybackReceiptBody tradeIn={tradeIn} workspace={workspace} />
+      </div>
+    </div>
+  );
+}
+
+function BuybackReceiptModal({ tradeIn, workspace, onClose, onPrint }) {
+  if (!tradeIn) return null;
+  const prefs = workspace?.store?.preferences || {};
+  const receiptSize = getBuybackReceiptSize(prefs);
+  const receiptTemplate = getBuybackReceiptTemplate(prefs);
+  const prefix = String(prefs.buyback_receipt_prefix || "BB").trim().toUpperCase() || "BB";
+  return (
+    <Modal open onClose={onClose} title="Buyback receipt" description={`${prefix}-${tradeIn.id.slice(0, 8).toUpperCase()} · ${tradeIn.status}`} width="max-w-[420px]">
+      <div className="app-scrollbar max-w-full overflow-x-auto rounded-xl">
+        <div className="receipt-print-area rounded-xl border border-[#e9e9ef] bg-white p-4 text-[#202128]" data-receipt-size={receiptSize} data-template={receiptTemplate}>
+          <BuybackReceiptBody tradeIn={tradeIn} workspace={workspace} />
+        </div>
+      </div>
+      <div className="mt-4 flex gap-2">
+        <Button variant="outline" className="flex-1" onClick={onClose}>Close</Button>
+        <Button className="flex-1" onClick={() => (onPrint ? onPrint(tradeIn) : window.print())}><Download size={14} /> Print receipt</Button>
+      </div>
+    </Modal>
+  );
+}
+
 function ReceiptPrintSheet({ order, workspace }) {
   if (!order) return null;
   const prefs = workspace?.store?.preferences || {};
@@ -1113,4 +1599,8 @@ export {
   ReceiptModal,
   ReceiptPrintSheet,
   DepositReceiptSheet,
+  getBuybackLayout,
+  BuybackReceiptBody,
+  BuybackReceiptPrintSheet,
+  BuybackReceiptModal,
 };

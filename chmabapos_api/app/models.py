@@ -732,6 +732,7 @@ class TradeIn(Base):
     condition_report: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     assessed_value: Mapped[Decimal] = mapped_column(Numeric(12, 2))
     kind: Mapped[str] = mapped_column(String(20), default="trade_in")
+    payout_method: Mapped[str | None] = mapped_column(String(30), nullable=True)
     status: Mapped[str] = mapped_column(String(20), default="accepted")
     serial_previous_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)

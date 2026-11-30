@@ -5,7 +5,7 @@ so voiding the trade-in can revert the unit instead of deleting the permanent
 serial record.
 
 Revision ID: 20261130_buyback_restock
-Revises: 20261128_supplier_offers
+Revises: 20261130_trade_in_payout_method
 Create Date: 2026-11-30
 """
 from typing import Sequence, Union
@@ -15,7 +15,7 @@ import sqlalchemy as sa
 
 
 revision: str = "20261130_buyback_restock"
-down_revision: Union[str, None] = "20261128_supplier_offers"
+down_revision: Union[str, None] = "20261130_trade_in_payout_method"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

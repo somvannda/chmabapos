@@ -5098,6 +5098,7 @@ def trade_in_read(trade_in: TradeIn, product_name: str = "") -> TradeInRead:
         battery_health=trade_in.battery_health,
         assessed_value=trade_in.assessed_value,
         kind=trade_in.kind,
+        payout_method=trade_in.payout_method,
         status=trade_in.status,
         notes=trade_in.notes,
         created_at=trade_in.created_at,
@@ -5157,7 +5158,10 @@ async def create_trade_in(payload: TradeInCreateRequest, context: StoreContext =
     if payload.condition_grade is not None or payload.battery_health is not None or payload.condition_report is not None:
         stage_serial_condition(db, membership.company_id, serial, context.user.id)
     await adjust_serial_stock(db, context.store.id, product, payload.variant_id, 1, "restock", "trade_in", context.user.id, unit_cost=payload.assessed_value)
-    trade_in = TradeIn(company_id=membership.company_id, store_id=context.store.id, customer_id=payload.customer_id, product_id=product.id, serial_id=serial.id, serial_number=serial_number, imei=serial.imei, condition_grade=payload.condition_grade, battery_health=payload.battery_health, condition_report=payload.condition_report, assessed_value=payload.assessed_value, kind=payload.kind, status="accepted", serial_previous_status=previous_status, notes=(payload.notes or "").strip() or None, created_by=context.user.id)
+    # A trade-in settles the value as store credit; a buyback is paid out to the
+    # customer, defaulting to cash when the client does not name a method.
+    payout_method = payload.payout_method or ("cash" if payload.kind == "buyback" else "store_credit")
+    trade_in = TradeIn(company_id=membership.company_id, store_id=context.store.id, customer_id=payload.customer_id, product_id=product.id, serial_id=serial.id, serial_number=serial_number, imei=serial.imei, condition_grade=payload.condition_grade, battery_health=payload.battery_health, condition_report=payload.condition_report, assessed_value=payload.assessed_value, kind=payload.kind, payout_method=payout_method, status="accepted", serial_previous_status=previous_status, notes=(payload.notes or "").strip() or None, created_by=context.user.id)
     db.add(trade_in)
     await db.commit()
     await db.refresh(trade_in)
