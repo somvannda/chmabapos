@@ -257,8 +257,8 @@ A buyback receipt prints the same way a sales receipt does:
 - Native with QZ Tray, targetable via the `buyback` document kind
   (`docs/native-printing.md`).
 
-A **Print buyback receipt** button is shown on the trade-in detail and on the
-post-accept confirmation in the POS.
+A **Print buyback receipt** button is shown on the trade-in detail and on each
+record in the trade-ins list in the POS.
 
 ## 8. Web UI (`apps/web`)
 
@@ -268,8 +268,9 @@ post-accept confirmation in the POS.
   (date, customer) so staff can confirm it's the same unit.
 - **Buyback kind toggle**: `trade_in` (credit to a sale) vs `buyback` (payout).
   For `buyback`, capture payout method.
-- **Post-accept confirmation**: offer *Print buyback receipt* and (for
-  `trade_in`) *Apply to this sale*.
+- **Auto-close on accept**: recording a buyback/trade-in closes the modal and
+  shows a toast naming the item; the printable record lives on the trade-ins
+  list. For `trade_in`, the credit is applied to the current sale automatically.
 - **Trade-ins list / detail**: print button per record; badges for kind and
   status.
 - Behind the `serials` capability (electronics), same as trade-ins today.
