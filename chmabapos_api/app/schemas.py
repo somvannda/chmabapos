@@ -1431,6 +1431,7 @@ class TradeInCreateRequest(BaseModel):
     condition_report: dict[str, Any] | None = None
     assessed_value: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
     kind: Literal["trade_in", "buyback"] = "trade_in"
+    payout_method: Literal["store_credit", "cash", "khqr", "bank_transfer"] | None = None
     notes: str | None = Field(default=None, max_length=1000)
 
 
@@ -1448,6 +1449,7 @@ class TradeInRead(APIModel):
     battery_health: int | None = None
     assessed_value: Decimal
     kind: str
+    payout_method: str | None = None
     status: str
     notes: str | None = None
     created_at: datetime

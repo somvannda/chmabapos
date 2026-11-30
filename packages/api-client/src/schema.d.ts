@@ -17640,6 +17640,8 @@ export interface components {
              * @enum {string}
              */
             kind: "trade_in" | "buyback";
+            /** Payout Method */
+            payout_method?: ("store_credit" | "cash" | "khqr" | "bank_transfer") | null;
             /** Notes */
             notes?: string | null;
         };
@@ -17680,6 +17682,8 @@ export interface components {
             assessed_value: string;
             /** Kind */
             kind: string;
+            /** Payout Method */
+            payout_method?: string | null;
             /** Status */
             status: string;
             /** Notes */

@@ -66,6 +66,50 @@ async def test_trade_in_intakes_stock_at_assessed_value_and_voids() -> None:
 
 
 @pytest.mark.asyncio
+async def test_buyback_records_payout_method() -> None:
+    email: str | None = None
+    company_id: str | None = None
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            ctx = await register_and_setup(client, "Buyback Store", "Main", plan="pro")
+            email, company_id = ctx["email"], ctx["company_id"]
+            headers, store_headers = ctx["headers"], ctx["store_headers"]
+            category_id = (await client.get("/api/v1/categories", headers=headers)).json()[0]["id"]
+            used_phone = await _create_product(client, store_headers, category_id, "Galaxy S22 (used)", "450.00", stock=0)
+
+            # A buyback can name how the customer is paid.
+            noted = await client.post(
+                "/api/v1/trade-ins",
+                headers=store_headers,
+                json={"product_id": used_phone["id"], "serial_number": f"BUY-{uuid.uuid4().hex[:8]}", "assessed_value": "150.00", "kind": "buyback", "payout_method": "khqr"},
+            )
+            assert noted.status_code == 201, noted.text
+            assert noted.json()["kind"] == "buyback"
+            assert noted.json()["payout_method"] == "khqr"
+
+            # A buyback with no named method defaults to cash.
+            default_payout = await client.post(
+                "/api/v1/trade-ins",
+                headers=store_headers,
+                json={"product_id": used_phone["id"], "serial_number": f"BUY-{uuid.uuid4().hex[:8]}", "assessed_value": "80.00", "kind": "buyback"},
+            )
+            assert default_payout.status_code == 201, default_payout.text
+            assert default_payout.json()["payout_method"] == "cash"
+
+            # A trade-in settles as store credit by default.
+            trade_in = await client.post(
+                "/api/v1/trade-ins",
+                headers=store_headers,
+                json={"product_id": used_phone["id"], "serial_number": f"BUY-{uuid.uuid4().hex[:8]}", "assessed_value": "40.00"},
+            )
+            assert trade_in.status_code == 201, trade_in.text
+            assert trade_in.json()["kind"] == "trade_in"
+            assert trade_in.json()["payout_method"] == "store_credit"
+    finally:
+        await cleanup_company(company_id, [email] if email else [])
+
+
+@pytest.mark.asyncio
 async def test_trade_in_credit_settles_an_order_once() -> None:
     email: str | None = None
     company_id: str | None = None

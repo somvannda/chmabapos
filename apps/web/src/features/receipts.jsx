@@ -56,6 +56,10 @@ const RECEIPT_TRANSLATIONS = {
     paid_to_customer: "Paid to customer",
     trade_in_credit: "Trade-in credit",
     payout_method: "Payout method",
+    payout_store_credit: "Store credit",
+    payout_cash: "Cash",
+    payout_khqr: "KHQR",
+    payout_bank_transfer: "Bank transfer",
     declaration: "I confirm this item is my property and free of encumbrances.",
   },
   km: {
@@ -89,11 +93,24 @@ const RECEIPT_TRANSLATIONS = {
     paid_to_customer: "បានបង់ប្រាក់ដល់អតិថិជន",
     trade_in_credit: "ឥណទានដោះដូរទំនិញ",
     payout_method: "វិធីបង់ប្រាក់",
+    payout_store_credit: "ឥណទានហាង",
+    payout_cash: "សាច់ប្រាក់",
+    payout_khqr: "KHQR",
+    payout_bank_transfer: "ផ្ទេរប្រាក់តាមធនាគារ",
     declaration: "ខ្ញុំបញ្ជាក់ថាទំនិញនេះជាទ្រព្យសម្បត្តិរបស់ខ្ញុំនិងគ្មានបំណុល។",
   },
 };
 
 const RECEIPT_ALIGN = { left: "Left", center: "Center", right: "Right" };
+
+// Payout codes stored on the trade-in mapped to their receipt label keys, so a
+// buyback receipt prints "Bank transfer" rather than the raw enum.
+const BUYBACK_PAYOUT_LABELS = {
+  store_credit: "payout_store_credit",
+  cash: "payout_cash",
+  khqr: "payout_khqr",
+  bank_transfer: "payout_bank_transfer",
+};
 
 const RECEIPT_SIZE = { sm: "Small", md: "Normal", lg: "Large" };
 
@@ -1361,7 +1378,9 @@ function BuybackSection({ type, tradeIn, workspace, lang = "en", labels = {} }) 
     );
   }
   if (type === "payout") {
-    const method = tradeIn.payout_method || (tradeIn.kind === "trade_in" ? "Store credit" : "Cash");
+    const fallbackCode = tradeIn.kind === "trade_in" ? "store_credit" : "cash";
+    const code = String(tradeIn.payout_method || fallbackCode);
+    const method = BUYBACK_PAYOUT_LABELS[code] ? tLabel(lang, BUYBACK_PAYOUT_LABELS[code], labels) : (tradeIn.payout_method || tLabel(lang, BUYBACK_PAYOUT_LABELS[fallbackCode], labels));
     return (
       <div className="border-t border-[#eeeeF2] pt-2">
         <p className="text-[10px] text-[#6b6c76]"><span className="font-bold text-[#34353d]">{tLabel(lang, "payout_method", labels)}:</span> {method}</p>
@@ -1431,7 +1450,7 @@ function BuybackReceiptLiveSheet({ workspace, draft }) {
     condition_grade: "excellent",
     battery_health: 92,
     assessed_value: 420,
-    payout_method: "Store credit",
+    payout_method: "cash",
   };
   const contentSignature = JSON.stringify([
     getBuybackLayout(prefs),
