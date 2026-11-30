@@ -496,6 +496,29 @@ function ModifierPickerModal({ product, onLoad, onCancel, onConfirm }) {
   return <Modal open onClose={onCancel} title={`Options · ${product.name}`} description="Choose add-ons for this item." width="max-w-[420px]"><div className="space-y-2">{!group ? <p className="text-xs text-[#92939d]">No options available.</p> : options.map((option) => <label key={option.id} className="flex items-center justify-between rounded-lg bg-[#fafafd] px-3 py-2 text-xs"><span className="font-semibold text-[#4d4e57]">{option.name}</span><span className="flex items-center gap-2 text-[#92939d]">{Number(option.price_delta) > 0 ? `+${Number(option.price_delta).toFixed(2)}` : ""}<input type="checkbox" checked={selected.includes(option.name)} onChange={() => toggle(option.name)} /></span></label>)}</div><div className="mt-5 flex gap-2"><Button variant="outline" className="flex-1" onClick={onCancel}>Cancel</Button><Button className="flex-1" onClick={confirm} disabled={Boolean(group?.is_required) && chosen.length === 0}>Add item <Check size={15} /></Button></div></Modal>;
 }
 
+// Display labels for the payout code stored on a trade-in, shared by the list.
+const PAYOUT_METHOD_LABELS = { store_credit: "Store credit", cash: "Cash", khqr: "KHQR", bank_transfer: "Bank transfer" };
+
+function LiveTradeInsView({ token, storeId, workspace, onPrintBuyback, onShowBuybackReceipt, baseCurrency = "USD" }) {
+  const [rows, setRows] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [filter, setFilter] = useState("all");
+  const load = async () => {
+    if (!storeId) return;
+    setLoading(true);
+    try { setRows(await api.tradeIns(token, storeId)); setError(""); }
+    catch (requestError) { setError(requestError.message || "Could not load trade-ins"); }
+    finally { setLoading(false); }
+  };
+  useEffect(() => { load(); }, [token, storeId]);
+  const visible = filter === "all" ? rows : rows.filter((row) => row.kind === filter);
+  const count = (kind) => (kind === "all" ? rows.length : rows.filter((row) => row.kind === kind).length);
+  const totalFor = (kind) => rows.filter((row) => row.kind === kind).reduce((sum, row) => sum + Number(row.assessed_value || 0), 0);
+  const tabs = [{ value: "all", label: "All" }, { value: "trade_in", label: "Trade-ins" }, { value: "buyback", label: "Buybacks" }];
+  return <div className="mx-auto max-w-[1460px] p-5 lg:p-8"><div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end"><div><h2 className="text-2xl font-extrabold tracking-[-.05em]">Trade-ins</h2><p className="mt-1 text-sm text-[#898a95]">Buybacks and trade-ins recorded at {workspace?.store?.name}. Reprint a receipt any time.</p></div><Button variant="outline" onClick={load}><RefreshCw size={15} /> Refresh</Button></div>{error && <p className="mt-5 rounded-xl border border-[#ffd7d2] bg-[#fff5f3] px-3 py-2.5 text-xs text-[#c2564b]">{error}</p>}<div className="mt-7 grid gap-3 sm:grid-cols-3"><SmallStat label="Records" value={rows.length} detail="At this store" icon={HandCoins} tone="violet" /><SmallStat label="Trade-in credit" value={formatCurrencyAmount(totalFor("trade_in"), baseCurrency)} detail={`${count("trade_in")} applied to sales`} icon={ShoppingCart} tone="green" /><SmallStat label="Buybacks paid" value={formatCurrencyAmount(totalFor("buyback"), baseCurrency)} detail={`${count("buyback")} paid to customers`} icon={Banknote} tone="yellow" /></div><div className="mt-5 rounded-2xl border border-[#e9e9ef] bg-white p-4 sm:p-6"><div className="flex flex-wrap items-center gap-2">{tabs.map((tab) => <button key={tab.value} type="button" onClick={() => setFilter(tab.value)} className={`rounded-lg px-3.5 py-2 text-xs font-bold transition ${filter === tab.value ? "bg-[#17181c] text-white" : "bg-[#f4f4f7] text-[#858690] hover:bg-[#eaeaef]"}`}>{tab.label} <span className="ml-1 text-[10px] opacity-70">{count(tab.value)}</span></button>)}</div><div className="app-scrollbar mt-5 overflow-x-auto"><table className="mobile-table w-full border-collapse text-left text-xs"><thead><tr className="border-y border-[#f0f0f3] text-[10px] font-bold uppercase tracking-wide text-[#a1a2ab]"><th className="py-3 pl-2 font-bold">Item</th><th className="px-4 py-3 font-bold">Type</th><th className="px-4 py-3 font-bold">Payout</th><th className="px-4 py-3 font-bold">Value</th><th className="px-4 py-3 font-bold">Status</th><th className="px-4 py-3 font-bold">Recorded</th><th className="w-24 px-2 py-3 text-right font-bold">Receipt</th></tr></thead><tbody>{visible.length === 0 ? <tr><td colSpan="7" className="py-14 text-center text-sm text-[#92939d]">{loading ? "Loading..." : "No trade-ins recorded yet."}</td></tr> : visible.map((row) => { const isBuyback = row.kind === "buyback"; return <tr key={row.id} className="border-b border-[#f2f2f5] last:border-0"><td className="py-3.5 pl-2"><p className="text-xs font-extrabold text-[#34353d]">{row.product_name}</p><p className="mt-0.5 font-mono text-[10px] text-[#92939d]">{row.serial_number}{row.imei ? ` · ${row.imei}` : ""}</p></td><td className="px-4 py-3.5"><Badge tone={isBuyback ? "violet" : "green"}>{isBuyback ? "Buyback" : "Trade-in"}</Badge></td><td className="px-4 py-3.5 text-[#6b6c76]">{PAYOUT_METHOD_LABELS[row.payout_method] || (isBuyback ? "Cash" : "Store credit")}</td><td className="px-4 py-3.5 font-bold text-[#34353d]">{formatCurrencyAmount(Number(row.assessed_value), baseCurrency)}</td><td className="px-4 py-3.5"><Badge tone={row.status === "void" ? "neutral" : "green"}>{row.status === "void" ? "Void" : "Accepted"}</Badge></td><td className="px-4 py-3.5 text-[#92939d]">{formatDateTime(row.created_at)}</td><td className="px-2 py-3.5"><div className="flex items-center justify-end gap-1"><IconButton label="Preview receipt" onClick={() => onShowBuybackReceipt?.(row)}><Eye size={15} /></IconButton><IconButton label="Print receipt" onClick={() => onPrintBuyback?.(row)}><Printer size={15} /></IconButton></div></td></tr>; })}</tbody></table></div></div></div>;
+}
+
 export {
   PRODUCT_COLORS,
   POSPaymentModal,
@@ -514,4 +537,5 @@ export {
   LiveCustomersView,
   RefundModal,
   LiveApprovalsView,
+  LiveTradeInsView,
 };
