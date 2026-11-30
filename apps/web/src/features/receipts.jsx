@@ -42,6 +42,16 @@ const RECEIPT_TRANSLATIONS = {
     total: "Total",
     served_by: "Served by",
     thank_you: "Thank you for shopping with",
+    buyback_heading: "BUYBACK RECEIPT",
+    buyback_no: "Buyback #",
+    device: "Device",
+    serial: "Serial",
+    imei: "IMEI",
+    condition: "Condition",
+    battery: "Battery",
+    paid_to_customer: "Paid to customer",
+    payout_method: "Payout method",
+    declaration: "I confirm this device is my property and free of encumbrances.",
   },
   km: {
     receipt_no: "លេខវិក្កយបត្រ",
@@ -60,6 +70,16 @@ const RECEIPT_TRANSLATIONS = {
     total: "សរុប",
     served_by: "បម្រើដោយ",
     thank_you: "អរគុណដែលបានទិញជាមួយ",
+    buyback_heading: "វិក្កយបត្រទិញវិញ",
+    buyback_no: "លេខទិញវិញ",
+    device: "ឧបករណ៍",
+    serial: "លេខសេរី",
+    imei: "IMEI",
+    condition: "ស្ថានភាព",
+    battery: "ថ្ម",
+    paid_to_customer: "បានបង់ប្រាក់ដល់អតិថិជន",
+    payout_method: "វិធីបង់ប្រាក់",
+    declaration: "ខ្ញុំបញ្ជាក់ថាឧបករណ៍នេះជាទ្រព្យសម្បត្តិរបស់ខ្ញុំនិងគ្មានបំណុល។",
   },
 };
 
@@ -98,6 +118,13 @@ const RECEIPT_SECTIONS = [
   { id: "customer_email", label: "Customer email", align: "left", span: "1" },
   { id: "items", label: "Items & totals", align: "left", span: "3" },
   { id: "note", label: "Note", align: "center", span: "3" },
+  // Buyback / trade-in receipt sections. These are only offered in the buyback
+  // template editor; the sales template editor keeps the list above.
+  { id: "buyback_heading", label: "Buyback heading", align: "center", span: "3" },
+  { id: "device", label: "Device (product + condition)", align: "left", span: "3" },
+  { id: "serial_imei", label: "Serial / IMEI", align: "left", span: "3" },
+  { id: "payout", label: "Payout method & amount", align: "left", span: "3" },
+  { id: "declaration", label: "Ownership declaration", align: "center", span: "3" },
 ];
 
 const ORDER_TYPE_LABELS = { takeaway: "Takeaway", dine_in: "Dine-in", delivery: "Delivery" };
@@ -1068,6 +1095,156 @@ function ReceiptModal({ order, workspace, onClose, token, storeId, notify, onPri
   );
 }
 
+function getBuybackLayout(prefs = {}) {
+  // A buyback receipt is its own document kind; it reuses the section-based
+  // template engine but starts from a buyback-specific default layout. Stores
+  // can override it by saving a template under the "buyback" name.
+  const templates = prefs?.receipt_templates;
+  if (templates && typeof templates === "object" && Array.isArray(templates.buyback)) {
+    return normalizeLayoutArray(templates.buyback);
+  }
+  return normalizeLayoutArray([
+    "logo",
+    "business_name",
+    "buyback_heading",
+    "order_number",
+    "receipt_date",
+    "customer_name",
+    "customer_phone",
+    "device",
+    "serial_imei",
+    "payout",
+    "declaration",
+    "note",
+  ].map((id) => {
+    const def = RECEIPT_SECTIONS.find((item) => item.id === id);
+    return { id, type: id, enabled: true, align: def?.align || "left", span: def?.span || "3" };
+  }));
+}
+
+function BuybackSection({ type, tradeIn, workspace, lang = "en", labels = {} }) {
+  const currency = workspace?.store?.currency_code || workspace?.company?.default_currency_code || "USD";
+  const prefs = workspace?.store?.preferences || {};
+  const customerName = tradeIn?.customer?.name || tradeIn?.customer_name;
+  const customerPhone = tradeIn?.customer?.phone;
+  const address = workspace?.store?.address || workspace?.company?.address;
+  const phone = workspace?.company?.phone || workspace?.store?.phone;
+  const email = workspace?.store?.email || workspace?.company?.email;
+  const taxId = workspace?.company?.tax_id;
+  if (type === "logo") {
+    const logo = prefs.buyback_receipt_logo || prefs.receipt_logo;
+    return logo ? (
+      <img src={logo} alt="logo" className="inline-block h-auto max-h-10 w-auto max-w-full object-contain" />
+    ) : null;
+  }
+  if (type === "buyback_heading") return <p className="text-base font-extrabold uppercase tracking-[.2em]">{tLabel(lang, "buyback_heading", labels)}</p>;
+  if (type === "business_name") return <p className="text-sm font-extrabold tracking-[-.04em]">{workspace?.company?.name || "Chmaba"}</p>;
+  if (type === "store_name") return <p className="text-[10px] font-extrabold text-[#34353d]">{workspace?.store?.name || "Store"}</p>;
+  if (type === "order_number")
+    return <p className="text-[10px] text-[#92939d]"><span className="font-bold text-[#34353d]">{tLabel(lang, "buyback_no", labels)}:</span> <span className="font-extrabold text-[#34353d]">BB-{tradeIn.id.slice(0, 8).toUpperCase()}</span></p>;
+  if (type === "receipt_date")
+    return <p className="text-[10px] text-[#92939d]"><span className="font-bold text-[#34353d]">{tLabel(lang, "date", labels)}:</span> {formatDateTime(tradeIn.created_at)}</p>;
+  if (type === "cashier") {
+    const cashier = tradeIn.cashier_name;
+    if (!cashier) return null;
+    return <p className="text-[10px] text-[#92939d]">{tLabel(lang, "cashier", labels)}: {cashier}</p>;
+  }
+  if (type === "address") return address ? <p className="text-[10px] text-[#92939d]">{address}</p> : null;
+  if (type === "phone") return phone ? <p className="text-[10px] text-[#92939d]">{tLabel(lang, "phone", labels)}: {phone}</p> : null;
+  if (type === "email") return email ? <p className="text-[10px] text-[#92939d]">{tLabel(lang, "email", labels)}: {email}</p> : null;
+  if (type === "tax_id") return taxId ? <p className="text-[10px] text-[#92939d]">{tLabel(lang, "tax_id", labels)}: {taxId}</p> : null;
+  if (type === "customer_name") {
+    if (!customerName) return null;
+    return <p className="text-[10px] font-bold text-[#34353d]">{tLabel(lang, "customer", labels)}: {customerName}</p>;
+  }
+  if (type === "customer_phone") return customerPhone ? <p className="text-[10px] text-[#92939d]"><span className="font-bold text-[#34353d]">{tLabel(lang, "phone", labels)}:</span> {customerPhone}</p> : null;
+  if (type === "device") {
+    const parts = [tradeIn.product_name];
+    if (tradeIn.variant_name) parts.push(tradeIn.variant_name);
+    return (
+      <div className="border-t border-[#eeeeF2] pt-2">
+        <p className="text-[11px] font-bold text-[#202128]">{parts.join(" · ")}</p>
+        {tradeIn.condition_grade && <p className="mt-0.5 text-[10px] text-[#6b6c76]">{tLabel(lang, "condition", labels)}: {tradeIn.condition_grade}</p>}
+        {tradeIn.battery_health != null && <p className="text-[10px] text-[#6b6c76]">{tLabel(lang, "battery", labels)}: {tradeIn.battery_health}%</p>}
+      </div>
+    );
+  }
+  if (type === "serial_imei") {
+    return (
+      <div className="text-[10px] text-[#6b6c76]">
+        <p><span className="font-bold text-[#34353d]">{tLabel(lang, "serial", labels)}:</span> <span className="font-mono">{tradeIn.serial_number}</span></p>
+        {tradeIn.imei && <p><span className="font-bold text-[#34353d]">{tLabel(lang, "imei", labels)}:</span> <span className="font-mono">{tradeIn.imei}</span></p>}
+      </div>
+    );
+  }
+  if (type === "payout") {
+    const method = tradeIn.payout_method || (tradeIn.kind === "trade_in" ? "Store credit" : "Cash");
+    return (
+      <div className="border-t border-[#eeeeF2] pt-2">
+        <p className="text-[10px] text-[#6b6c76]"><span className="font-bold text-[#34353d]">{tLabel(lang, "payout_method", labels)}:</span> {method}</p>
+        <p className="mt-1 text-sm font-extrabold text-[#202128]">{tLabel(lang, "paid_to_customer", labels)}: {formatCurrencyAmount(Number(tradeIn.assessed_value), currency)}</p>
+      </div>
+    );
+  }
+  if (type === "declaration") {
+    return <p className="text-[9px] leading-4 text-[#92939d]">{tLabel(lang, "declaration", labels)}</p>;
+  }
+  if (type === "note") {
+    const note = tradeIn.notes || prefs.receipt_note;
+    if (!note) return null;
+    return <p className="whitespace-pre-wrap text-[10px] text-[#92939d]">{note}</p>;
+  }
+  return null;
+}
+
+function BuybackReceiptBody({ tradeIn, workspace }) {
+  const prefs = workspace?.store?.preferences || {};
+  const lang = prefs.receipt_language || "en";
+  const labels = prefs.receipt_labels || { en: {}, km: {} };
+  const sections = getBuybackLayout(prefs).filter((section) => section.enabled);
+  return (
+    <div className="receipt-content overflow-hidden px-3 py-1">
+      <div className="flex flex-wrap items-start" style={{ gap: "0.25rem 0.5rem" }}>
+        {sections.map((section) => (
+          <div key={section.id} className="min-w-0" style={sectionWrapperStyle(section, "0.5rem")}>
+            {section.type === "blank" ? null : (
+              <BuybackSection type={section.type} tradeIn={tradeIn} workspace={workspace} lang={lang} labels={labels} />
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function BuybackReceiptPrintSheet({ tradeIn, workspace }) {
+  if (!tradeIn) return null;
+  const prefs = workspace?.store?.preferences || {};
+  const receiptSize = prefs.receipt_size || "thermal";
+  return (
+    <div className="receipt-print-only" aria-hidden="true">
+      <div className="receipt-print-area bg-white text-[#202128]" data-receipt-size={receiptSize} data-template="buyback">
+        <BuybackReceiptBody tradeIn={tradeIn} workspace={workspace} />
+      </div>
+    </div>
+  );
+}
+
+function BuybackReceiptModal({ tradeIn, workspace, onClose, onPrint }) {
+  if (!tradeIn) return null;
+  return (
+    <Modal open onClose={onClose} title="Buyback receipt" description={`BB-${tradeIn.id.slice(0, 8).toUpperCase()} · ${tradeIn.status}`} width="max-w-[420px]">
+      <div className="receipt-print-area rounded-xl border border-[#e9e9ef] bg-white p-4 text-[#202128]" data-receipt-size="thermal" data-template="buyback">
+        <BuybackReceiptBody tradeIn={tradeIn} workspace={workspace} />
+      </div>
+      <div className="mt-4 flex gap-2">
+        <Button variant="outline" className="flex-1" onClick={onClose}>Close</Button>
+        <Button className="flex-1" onClick={() => (onPrint ? onPrint(tradeIn) : window.print())}><Download size={14} /> Print receipt</Button>
+      </div>
+    </Modal>
+  );
+}
+
 function ReceiptPrintSheet({ order, workspace }) {
   if (!order) return null;
   const prefs = workspace?.store?.preferences || {};
@@ -1113,4 +1290,8 @@ export {
   ReceiptModal,
   ReceiptPrintSheet,
   DepositReceiptSheet,
+  getBuybackLayout,
+  BuybackReceiptBody,
+  BuybackReceiptPrintSheet,
+  BuybackReceiptModal,
 };
