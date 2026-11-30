@@ -413,6 +413,7 @@ function TradeInModal({ products = [], customer, vertical = "general", token, st
   const [form, setForm] = useState({ kind: "trade_in", payout: "cash", productId: "", variantId: "", serial: "", imei: "", grade: "", battery: "", value: "", notes: "" });
   const [busy, setBusy] = useState(false);
   const [created, setCreated] = useState(null);
+  const [previousSale, setPreviousSale] = useState(null);
   const isElectronics = vertical === "electronics";
   const isBuyback = form.kind === "buyback";
   const options = products.filter((product) => product.is_active !== false);
@@ -430,6 +431,22 @@ function TradeInModal({ products = [], customer, vertical = "general", token, st
     { value: "fair", label: "Fair" },
     { value: "parts", label: "Parts only" },
   ];
+  // A serial that was sold before may be coming back to the store. Look it up as
+  // the cashier types and, when it matches a sold unit, surface the original sale
+  // so the buyback re-stocks that same record knowingly (see docs/buyback-and-receipts.md).
+  useEffect(() => {
+    const term = form.serial.trim();
+    if (!token || !term) { setPreviousSale(null); return; }
+    let active = true;
+    const timer = setTimeout(async () => {
+      try {
+        const rows = await api.serialLookup(token, { query: term });
+        if (!active) return;
+        setPreviousSale((Array.isArray(rows) ? rows : []).find((row) => String(row.serial_number).toLowerCase() === term.toLowerCase() && row.status === "sold") || null);
+      } catch { if (active) setPreviousSale(null); }
+    }, 400);
+    return () => { active = false; clearTimeout(timer); };
+  }, [form.serial, token]);
   const submit = async () => {
     if (!form.productId || (variants.length > 0 && !form.variantId) || !form.serial.trim() || !(Number(form.value) > 0)) return;
     setBusy(true);
@@ -473,6 +490,7 @@ function TradeInModal({ products = [], customer, vertical = "general", token, st
         {isElectronics && <label className="block"><span className="mb-1.5 block text-xs font-semibold text-[#4f5059]">Condition grade (optional)</span><select value={form.grade} onChange={(event) => setForm({ ...form, grade: event.target.value })} className="h-11 w-full rounded-xl border border-[#dfdfe8] bg-white px-3.5 text-sm outline-none focus:border-[#887bf3] focus:ring-4 focus:ring-[#6957f5]/10"><option value="">Not assessed</option>{gradeOptions.map((grade) => <option key={grade.value} value={grade.value}>{grade.label}</option>)}</select></label>}
         {isElectronics && <Field label="Battery health (optional)" type="number" min="0" max="100" step="1" value={form.battery} onChange={(event) => setForm({ ...form, battery: event.target.value })} placeholder="0–100%" hint="For battery-powered devices; otherwise leave blank." />}
       </div>
+      {previousSale && <div className="rounded-xl border border-[#ddd6fe] bg-[#f5f3ff] px-3 py-2 text-[11px] leading-5 text-[#5b4dc9]"><p className="font-extrabold">Previously sold unit</p><p className="mt-0.5">Serial <span className="font-mono">{previousSale.serial_number}</span> was sold before{previousSale.sold_at ? ` on ${formatDateTime(previousSale.sold_at)}` : ""}{previousSale.order_number ? ` on order ${previousSale.order_number}` : ""}{previousSale.customer_name ? ` to ${previousSale.customer_name}` : ""}; it will be re-stocked as a {isBuyback ? "buyback" : "trade-in"} under its existing record.</p></div>}
       {isBuyback && <label className="block"><span className="mb-1.5 block text-xs font-semibold text-[#4f5059]">Payout method <span className="text-[#c2564b]">*</span></span><select value={form.payout} onChange={(event) => setForm({ ...form, payout: event.target.value })} className="h-11 w-full rounded-xl border border-[#dfdfe8] bg-white px-3.5 text-sm outline-none focus:border-[#887bf3] focus:ring-4 focus:ring-[#6957f5]/10">{payoutOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>}
       <Field label={`${isBuyback ? "Payout amount" : "Trade-in credit"} (${baseCurrency}) *`} type="number" min="0.01" step="0.01" required value={form.value} onChange={(event) => setForm({ ...form, value: event.target.value })} placeholder="0.00" hint={isBuyback ? "Paid out to the customer now; it is not applied to this sale." : "Applied as a tender at checkout; collect any remaining sale balance using another method."} />
       <label className="block"><span className="mb-1.5 block text-xs font-semibold text-[#4f5059]">Condition notes (optional)</span><textarea value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} rows={2} maxLength={1000} placeholder="Note visible damage, included accessories, or other assessment details." className="w-full rounded-xl border border-[#dfdfe8] bg-white px-3.5 py-2.5 text-sm outline-none transition placeholder:text-[#aaabb4] focus:border-[#887bf3] focus:ring-4 focus:ring-[#6957f5]/10" /></label>
