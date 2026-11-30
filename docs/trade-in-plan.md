@@ -52,6 +52,9 @@ New company/store-scoped table:
 - `condition_grade`, `battery_health`, `condition_report` (JSON) — the assessment
 - `assessed_value` (`Numeric(12,2)`) — the agreed credit
 - `kind` — `trade_in` (credit against a sale) | `buyback` (paid out)
+- `payout_method` (`cash` | `khqr` | `bank_transfer` | `store_credit`, nullable) —
+  how the value was settled; a buyback defaults to `cash`, a trade-in to
+  `store_credit`
 - `status` — `accepted` | `void`
 - `order_id` (nullable FK) — the sale the credit was applied to
 - `serial_id` (nullable FK) — the `ProductSerial` created for resale

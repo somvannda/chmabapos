@@ -52435,6 +52435,23 @@
             "title": "Kind",
             "default": "trade_in"
           },
+          "payout_method": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "store_credit",
+                  "cash",
+                  "khqr",
+                  "bank_transfer"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payout Method"
+          },
           "notes": {
             "anyOf": [
               {
@@ -52558,6 +52575,17 @@
           "kind": {
             "type": "string",
             "title": "Kind"
+          },
+          "payout_method": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payout Method"
           },
           "status": {
             "type": "string",
