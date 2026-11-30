@@ -15,7 +15,7 @@ import {
 test("normalizePrintSettings: defaults to the browser path with safe fields", () => {
   assert.deepEqual(normalizePrintSettings(), {
     method: PRINT_METHOD.BROWSER,
-    printers: { receipt: null, invoice: null, "z-report": null, test: null },
+    printers: { receipt: null, invoice: null, "z-report": null, buyback: null, test: null },
     cashDrawer: false,
     scriptUrl: DEFAULT_QZ_SCRIPT_URL,
   });

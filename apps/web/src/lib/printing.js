@@ -21,6 +21,7 @@ export const PRINT_DOCUMENT = {
   RECEIPT: "receipt",
   INVOICE: "invoice",
   Z_REPORT: "z-report",
+  BUYBACK: "buyback",
   TEST: "test",
 };
 
