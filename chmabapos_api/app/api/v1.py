@@ -5116,6 +5116,11 @@ async def create_trade_in(payload: TradeInCreateRequest, context: StoreContext =
         variant = (await db.execute(select(ProductVariant).where(ProductVariant.id == payload.variant_id, ProductVariant.product_id == product.id))).scalar_one_or_none()
         if not variant:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Variant not found")
+    elif await product_has_variants(db, product.id):
+        # An unattributed serial on a variant product is counted nowhere the till
+        # can see, so the unit would enter stock and still read as zero on hand.
+        # Require a variant, mirroring restock_inventory.
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Choose a variant to receive into")
     if payload.customer_id:
         customer = (await db.execute(select(Customer).where(Customer.id == payload.customer_id, Customer.company_id == membership.company_id))).scalar_one_or_none()
         if not customer:

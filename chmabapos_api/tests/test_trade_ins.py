@@ -24,6 +24,12 @@ async def _on_hand(client, store_headers, product_id: str) -> float:
     return next(product["on_hand"] for product in products if product["id"] == product_id)
 
 
+async def _variant_on_hand(client, store_headers, product_id: str, variant_id: str) -> float:
+    products = (await client.get("/api/v1/products", headers=store_headers)).json()
+    row = next(product for product in products if product["id"] == product_id)
+    return next(variant["on_hand"] for variant in row["variants"] if variant["id"] == variant_id)
+
+
 @pytest.mark.asyncio
 async def test_trade_in_intakes_stock_at_assessed_value_and_voids() -> None:
     email: str | None = None
@@ -244,5 +250,57 @@ async def test_trade_in_credit_settles_an_order_once() -> None:
                 ]},
             )
             assert reuse.status_code == 400
+    finally:
+        await cleanup_company(company_id, [email] if email else [])
+
+
+@pytest.mark.asyncio
+async def test_trade_in_requires_a_variant_on_a_variant_product() -> None:
+    """An unattributed serial on a variant product is counted nowhere the till
+    can see (the POS sums variant stock), so a buyback/trade-in without a
+    variant must be refused instead of accepting a unit that still reads zero."""
+    email: str | None = None
+    company_id: str | None = None
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            ctx = await register_and_setup(client, "Variant Buyback Store", "Main", plan="pro")
+            email, company_id = ctx["email"], ctx["company_id"]
+            headers, store_headers = ctx["headers"], ctx["store_headers"]
+            category_id = (await client.get("/api/v1/categories", headers=headers)).json()[0]["id"]
+
+            product = await client.post(
+                "/api/v1/products",
+                headers=store_headers,
+                json={"name": "MacBook Pro 14 (used)", "sku": f"VB-{uuid.uuid4().hex[:8]}", "price": "1450.00", "category_id": category_id, "track_serials": True},
+            )
+            assert product.status_code == 201, product.text
+            product_id = product.json()["id"]
+            variants = await client.put(
+                f"/api/v1/products/{product_id}/variants",
+                headers=store_headers,
+                json={"variants": [{"sku": f"VB-A-{uuid.uuid4().hex[:6]}", "name": "M4 Pro"}, {"sku": f"VB-B-{uuid.uuid4().hex[:6]}", "name": "M4 Max"}]},
+            )
+            assert variants.status_code == 200, variants.text
+            variant_id = variants.json()["variants"][0]["id"]
+
+            # Without a variant the unit would land outside every variant balance,
+            # so the API refuses it and stocks nothing.
+            blocked = await client.post(
+                "/api/v1/trade-ins",
+                headers=store_headers,
+                json={"product_id": product_id, "serial_number": f"VB-{uuid.uuid4().hex[:8]}", "assessed_value": "900.00", "kind": "buyback"},
+            )
+            assert blocked.status_code == 400, blocked.text
+            assert blocked.json()["detail"] == "Choose a variant to receive into"
+            assert await _on_hand(client, store_headers, product_id) == 0
+
+            # With a variant the unit is counted and visible at the till.
+            accepted = await client.post(
+                "/api/v1/trade-ins",
+                headers=store_headers,
+                json={"product_id": product_id, "variant_id": variant_id, "serial_number": f"VB-{uuid.uuid4().hex[:8]}", "assessed_value": "900.00", "kind": "buyback"},
+            )
+            assert accepted.status_code == 201, accepted.text
+            assert await _variant_on_hand(client, store_headers, product_id, variant_id) == 1
     finally:
         await cleanup_company(company_id, [email] if email else [])
