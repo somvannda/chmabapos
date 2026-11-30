@@ -5111,9 +5111,7 @@ async def create_trade_in(payload: TradeInCreateRequest, context: StoreContext =
     if not product:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Product not found")
     serial_number = payload.serial_number.strip()
-    duplicate = (await db.execute(select(ProductSerial).where(ProductSerial.company_id == membership.company_id, ProductSerial.serial_number == serial_number))).scalar_one_or_none()
-    if duplicate:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Serial already exists: {serial_number}")
+    existing = (await db.execute(select(ProductSerial).where(ProductSerial.company_id == membership.company_id, ProductSerial.serial_number == serial_number).with_for_update())).scalar_one_or_none()
     if payload.variant_id:
         variant = (await db.execute(select(ProductVariant).where(ProductVariant.id == payload.variant_id, ProductVariant.product_id == product.id))).scalar_one_or_none()
         if not variant:
@@ -5122,17 +5120,48 @@ async def create_trade_in(payload: TradeInCreateRequest, context: StoreContext =
         customer = (await db.execute(select(Customer).where(Customer.id == payload.customer_id, Customer.company_id == membership.company_id))).scalar_one_or_none()
         if not customer:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Customer not found")
-    # The device becomes stock at its assessed value, so resale margin is real.
-    serial = ProductSerial(company_id=membership.company_id, product_id=product.id, variant_id=payload.variant_id, store_id=context.store.id, serial_number=serial_number, imei=payload.imei.strip() if payload.imei else None, status="in_stock", cost_price=payload.assessed_value, condition_grade=payload.condition_grade, battery_health=payload.battery_health, condition_report=payload.condition_report)
-    db.add(serial)
-    await db.flush()
+    previous_status = None
+    if existing:
+        # A buyback / trade-in of a unit that already left our stock. The serial
+        # is the permanent identity of the physical device, so we re-stock the
+        # same row instead of creating a duplicate (docs/buyback-and-receipts.md).
+        # A unit that is still in stock (in_stock / reserved) cannot be bought
+        # back — it never left the shop.
+        if existing.status in ("in_stock", "reserved"):
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Serial is already in stock: {serial_number}")
+        previous_status = existing.status
+        serial = existing
+        serial.product_id = product.id
+        serial.variant_id = payload.variant_id
+        serial.store_id = context.store.id
+        serial.imei = payload.imei.strip() if payload.imei else serial.imei
+        serial.status = "in_stock"
+        serial.cost_price = payload.assessed_value
+        serial.condition_grade = payload.condition_grade
+        serial.battery_health = payload.battery_health
+        serial.condition_report = payload.condition_report
+        # The previous sale cycle is over: detach the unit from the old order
+        # line so it can be sold again. The TradeIn record keeps the audit trail.
+        serial.order_item_id = None
+        serial.sold_at = None
+        # The prior warranty cycle belonged to the previous sale; a used device
+        # starts a fresh cycle with whatever warranty the shop grants on resale.
+        serial.supplier_warranty_months = None
+        serial.supplier_warranty_until = None
+        serial.customer_warranty_months = None
+        serial.customer_warranty_until = None
+    else:
+        # The device becomes stock at its assessed value, so resale margin is real.
+        serial = ProductSerial(company_id=membership.company_id, product_id=product.id, variant_id=payload.variant_id, store_id=context.store.id, serial_number=serial_number, imei=payload.imei.strip() if payload.imei else None, status="in_stock", cost_price=payload.assessed_value, condition_grade=payload.condition_grade, battery_health=payload.battery_health, condition_report=payload.condition_report)
+        db.add(serial)
+        await db.flush()
     if payload.condition_grade is not None or payload.battery_health is not None or payload.condition_report is not None:
         stage_serial_condition(db, membership.company_id, serial, context.user.id)
     await adjust_serial_stock(db, context.store.id, product, payload.variant_id, 1, "restock", "trade_in", context.user.id, unit_cost=payload.assessed_value)
     # A trade-in settles the value as store credit; a buyback is paid out to the
     # customer, defaulting to cash when the client does not name a method.
     payout_method = payload.payout_method or ("cash" if payload.kind == "buyback" else "store_credit")
-    trade_in = TradeIn(company_id=membership.company_id, store_id=context.store.id, customer_id=payload.customer_id, product_id=product.id, serial_id=serial.id, serial_number=serial_number, imei=serial.imei, condition_grade=payload.condition_grade, battery_health=payload.battery_health, condition_report=payload.condition_report, assessed_value=payload.assessed_value, kind=payload.kind, payout_method=payout_method, status="accepted", notes=(payload.notes or "").strip() or None, created_by=context.user.id)
+    trade_in = TradeIn(company_id=membership.company_id, store_id=context.store.id, customer_id=payload.customer_id, product_id=product.id, serial_id=serial.id, serial_number=serial_number, imei=serial.imei, condition_grade=payload.condition_grade, battery_health=payload.battery_health, condition_report=payload.condition_report, assessed_value=payload.assessed_value, kind=payload.kind, payout_method=payout_method, status="accepted", serial_previous_status=previous_status, notes=(payload.notes or "").strip() or None, created_by=context.user.id)
     db.add(trade_in)
     await db.commit()
     await db.refresh(trade_in)
@@ -5170,8 +5199,23 @@ async def void_trade_in(trade_in_id: UUID, context: StoreContext = Depends(get_s
         product = (await db.execute(select(Product).where(Product.id == serial.product_id))).scalar_one_or_none()
         if product is not None:
             await adjust_serial_stock(db, context.store.id, product, serial.variant_id, -1, "manual_adjustment", "trade_in_void", context.user.id)
-        await db.delete(serial)
-        trade_in.serial_id = None
+        if trade_in.serial_previous_status:
+            # This was a buyback of a unit that previously left our stock: revert
+            # it to its prior lifecycle state instead of deleting the permanent
+            # serial record.
+            serial.status = trade_in.serial_previous_status
+            serial.order_item_id = None
+            serial.cost_price = None
+            serial.condition_grade = None
+            serial.battery_health = None
+            serial.condition_report = None
+            serial.supplier_warranty_months = None
+            serial.supplier_warranty_until = None
+            serial.customer_warranty_months = None
+            serial.customer_warranty_until = None
+        else:
+            await db.delete(serial)
+            trade_in.serial_id = None
     trade_in.status = "void"
     await db.commit()
     await db.refresh(trade_in)

@@ -66,6 +66,96 @@ async def test_trade_in_intakes_stock_at_assessed_value_and_voids() -> None:
 
 
 @pytest.mark.asyncio
+async def test_trade_in_restocks_a_previously_sold_serial_instead_of_rejecting() -> None:
+    """A unit sold to a customer and bought back must re-enter stock under its
+    existing serial row, not as a duplicate (docs/buyback-and-receipts.md)."""
+    email: str | None = None
+    company_id: str | None = None
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            ctx = await register_and_setup(client, "Buyback Store", "Main", plan="pro")
+            email, company_id = ctx["email"], ctx["company_id"]
+            headers, store_headers = ctx["headers"], ctx["store_headers"]
+            category_id = (await client.get("/api/v1/categories", headers=headers)).json()[0]["id"]
+
+            # A serial-tracked product with one unit on the shelf.
+            product = await client.post(
+                "/api/v1/products",
+                headers=store_headers,
+                json={"name": "MacBook Pro 14", "sku": f"BB-{uuid.uuid4().hex[:8]}", "price": "2000.00", "category_id": category_id, "track_serials": True},
+            )
+            assert product.status_code == 201, product.text
+            product_id = product.json()["id"]
+            serial_number = f"BB-SERIAL-{uuid.uuid4().hex[:6]}"
+
+            restocked = await client.post(
+                f"/api/v1/inventory/{product_id}/restock",
+                headers=store_headers,
+                json={"quantity": 1, "serial_numbers": [serial_number], "cost_price": "1200.00"},
+            )
+            assert restocked.status_code == 200, restocked.text
+
+            # Sell the unit to a customer so the serial leaves the shop.
+            sale = await client.post(
+                "/api/v1/orders",
+                headers=store_headers,
+                json={"items": [{"product_id": product_id, "quantity": 1, "serial_numbers": [serial_number]}], "payment_method": "cash"},
+            )
+            assert sale.status_code == 201, sale.text
+
+            serials = (await client.get(f"/api/v1/products/{product_id}/serials", headers=store_headers)).json()
+            assert len(serials) == 1
+            assert serials[0]["status"] == "sold"
+
+            # The same customer sells the device back: it must re-stock the
+            # existing serial, not reject it and not duplicate it.
+            buyback = await client.post(
+                "/api/v1/trade-ins",
+                headers=store_headers,
+                json={
+                    "product_id": product_id,
+                    "serial_number": serial_number,
+                    "condition_grade": "good",
+                    "battery_health": 91,
+                    "assessed_value": "1500.00",
+                    "kind": "buyback",
+                },
+            )
+            assert buyback.status_code == 201, buyback.text
+            assert buyback.json()["serial_id"] == serials[0]["id"]
+
+            serials = (await client.get(f"/api/v1/products/{product_id}/serials", headers=store_headers)).json()
+            assert len(serials) == 1
+            assert serials[0]["status"] == "in_stock"
+            assert serials[0]["condition_grade"] == "good"
+            assert serials[0]["battery_health"] == 91
+            assert serials[0]["cost_price"] == "1500.00"
+            assert await _on_hand(client, store_headers, product_id) == 1
+
+            # A unit already on the shelf cannot be bought back.
+            blocked = await client.post(
+                "/api/v1/trade-ins",
+                headers=store_headers,
+                json={"product_id": product_id, "serial_number": serial_number, "assessed_value": "1600.00"},
+            )
+            assert blocked.status_code == 409, blocked.text
+            assert "already in stock" in blocked.json()["detail"]
+
+            # Voiding the buyback reverts the unit to its prior sold state
+            # instead of deleting the permanent serial record.
+            voided = await client.post(f"/api/v1/trade-ins/{buyback.json()['id']}/void", headers=store_headers)
+            assert voided.status_code == 200, voided.text
+            assert voided.json()["status"] == "void"
+
+            serials = (await client.get(f"/api/v1/products/{product_id}/serials", headers=store_headers)).json()
+            assert len(serials) == 1
+            assert serials[0]["status"] == "sold"
+            assert await _on_hand(client, store_headers, product_id) == 0
+    finally:
+        await cleanup_company(company_id, [email] if email else [])
+
+
+@pytest.mark.asyncio
 async def test_buyback_records_payout_method() -> None:
     email: str | None = None
     company_id: str | None = None
