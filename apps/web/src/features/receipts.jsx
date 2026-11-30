@@ -43,15 +43,20 @@ const RECEIPT_TRANSLATIONS = {
     served_by: "Served by",
     thank_you: "Thank you for shopping with",
     buyback_heading: "BUYBACK RECEIPT",
+    trade_in_heading: "TRADE-IN RECEIPT",
     buyback_no: "Buyback #",
+    trade_in_no: "Trade-in #",
     device: "Device",
+    item: "Item",
     serial: "Serial",
+    item_identifier: "Item ID",
     imei: "IMEI",
     condition: "Condition",
     battery: "Battery",
     paid_to_customer: "Paid to customer",
+    trade_in_credit: "Trade-in credit",
     payout_method: "Payout method",
-    declaration: "I confirm this device is my property and free of encumbrances.",
+    declaration: "I confirm this item is my property and free of encumbrances.",
   },
   km: {
     receipt_no: "លេខវិក្កយបត្រ",
@@ -71,15 +76,20 @@ const RECEIPT_TRANSLATIONS = {
     served_by: "បម្រើដោយ",
     thank_you: "អរគុណដែលបានទិញជាមួយ",
     buyback_heading: "វិក្កយបត្រទិញវិញ",
+    trade_in_heading: "បង្កាន់ដៃដោះដូរទំនិញ",
     buyback_no: "លេខទិញវិញ",
+    trade_in_no: "លេខដោះដូរទំនិញ",
     device: "ឧបករណ៍",
+    item: "ទំនិញ",
     serial: "លេខសេរី",
+    item_identifier: "លេខសម្គាល់ទំនិញ",
     imei: "IMEI",
     condition: "ស្ថានភាព",
     battery: "ថ្ម",
     paid_to_customer: "បានបង់ប្រាក់ដល់អតិថិជន",
+    trade_in_credit: "ឥណទានដោះដូរទំនិញ",
     payout_method: "វិធីបង់ប្រាក់",
-    declaration: "ខ្ញុំបញ្ជាក់ថាឧបករណ៍នេះជាទ្រព្យសម្បត្តិរបស់ខ្ញុំនិងគ្មានបំណុល។",
+    declaration: "ខ្ញុំបញ្ជាក់ថាទំនិញនេះជាទ្រព្យសម្បត្តិរបស់ខ្ញុំនិងគ្មានបំណុល។",
   },
 };
 
@@ -120,9 +130,9 @@ const RECEIPT_SECTIONS = [
   { id: "note", label: "Note", align: "center", span: "3" },
   // Buyback / trade-in receipt sections. These are only offered in the buyback
   // template editor; the sales template editor keeps the list above.
-  { id: "buyback_heading", label: "Buyback heading", align: "center", span: "3" },
-  { id: "device", label: "Device (product + condition)", align: "left", span: "3" },
-  { id: "serial_imei", label: "Serial / IMEI", align: "left", span: "3" },
+  { id: "buyback_heading", label: "Trade-in / buyback heading", align: "center", span: "3" },
+  { id: "device", label: "Trade-in item (product + condition)", align: "left", span: "3" },
+  { id: "serial_imei", label: "Identifier (serial / IMEI)", align: "left", span: "3" },
   { id: "payout", label: "Payout method & amount", align: "left", span: "3" },
   { id: "declaration", label: "Ownership declaration", align: "center", span: "3" },
 ];
@@ -1295,6 +1305,7 @@ function getBuybackReceiptTemplate(prefs = {}) {
 
 function BuybackSection({ type, tradeIn, workspace, lang = "en", labels = {} }) {
   const currency = workspace?.store?.currency_code || workspace?.company?.default_currency_code || "USD";
+  const isElectronics = workspace?.company?.vertical === "electronics";
   const prefs = workspace?.store?.preferences || {};
   const customerName = tradeIn?.customer?.name || tradeIn?.customer_name;
   const customerPhone = tradeIn?.customer?.phone;
@@ -1309,11 +1320,11 @@ function BuybackSection({ type, tradeIn, workspace, lang = "en", labels = {} }) 
       <img src={logo} alt="logo" className="inline-block h-auto max-h-10 w-auto max-w-full object-contain" />
     ) : null;
   }
-  if (type === "buyback_heading") return <p className="text-base font-extrabold uppercase tracking-[.2em]">{tLabel(lang, "buyback_heading", labels)}</p>;
+  if (type === "buyback_heading") return <p className="text-base font-extrabold uppercase tracking-[.2em]">{tLabel(lang, tradeIn.kind === "trade_in" ? "trade_in_heading" : "buyback_heading", labels)}</p>;
   if (type === "business_name") return <p className="text-sm font-extrabold tracking-[-.04em]">{workspace?.company?.name || "Chmaba"}</p>;
   if (type === "store_name") return <p className="text-[10px] font-extrabold text-[#34353d]">{workspace?.store?.name || "Store"}</p>;
   if (type === "order_number")
-    return <p className="text-[10px] text-[#92939d]"><span className="font-bold text-[#34353d]">{tLabel(lang, "buyback_no", labels)}:</span> <span className="font-extrabold text-[#34353d]">{receiptPrefix}-{tradeIn.id.slice(0, 8).toUpperCase()}</span></p>;
+    return <p className="text-[10px] text-[#92939d]"><span className="font-bold text-[#34353d]">{tLabel(lang, tradeIn.kind === "trade_in" ? "trade_in_no" : "buyback_no", labels)}:</span> <span className="font-extrabold text-[#34353d]">{receiptPrefix}-{tradeIn.id.slice(0, 8).toUpperCase()}</span></p>;
   if (type === "receipt_date")
     return <p className="text-[10px] text-[#92939d]"><span className="font-bold text-[#34353d]">{tLabel(lang, "date", labels)}:</span> {formatDateTime(tradeIn.created_at)}</p>;
   if (type === "cashier") {
@@ -1335,17 +1346,17 @@ function BuybackSection({ type, tradeIn, workspace, lang = "en", labels = {} }) 
     if (tradeIn.variant_name) parts.push(tradeIn.variant_name);
     return (
       <div className="border-t border-[#eeeeF2] pt-2">
-        <p className="text-[11px] font-bold text-[#202128]">{parts.join(" · ")}</p>
-        {tradeIn.condition_grade && <p className="mt-0.5 text-[10px] text-[#6b6c76]">{tLabel(lang, "condition", labels)}: {tradeIn.condition_grade}</p>}
-        {tradeIn.battery_health != null && <p className="text-[10px] text-[#6b6c76]">{tLabel(lang, "battery", labels)}: {tradeIn.battery_health}%</p>}
+        <p className="text-[11px] font-bold text-[#202128]">{tLabel(lang, isElectronics ? "device" : "item", labels)}: {parts.join(" · ")}</p>
+        {isElectronics && tradeIn.condition_grade && <p className="mt-0.5 text-[10px] text-[#6b6c76]">{tLabel(lang, "condition", labels)}: {tradeIn.condition_grade}</p>}
+        {isElectronics && tradeIn.battery_health != null && <p className="text-[10px] text-[#6b6c76]">{tLabel(lang, "battery", labels)}: {tradeIn.battery_health}%</p>}
       </div>
     );
   }
   if (type === "serial_imei") {
     return (
       <div className="text-[10px] text-[#6b6c76]">
-        <p><span className="font-bold text-[#34353d]">{tLabel(lang, "serial", labels)}:</span> <span className="font-mono">{tradeIn.serial_number}</span></p>
-        {tradeIn.imei && <p><span className="font-bold text-[#34353d]">{tLabel(lang, "imei", labels)}:</span> <span className="font-mono">{tradeIn.imei}</span></p>}
+        <p><span className="font-bold text-[#34353d]">{tLabel(lang, isElectronics ? "serial" : "item_identifier", labels)}:</span> <span className="font-mono">{tradeIn.serial_number}</span></p>
+        {isElectronics && tradeIn.imei && <p><span className="font-bold text-[#34353d]">{tLabel(lang, "imei", labels)}:</span> <span className="font-mono">{tradeIn.imei}</span></p>}
       </div>
     );
   }
@@ -1354,7 +1365,7 @@ function BuybackSection({ type, tradeIn, workspace, lang = "en", labels = {} }) 
     return (
       <div className="border-t border-[#eeeeF2] pt-2">
         <p className="text-[10px] text-[#6b6c76]"><span className="font-bold text-[#34353d]">{tLabel(lang, "payout_method", labels)}:</span> {method}</p>
-        <p className="mt-1 text-sm font-extrabold text-[#202128]">{tLabel(lang, "paid_to_customer", labels)}: {formatCurrencyAmount(Number(tradeIn.assessed_value), currency)}</p>
+        <p className="mt-1 text-sm font-extrabold text-[#202128]">{tLabel(lang, tradeIn.kind === "trade_in" ? "trade_in_credit" : "paid_to_customer", labels)}: {formatCurrencyAmount(Number(tradeIn.assessed_value), currency)}</p>
       </div>
     );
   }
