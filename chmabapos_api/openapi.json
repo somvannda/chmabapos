@@ -39698,6 +39698,17 @@
           "margin_percent": {
             "type": "number",
             "title": "Margin Percent"
+          },
+          "cost_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Source"
           }
         },
         "type": "object",

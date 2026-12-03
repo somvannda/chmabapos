@@ -13191,6 +13191,8 @@ export interface components {
             margin: string;
             /** Margin Percent */
             margin_percent: number;
+            /** Cost Source */
+            cost_source?: string | null;
         };
         /** MarginReport */
         MarginReport: {

@@ -1130,6 +1130,9 @@ class MarginLineRow(APIModel):
     cost: Decimal
     margin: Decimal
     margin_percent: float
+    # Where the frozen basis came from: serial, weighted_average, batch,
+    # variant, product, or null when no basis could be determined.
+    cost_source: str | None = None
 
 
 class MarginReportRow(APIModel):

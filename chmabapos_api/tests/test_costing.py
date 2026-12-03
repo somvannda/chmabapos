@@ -85,5 +85,6 @@ async def test_sale_cost_is_frozen_against_later_catalog_edits() -> None:
             assert [line["cost"] for line in lines] == ["5.00", "20.00"]
             assert all(line["order_number"] for line in lines)
             assert all(line["paid_at"] for line in lines)
+            assert all(line["cost_source"] == "weighted_average" for line in lines)
     finally:
         await cleanup_company(company_id, [email] if email else [])

@@ -11403,6 +11403,10 @@ async def report_margin(
     variant_ids = {item.variant_id for order in orders for item in order.items if item.variant_id}
     product_costs = {pid: cost for pid, cost in (await db.execute(select(Product.id, Product.cost_price).where(Product.id.in_(product_ids)))).all()} if product_ids else {}
     variant_costs = {vid: cost for vid, cost in (await db.execute(select(ProductVariant.id, ProductVariant.cost_price).where(ProductVariant.id.in_(variant_ids)))).all()} if variant_ids else {}
+    # Which products/variants have at least one costed receipt. This separates a
+    # sale that used an actual stock cost from one that fell back to the catalog.
+    costed_product_ids = set((await db.execute(select(StockMovement.product_id).where(StockMovement.store_id == context.store.id, StockMovement.quantity > 0, StockMovement.unit_cost.is_not(None), StockMovement.product_id.in_(product_ids)).distinct())).scalars().all()) if product_ids else set()
+    costed_variant_ids = set((await db.execute(select(StockMovement.variant_id).where(StockMovement.store_id == context.store.id, StockMovement.quantity > 0, StockMovement.unit_cost.is_not(None), StockMovement.variant_id.in_(variant_ids)).distinct())).scalars().all()) if variant_ids else set()
     product_categories = {pid: cat_id for pid, cat_id in (await db.execute(select(Product.id, Product.category_id).where(Product.id.in_(product_ids)))).all()} if product_ids else {}
     category_ids = {cid for cid in product_categories.values() if cid}
     category_names = {cid: name for cid, name in (await db.execute(select(Category.id, Category.name).where(Category.id.in_(category_ids)))).all()} if category_ids else {}
@@ -11410,6 +11414,22 @@ async def report_margin(
     combos: dict[str, dict] = {}
     by_variant: dict[str, dict] = {}
     by_category: dict[str, dict] = {}
+
+    def line_cost_source(item: OrderItem) -> str | None:
+        serials = list(item.serials or [])
+        if serials and all(serial.cost_price is not None for serial in serials):
+            return "serial"
+        stock_source = "batch" if context.store.costing_method in ("fifo", "fefo") else "weighted_average"
+        if item.variant_id and item.variant_id in costed_variant_ids:
+            return stock_source
+        if item.product_id in costed_product_ids:
+            return stock_source
+        if item.variant_id and variant_costs.get(item.variant_id) is not None:
+            return "variant"
+        if product_costs.get(item.product_id) is not None:
+            return "product"
+        return None
+
     for order in orders:
         order_subtotal = order.subtotal or Decimal("0.00")
         for item in order.items:
@@ -11452,6 +11472,7 @@ async def report_margin(
                     "quantity": item.quantity,
                     "revenue": line_revenue,
                     "cost": line_cost,
+                    "cost_source": line_cost_source(item),
                 }
             )
 
@@ -11492,6 +11513,7 @@ async def report_margin(
                     cost=line["cost"].quantize(Decimal("0.01")),
                     margin=line_margin.quantize(Decimal("0.01")),
                     margin_percent=margin_percent(line_margin, line["revenue"]),
+                    cost_source=line["cost_source"],
                 )
             )
         report_rows.append(MarginReportRow(product_id=UUID(product_id), product_name=entry["name"], sku=entry["sku"], quantity=float(entry["quantity"]), revenue=entry["revenue"].quantize(Decimal("0.01")), cost=entry["cost"].quantize(Decimal("0.01")), margin=margin.quantize(Decimal("0.01")), margin_percent=margin_percent(margin, entry["revenue"]), lines=line_rows))
