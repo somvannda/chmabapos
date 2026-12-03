@@ -475,6 +475,7 @@ async def complete_order(db: AsyncSession, order_id: UUID, approved_at: datetime
                 )
             ).scalars().all()
         )
+    stock_shortfall: list[dict[str, str]] = []
     for item in order.items:
         # Freeze the cost basis on the sale line so later catalog cost edits
         # cannot rewrite this order's margin.
@@ -483,9 +484,19 @@ async def complete_order(db: AsyncSession, order_id: UUID, approved_at: datetime
             await deplete_combo_components(db, order, item, store, deplete_balance=not order.stock_held)
             continue
         item.cost_price = await resolve_order_item_unit_cost(db, order, item, store)
+        serials = (await db.execute(select(ProductSerial).where(ProductSerial.order_item_id == item.id, ProductSerial.status.in_(["in_stock", "reserved"])))).scalars().all()
+        tracked_line = item.product_id in tracked_product_ids
+        # A lapsed QR releases its serial back to the shelf while keeping the
+        # order's claim on it. If another sale took the unit before the late
+        # payment landed, complete the money record but never draw stock that
+        # has already left; the shortfall is reported to the manager instead.
+        available_units = Decimal(len(serials))
+        if tracked_line and available_units < item.quantity:
+            stock_shortfall.append({"product_name": item.product_name, "missing_units": str(item.quantity - available_units)})
         if not order.stock_held:
             # A reservation already drew the balance down at deposit time; only
             # batch consumption and serial transitions remain for collection.
+            line_quantity = min(item.quantity, available_units) if tracked_line else item.quantity
             if item.variant_id:
                 balance_result = await db.execute(
                     select(VariantInventoryBalance)
@@ -493,9 +504,9 @@ async def complete_order(db: AsyncSession, order_id: UUID, approved_at: datetime
                     .with_for_update()
                 )
                 balance = balance_result.scalar_one_or_none()
-                draw = item.quantity
-                if not balance or balance.on_hand < item.quantity:
-                    if item.product_id not in tracked_product_ids:
+                draw = line_quantity
+                if not balance or balance.on_hand < line_quantity:
+                    if not tracked_line:
                         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Insufficient stock for {item.product_name}")
                     # A serial-tracked line was validated against its units at
                     # checkout. Never block the sale because a legacy balance
@@ -523,9 +534,9 @@ async def complete_order(db: AsyncSession, order_id: UUID, approved_at: datetime
                     .with_for_update()
                 )
                 balance = balance_result.scalar_one_or_none()
-                draw = item.quantity
-                if not balance or balance.on_hand < item.quantity:
-                    if item.product_id not in tracked_product_ids:
+                draw = line_quantity
+                if not balance or balance.on_hand < line_quantity:
+                    if not tracked_line:
                         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Insufficient stock for {item.product_name}")
                     draw = balance.on_hand if balance else Decimal("0")
                 if balance is not None and draw > 0:
@@ -542,7 +553,6 @@ async def complete_order(db: AsyncSession, order_id: UUID, approved_at: datetime
                             created_by=order.created_by,
                         )
                     )
-        serials = (await db.execute(select(ProductSerial).where(ProductSerial.order_item_id == item.id, ProductSerial.status.in_(["in_stock", "reserved"])))).scalars().all()
         for serial in serials:
             serial.status = "sold"
             # The customer warranty clock starts at the moment of sale, not at
@@ -574,6 +584,10 @@ async def complete_order(db: AsyncSession, order_id: UUID, approved_at: datetime
             take = min(batch.quantity_on_hand, remaining)
             batch.quantity_on_hand -= take
             remaining -= take
+    if stock_shortfall:
+        # Transient marker read by the payment callers. It deliberately is not
+        # persisted: the order is still a completed sale, and the money is real.
+        order.stock_shortfall = stock_shortfall
     order.status = "paid"
     order.paid_at = completed_at
     # The single authoritative transition to paid, whichever path settled the

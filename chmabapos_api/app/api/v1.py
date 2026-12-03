@@ -1179,6 +1179,7 @@ async def reconcile_held_order_payment(db: AsyncSession, held: HeldOrder, *, pro
                             payment.status = "paid"
                             await db.flush()
                             await settle_order_after_payment(db, order, paid_at)
+                            await _notify_stock_shortfall(db, order)
             except HTTPException as exc:
                 if exc.status_code != status.HTTP_409_CONFLICT:
                     raise
@@ -1192,6 +1193,38 @@ async def reconcile_held_order_payment(db: AsyncSession, held: HeldOrder, *, pro
     return provider_status
 
 
+async def _notify_stock_shortfall(db: AsyncSession, order: Order) -> None:
+    """Tell managers when a late payment completed a sale whose unit had left.
+
+    ``complete_order`` records the money (it is real) but refuses to draw stock
+    that another sale already took. That is not something the till can resolve,
+    so the owner/manager gets an actionable notification instead.
+    """
+    shortfall = getattr(order, "stock_shortfall", None)
+    if not shortfall:
+        return
+    store = await db.get(Store, order.store_id)
+    summary = ", ".join(f"{row['product_name']} x{row['missing_units']}" for row in shortfall)
+    logger.warning("Order %s settled after its stock was released: %s", order.order_number, summary)
+    if store is None:
+        return
+    await notify_company_managers(
+        db,
+        store.company_id,
+        order.store_id,
+        "late_payment_review",
+        f"Paid after expiry: {order.order_number}",
+        f"{summary} was already sold or removed. Refund or replace it for the customer.",
+    )
+    await record_activity(
+        db,
+        "order.late_payment_stock_shortfall",
+        company_id=store.company_id,
+        store_id=order.store_id,
+        details={"order_number": order.order_number, "shortfall": summary},
+    )
+
+
 async def reconcile_pending_order_payment(db: AsyncSession, order: Order) -> bool:
     """Re-check a pending KHQR order payment with the provider.
 
@@ -1203,7 +1236,9 @@ async def reconcile_pending_order_payment(db: AsyncSession, order: Order) -> boo
     A completed order also marks its kitchen ticket paid, so settling through
     the till or the merchant's Orders page cannot leave the board behind.
     """
-    if order.status == "paid":
+    if order.status in {"paid", "cancelled", "refunded"}:
+        # A closed sale must never be revived by a provider read: its stock and
+        # refunds already moved. The webhook ignores these too.
         return False
     open_payments = [payment for payment in order.payments if payment.status != "paid" and payment.external_id]
     if not open_payments:
@@ -1228,6 +1263,7 @@ async def reconcile_pending_order_payment(db: AsyncSession, order: Order) -> boo
             # the reservation for pickup instead of completing it.
             if await settle_order_after_payment(db, order, now_utc()):
                 paid = True
+                await _notify_stock_shortfall(db, order)
                 if order.status == "paid":
                     await mark_held_ticket_paid(db, order, external_id=payment.external_id)
             continue
@@ -6692,9 +6728,10 @@ async def update_product_serial(serial_id: UUID, payload: ProductSerialUpdateReq
         if not new_number:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Serial number cannot be empty")
         if new_number != serial.serial_number:
-            # Sold units keep their history: renaming one would rewrite the sale,
-            # receipt and warranty trail, so only unsold stock can be corrected.
-            if serial.status == "sold" or serial.order_item_id is not None:
+            # Sold or currently-held units keep their history: renaming one
+            # would rewrite the sale, receipt and warranty trail. A unit
+            # released back to stock by a lapsed QR is editable again.
+            if serial.status in {"sold", "reserved"}:
                 raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot change the serial number of a unit that has already been sold")
             duplicate = (await db.execute(select(ProductSerial).where(ProductSerial.company_id == membership.company_id, ProductSerial.serial_number == new_number, ProductSerial.id != serial.id))).scalar_one_or_none()
             if duplicate:
@@ -6783,7 +6820,7 @@ async def delete_product_serial(serial_id: UUID, context: StoreContext = Depends
     serial = (await db.execute(select(ProductSerial).where(ProductSerial.id == serial_id, ProductSerial.company_id == membership.company_id))).scalar_one_or_none()
     if not serial:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Serial not found")
-    if serial.status == "sold" or serial.order_item_id is not None:
+    if serial.status in {"sold", "reserved"}:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot delete a unit that has already been sold")
     serial_number = serial.serial_number
     # Unattributed units on a variant product were never counted, so
@@ -7794,7 +7831,10 @@ async def settle_order_after_payment(db: AsyncSession, order: Order, approved_at
     await db.flush()
     paid = await order_paid_total(db, order.id)
     if paid >= order.total:
-        await complete_order(db, order.id, approved_at)
+        completed = await complete_order(db, order.id, approved_at)
+        shortfall = getattr(completed, "stock_shortfall", None)
+        if shortfall:
+            order.stock_shortfall = shortfall
         return True
     if (
         order.status == "payment_pending"
@@ -8512,15 +8552,23 @@ async def get_order(order_id: UUID, context: StoreContext = Depends(get_store_co
     return order_read(order)
 
 
-async def release_order_serials(db: AsyncSession, order: Order) -> None:
-    """Return serials held by a pending order to available stock."""
+async def release_order_serials(db: AsyncSession, order: Order, *, keep_link: bool = False) -> None:
+    """Return serials held by a pending order to available stock.
+
+    ``keep_link`` is used when a lapsed QR can still settle late: the unit goes
+    back on the shelf, but the order keeps its claim on the serial so a late
+    payment can mark that exact unit sold instead of leaving the paid order with
+    no serial (and the unit sellable a second time). A genuine cancellation
+    clears the link.
+    """
     item_ids = [item.id for item in (order.items or [])]
     if not item_ids:
         return
     rows = (await db.execute(select(ProductSerial).where(ProductSerial.order_item_id.in_(item_ids), ProductSerial.status == "reserved"))).scalars().all()
     for serial in rows:
         serial.status = "in_stock"
-        serial.order_item_id = None
+        if not keep_link:
+            serial.order_item_id = None
 
 
 async def release_stale_serial_reservations(db: AsyncSession, company_id: UUID | None = None) -> int:
@@ -8533,8 +8581,10 @@ async def release_stale_serial_reservations(db: AsyncSession, company_id: UUID |
         statement = statement.where(ProductSerial.company_id == company_id)
     orders = (await db.execute(statement)).scalars().all()
     for order in orders:
-        await release_order_serials(db, order)
+        # The QR can still settle late, so the serial stays claimed by the order
+        # even though it is offered for sale again.
         order.status = "payment_expired"
+        await release_order_serials(db, order, keep_link=True)
     return len(orders)
 
 
@@ -8546,7 +8596,9 @@ async def release_stale_reservations_for_serials(db: AsyncSession, company_id: U
     rows = (await db.execute(select(ProductSerial, Order).join(OrderItem, OrderItem.id == ProductSerial.order_item_id).join(Order, Order.id == OrderItem.order_id).where(ProductSerial.company_id == company_id, ProductSerial.status == "reserved", ProductSerial.serial_number.in_(serial_numbers), Order.status == "payment_pending", Order.created_at < cutoff))).all()
     for serial, order in rows:
         serial.status = "in_stock"
-        serial.order_item_id = None
+        # A late settlement may still arrive for this order; keep the claim so
+        # the unit can be marked sold against it. A new sale immediately
+        # reassigns ``order_item_id`` when it reserves the same serial.
         order.status = "payment_expired"
 
 
@@ -8669,7 +8721,7 @@ async def release_stale_reservations(db: AsyncSession, company_id: UUID | None =
             await release_order_stock(db, order, "reservation_expired")
             order.stock_held = False
         else:
-            await release_order_serials(db, order)
+            await release_order_serials(db, order, keep_link=order.status == "payment_expired")
         store = stores.get(order.store_id)
         if store and reservation_refund_enabled(store, None):
             await refund_reservation_deposit(db, order, "reservation_expired")
@@ -10704,10 +10756,15 @@ async def reconcile_open_order_payments(db: AsyncSession, *, limit: int = RECONC
             select(Order)
             .join(Payment, Payment.order_id == Order.id)
             .where(
-                Order.status.notin_(["paid", "refunded"]),
+                Order.status.notin_(["paid", "refunded", "cancelled", "reservation_expired"]),
                 Payment.external_id.is_not(None),
-                Payment.status.notin_(["paid", "failed", "expired"]),
+                # ``expired`` payments are included: ChmabaPay can still settle
+                # a QR after its expiry event, and without this a late payment
+                # waits for someone to open Orders. Bounded to the same window
+                # the Orders page uses so old QRs do not cost provider calls.
+                Payment.status.in_(["pending", "expired"]),
                 Order.created_at <= cutoff,
+                Order.created_at >= now_utc() - ORDER_RECHECK_WINDOW,
             )
             .options(selectinload(Order.payments))
             .distinct()
@@ -10993,6 +11050,7 @@ async def chamabapay_webhook(request: Request, db: AsyncSession = Depends(get_db
                 # finalize only once every tender has been paid. A deposit QR opens
                 # the reservation for pickup instead of completing it.
                 await settle_order_after_payment(db, payment.order, now_utc())
+                await _notify_stock_shortfall(db, payment.order)
             elif provider_status in {"expired", "failed", "superseded"}:
                 if payment.order.status != "pending_pickup":
                     # A split order may already hold cash; refund that portion before
@@ -11006,7 +11064,10 @@ async def chamabapay_webhook(request: Request, db: AsyncSession = Depends(get_db
                         await release_order_stock(db, payment.order, f"payment_{provider_status}")
                         payment.order.stock_held = False
                     else:
-                        await release_order_serials(db, payment.order)
+                        # An expired QR can still settle late; keep the serial
+                        # claim so that settlement marks this unit sold. A hard
+                        # failure/supersede has no such path.
+                        await release_order_serials(db, payment.order, keep_link=provider_status == "expired")
             elif provider_status == "reversed":
                 await _system_reverse_order(db, payment.order)
     held_order = (await db.execute(select(HeldOrder).where(HeldOrder.payment_external_id == provider_id))).scalars().first()
