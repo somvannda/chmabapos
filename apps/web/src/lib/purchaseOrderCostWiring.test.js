@@ -40,3 +40,18 @@ test("purchase order: the unit cost is sent with the line", () => {
     "the create request must carry the cost the user entered",
   );
 });
+
+test("purchase order: serialized stock cannot be ordered without a unit cost", () => {
+  assert.match(createModal, /const costMissing = tracksSerials && String\(form\.unit_cost\)\.trim\(\) === ""/);
+  assert.match(createModal, /Enter the unit cost for serialized stock/);
+  assert.match(createModal, /disabled=\{busy \|\| !form\.product_id \|\| !\(Number\(form\.quantity\) > 0\) \|\| costMissing\}/);
+});
+
+test("receive: a serialized line sends the unit cost with every unit", () => {
+  const receiveModal = source.slice(
+    source.indexOf("function ReceivePurchaseModal"),
+    source.indexOf("function LivePurchasingView"),
+  );
+  assert.match(receiveModal, /unit_cost: unitCost/, "each serial must carry the received unit cost");
+  assert.match(receiveModal, /Enter the unit cost for \$\{row\.name\}/);
+});
