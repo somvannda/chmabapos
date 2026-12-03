@@ -404,6 +404,11 @@ async def complete_order(db: AsyncSession, order_id: UUID, approved_at: datetime
         .where(Order.id == order_id)
         .options(selectinload(Order.items), selectinload(Order.payments), selectinload(Order.tenders), selectinload(Order.customer))
         .with_for_update()
+        # A second settlement path (till poll and webhook arriving together) can
+        # already have this order in its identity map as payment_pending. The
+        # row lock is not enough if SQLAlchemy returns that stale copy: it would
+        # draw the stock a second time. Refresh the locked row's state.
+        .execution_options(populate_existing=True)
     )
     order = result.scalar_one_or_none()
     if not order:
