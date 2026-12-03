@@ -402,17 +402,23 @@ async def complete_order(db: AsyncSession, order_id: UUID, approved_at: datetime
     result = await db.execute(
         select(Order)
         .where(Order.id == order_id)
-        .options(selectinload(Order.items), selectinload(Order.payments), selectinload(Order.tenders), selectinload(Order.customer))
+        .options(selectinload(Order.items), selectinload(Order.payments), selectinload(Order.tenders), selectinload(Order.customer), selectinload(Order.refunds))
         .with_for_update()
-        # A second settlement path (till poll and webhook arriving together) can
-        # already have this order in its identity map as payment_pending. The
-        # row lock is not enough if SQLAlchemy returns that stale copy: it would
-        # draw the stock a second time. Refresh the locked row's state.
-        .execution_options(populate_existing=True)
     )
     order = result.scalar_one_or_none()
     if not order:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+    # A second settlement path (till poll and webhook arriving together) can
+    # already have this order in its identity map as payment_pending. The row
+    # lock is not enough if SQLAlchemy returns that stale copy: it would draw
+    # the stock a second time. Read the locked row's status as a scalar, which
+    # bypasses the identity map, without refreshing the money columns (their
+    # Numeric(12,2) scale must not become a KHR total with cents).
+    fresh_status, fresh_paid_at = (await db.execute(select(Order.status, Order.paid_at).where(Order.id == order_id))).one()
+    if fresh_status == "paid":
+        order.status = "paid"
+        order.paid_at = fresh_paid_at
+        return order
     if order.status == "paid":
         return order
     store_result = await db.execute(select(Store).where(Store.id == order.store_id))
