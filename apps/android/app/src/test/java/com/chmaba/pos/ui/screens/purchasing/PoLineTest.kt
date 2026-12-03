@@ -1,6 +1,7 @@
 package com.chmaba.pos.ui.screens.purchasing
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -78,5 +79,14 @@ class PoLineTest {
         assertEquals("The unit cost has to be a number, or left empty.", unitCostProblem("free"))
         assertEquals("A unit cost cannot be negative.", unitCostProblem("-1"))
         assertEquals("Use at most two decimal places.", unitCostProblem("1.205"))
+    }
+
+    @Test
+    fun aSerializedLineRequiresAUnitCost() {
+        assertNull(serializedUnitCostProblem(false, ""))
+        assertNull(serializedUnitCostProblem(false, "   "))
+        assertNull(serializedUnitCostProblem(true, "1200"))
+        assertNotNull(serializedUnitCostProblem(true, ""))
+        assertNotNull(serializedUnitCostProblem(true, "   "))
     }
 }
