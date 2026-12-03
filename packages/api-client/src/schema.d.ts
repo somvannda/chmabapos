@@ -13163,6 +13163,35 @@ export interface components {
              */
             events: string[];
         };
+        /**
+         * MarginLineRow
+         * @description One paid sale line behind a product's grouped margin.
+         */
+        MarginLineRow: {
+            /**
+             * Order Id
+             * Format: uuid
+             */
+            order_id: string;
+            /** Order Number */
+            order_number: string;
+            /** Paid At */
+            paid_at?: string | null;
+            /** Variant Name */
+            variant_name?: string | null;
+            /** Sku */
+            sku: string;
+            /** Quantity */
+            quantity: number;
+            /** Revenue */
+            revenue: string;
+            /** Cost */
+            cost: string;
+            /** Margin */
+            margin: string;
+            /** Margin Percent */
+            margin_percent: number;
+        };
         /** MarginReport */
         MarginReport: {
             /**
@@ -13215,6 +13244,8 @@ export interface components {
             margin: string;
             /** Margin Percent */
             margin_percent: number;
+            /** Lines */
+            lines?: components["schemas"]["MarginLineRow"][];
         };
         /** MediaAssetRead */
         MediaAssetRead: {

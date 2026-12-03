@@ -328,6 +328,7 @@ from app.schemas import (
     ConditionOnHandRow,
     ConditionReport,
     ConditionSupplierRow,
+    MarginLineRow,
     MarginReportRow,
     ReportSummary,
     ReportTransactionRead,
@@ -11424,7 +11425,7 @@ async def report_margin(
                 if item.cost_price is not None:
                     combo_entry["cost"] += item.cost_price * item.quantity
                 continue
-            entry = rows.setdefault(str(item.product_id), {"name": item.product_name, "sku": item.sku, "quantity": Decimal("0"), "revenue": Decimal("0"), "cost": Decimal("0")})
+            entry = rows.setdefault(str(item.product_id), {"name": item.product_name, "sku": item.sku, "quantity": Decimal("0"), "revenue": Decimal("0"), "cost": Decimal("0"), "lines": []})
             entry["quantity"] += item.quantity
             entry["revenue"] += line_revenue
             if item.cost_price is not None:
@@ -11441,6 +11442,18 @@ async def report_margin(
                         unit_cost = product_costs.get(item.product_id)
                     line_cost = (unit_cost or Decimal("0")) * item.quantity
             entry["cost"] += line_cost
+            entry["lines"].append(
+                {
+                    "order_id": order.id,
+                    "order_number": order.order_number,
+                    "paid_at": order.paid_at or order.created_at,
+                    "variant_name": item.variant_name,
+                    "sku": item.sku,
+                    "quantity": item.quantity,
+                    "revenue": line_revenue,
+                    "cost": line_cost,
+                }
+            )
 
             if item.variant_id:
                 variant_entry = by_variant.setdefault(str(item.variant_id), {"product_id": item.product_id, "product_name": item.product_name, "variant_name": item.variant_name or item.product_name, "sku": item.sku, "quantity": Decimal("0"), "revenue": Decimal("0"), "cost": Decimal("0")})
@@ -11464,7 +11477,24 @@ async def report_margin(
     report_rows = []
     for product_id, entry in rows.items():
         margin = entry["revenue"] - entry["cost"]
-        report_rows.append(MarginReportRow(product_id=UUID(product_id), product_name=entry["name"], sku=entry["sku"], quantity=float(entry["quantity"]), revenue=entry["revenue"].quantize(Decimal("0.01")), cost=entry["cost"].quantize(Decimal("0.01")), margin=margin.quantize(Decimal("0.01")), margin_percent=margin_percent(margin, entry["revenue"])))
+        line_rows = []
+        for line in sorted(entry["lines"], key=lambda row: row["paid_at"], reverse=True):
+            line_margin = line["revenue"] - line["cost"]
+            line_rows.append(
+                MarginLineRow(
+                    order_id=line["order_id"],
+                    order_number=line["order_number"],
+                    paid_at=line["paid_at"],
+                    variant_name=line["variant_name"],
+                    sku=line["sku"],
+                    quantity=float(line["quantity"]),
+                    revenue=line["revenue"].quantize(Decimal("0.01")),
+                    cost=line["cost"].quantize(Decimal("0.01")),
+                    margin=line_margin.quantize(Decimal("0.01")),
+                    margin_percent=margin_percent(line_margin, line["revenue"]),
+                )
+            )
+        report_rows.append(MarginReportRow(product_id=UUID(product_id), product_name=entry["name"], sku=entry["sku"], quantity=float(entry["quantity"]), revenue=entry["revenue"].quantize(Decimal("0.01")), cost=entry["cost"].quantize(Decimal("0.01")), margin=margin.quantize(Decimal("0.01")), margin_percent=margin_percent(margin, entry["revenue"]), lines=line_rows))
     report_rows.sort(key=lambda row: row.margin, reverse=True)
     combo_rows = []
     for key, entry in combos.items():

@@ -76,5 +76,14 @@ async def test_sale_cost_is_frozen_against_later_catalog_edits() -> None:
             assert row_final["quantity"] == 5
             assert row_final["cost"] == "25.00"
             assert row_final["margin"] == "25.00"
+
+            # The grouped row still shows each sale on its own, so two sales at
+            # different quantities are not hidden behind one average.
+            lines = sorted(row_final["lines"], key=lambda line: line["quantity"])
+            assert [line["quantity"] for line in lines] == [1, 4]
+            assert [line["revenue"] for line in lines] == ["10.00", "40.00"]
+            assert [line["cost"] for line in lines] == ["5.00", "20.00"]
+            assert all(line["order_number"] for line in lines)
+            assert all(line["paid_at"] for line in lines)
     finally:
         await cleanup_company(company_id, [email] if email else [])
