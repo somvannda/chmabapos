@@ -39638,6 +39638,93 @@
         ],
         "title": "MailingTrackingWebhookRead"
       },
+      "MarginLineRow": {
+        "properties": {
+          "order_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Order Id"
+          },
+          "order_number": {
+            "type": "string",
+            "title": "Order Number"
+          },
+          "paid_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid At"
+          },
+          "variant_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variant Name"
+          },
+          "sku": {
+            "type": "string",
+            "title": "Sku"
+          },
+          "quantity": {
+            "type": "number",
+            "title": "Quantity"
+          },
+          "revenue": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Revenue"
+          },
+          "cost": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Cost"
+          },
+          "margin": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Margin"
+          },
+          "margin_percent": {
+            "type": "number",
+            "title": "Margin Percent"
+          },
+          "cost_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Source"
+          }
+        },
+        "type": "object",
+        "required": [
+          "order_id",
+          "order_number",
+          "sku",
+          "quantity",
+          "revenue",
+          "cost",
+          "margin",
+          "margin_percent"
+        ],
+        "title": "MarginLineRow",
+        "description": "One paid sale line behind a product's grouped margin."
+      },
       "MarginReport": {
         "properties": {
           "from_date": {
@@ -39751,6 +39838,13 @@
           "margin_percent": {
             "type": "number",
             "title": "Margin Percent"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/MarginLineRow"
+            },
+            "type": "array",
+            "title": "Lines"
           }
         },
         "type": "object",

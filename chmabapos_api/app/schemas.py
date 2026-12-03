@@ -1117,6 +1117,24 @@ class SerialServiceTicketUpdateRequest(BaseModel):
     cost: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)
 
 
+class MarginLineRow(APIModel):
+    """One paid sale line behind a product's grouped margin."""
+
+    order_id: UUID
+    order_number: str
+    paid_at: datetime | None = None
+    variant_name: str | None = None
+    sku: str
+    quantity: float
+    revenue: Decimal
+    cost: Decimal
+    margin: Decimal
+    margin_percent: float
+    # Where the frozen basis came from: serial, weighted_average, batch,
+    # variant, product, or null when no basis could be determined.
+    cost_source: str | None = None
+
+
 class MarginReportRow(APIModel):
     product_id: UUID
     product_name: str
@@ -1126,6 +1144,9 @@ class MarginReportRow(APIModel):
     cost: Decimal
     margin: Decimal
     margin_percent: float
+    # Every sale that contributed to the row, so a product sold twice at
+    # different costs is not hidden behind one average.
+    lines: list["MarginLineRow"] = Field(default_factory=list)
 
 
 class ComboMarginRow(APIModel):
