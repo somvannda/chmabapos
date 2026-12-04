@@ -1214,8 +1214,8 @@ async def _notify_stock_shortfall(db: AsyncSession, order: Order) -> None:
         store.company_id,
         order.store_id,
         "late_payment_review",
-        f"Paid after expiry: {order.order_number}",
-        f"{summary} was already sold or removed. Refund or replace it for the customer.",
+        f"Stock check needed: {order.order_number}",
+        f"{summary} could not be drawn from stock. The unit may already be sold or removed - check the stock ledger before refunding or replacing it.",
     )
     await record_activity(
         db,
