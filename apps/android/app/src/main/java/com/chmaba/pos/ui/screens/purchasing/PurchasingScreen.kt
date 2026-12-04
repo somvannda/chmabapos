@@ -158,6 +158,18 @@ fun unitCostProblem(value: String): String? {
 }
 
 /**
+ * A serialized unit is sold at its own receipt cost, so an empty cost leaves the whole unit on
+ * weighted average. Keep the field required for serial-tracked products only: non-serial stock can
+ * still fall back to the store's costing method.
+ */
+fun serializedUnitCostProblem(trackSerials: Boolean, value: String): String? =
+    if (trackSerials && value.trim().isEmpty()) {
+        "Serialized stock needs a unit cost so each received unit has a cost basis."
+    } else {
+        null
+    }
+
+/**
  * The lines after adding one: the same product again adds to the quantity it already has rather
  * than appearing twice, which is what a person reading the list expects.
  *
@@ -362,13 +374,15 @@ fun PurchasingScreen(
                 )
                 Spacer(Modifier.height(10.dp))
                 // What the store pays, not what it sells for. The API reads it back at receive and
-                // records it as the stock's cost basis, so leaving it empty is a real answer too.
+                // records it as the stock's cost basis. It stays optional for ordinary stock, but a
+                // serialized unit has no other basis, so that case requires it.
+                val pickedForCost = viewModel.formProducts.firstOrNull { it.id == pickedProduct }
+                val costProblem = unitCostProblem(unitCost) ?: serializedUnitCostProblem(pickedForCost?.trackSerials == true, unitCost)
                 com.chmaba.pos.ui.components.ChmabaTextField(
                     value = unitCost,
                     onValueChange = { unitCost = it },
-                    label = "Unit cost (optional)",
+                    label = if (pickedForCost?.trackSerials == true) "Unit cost (required)" else "Unit cost (optional)",
                 )
-                val costProblem = unitCostProblem(unitCost)
                 if (costProblem != null) {
                     Spacer(Modifier.height(6.dp))
                     Text(costProblem, color = ChmabaGray900, fontSize = 11.sp, lineHeight = 16.sp)
@@ -402,7 +416,7 @@ fun PurchasingScreen(
                     size = com.chmaba.pos.ui.components.ButtonSize.Small,
                     enabled = pickedProduct.isNotBlank() &&
                         (quantity.toIntOrNull() ?: 0) > 0 &&
-                        unitCostProblem(unitCost) == null &&
+                        costProblem == null &&
                         !viewModel.creating,
                 )
                 if (lines.isNotEmpty()) {
