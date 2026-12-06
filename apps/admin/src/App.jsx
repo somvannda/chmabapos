@@ -6170,7 +6170,7 @@ function AdminJourneys({ token }) {
   return <div className="mx-auto max-w-[1100px] p-5 lg:p-8">
     <AdminPageHeader
       title="Activation journeys"
-      description="One signup cohort, read forward from account creation to a repeat sale. Every stage counts the same workspaces. Click a stage to see the errors, failed requests and sessions behind it."
+      description="One signup cohort, read forward from account creation to a repeat sale. Every stage counts the same sign-ups, so a rate cannot mix denominators. Click a stage to see the errors, failed requests and sessions behind it."
     />
     <div className="mt-5 flex justify-end">
       <select value={days} onChange={(event) => setDays(event.target.value)} className="h-10 rounded-xl border border-[#e4e4eb] bg-white px-3 text-xs font-semibold text-[#4f5059]">{[7, 30, 90, 365].map((value) => <option key={value} value={value}>Last {value} days</option>)}</select>
@@ -6179,8 +6179,8 @@ function AdminJourneys({ token }) {
     {loading ? <p className="mt-6 text-sm text-[#92939d]">Loading the cohort...</p> : data && <>
       <div className="mt-6 rounded-2xl border border-[#e9e9ef] bg-white p-5">
         <p className="text-[10px] font-bold uppercase tracking-[.12em] text-[#92939d]">Cohort</p>
-        <p className="mt-2 text-2xl font-extrabold tracking-[-.04em]">{data.total} workspace{data.total === 1 ? "" : "s"}</p>
-        <p className="mt-1 text-[11px] text-[#92939d]">Created in the last {data.window_days} days. Platform staff and internal addresses are excluded.</p>
+        <p className="mt-2 text-2xl font-extrabold tracking-[-.04em]">{data.total} {data.cohort === "signups" ? (data.total === 1 ? "sign-up" : "sign-ups") : (data.total === 1 ? "workspace" : "workspaces")}</p>
+        <p className="mt-1 text-[11px] text-[#92939d]">{data.cohort === "signups" ? "Signed up" : "Created"} in the last {data.window_days} days. Platform staff, internal addresses and invited teammates are excluded.</p>
       </div>
       {health && <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-[#e9e9ef] bg-white px-4 py-3 text-[11px] text-[#777883]">
         <Badge tone={health.lag_seconds != null && health.lag_seconds > 3600 ? "yellow" : "green"} dot>{health.lag_seconds != null && health.lag_seconds > 3600 ? "Ingest lagging" : "Ingest current"}</Badge>
@@ -6227,12 +6227,13 @@ function AdminJourneys({ token }) {
               <span className="flex items-center gap-2 font-bold text-[#3d3e47]">
                 {stage.label}
                 {!stage.authoritative && <Badge tone="neutral">explains, not counted</Badge>}
+                {stage.inferred > 0 && <Badge tone="neutral">{stage.inferred} inferred</Badge>}
               </span>
               <span className="text-[#777883]"><strong className="text-[#202128]">{stage.count}</strong> · {pct(stage.from_previous)} from previous · {pct(stage.from_start)} of cohort</span>
             </div>
             <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[#f1f1f5]"><div className="h-full rounded-full bg-[#6957f5]" style={{ width: `${Math.max(2, Math.round((stage.count / max) * 100))}%` }} /></div>
             <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[10px] text-[#a0a1aa]">
-              <span>{stage.stalled} not yet reached · median {asDuration(stage.median_seconds)} · p90 {asDuration(stage.p90_seconds)} after signup</span>
+              <span>{stage.stalled} stalled here · {stage.not_reached} not yet reached · median {asDuration(stage.median_seconds)} · p90 {asDuration(stage.p90_seconds)} after signup</span>
               {explainable
                 ? <span className="inline-flex items-center gap-1 font-bold text-[#6957f5]">Why this stage <ChevronRight size={12} /></span>
                 : <span className="text-[#c0c1c9]">No diagnostics for this stage yet</span>}
@@ -6240,7 +6241,7 @@ function AdminJourneys({ token }) {
           </Row>;
         })}
       </div>
-      <p className="mt-4 text-[10px] leading-4 text-[#a0a1aa]">A missing client event never removes a merchant from a later stage: creating a workspace implies verification and sign-in. That is why the stages only ever shrink.</p>
+      <p className="mt-4 text-[10px] leading-4 text-[#a0a1aa]">A missing client event never removes a merchant from a later stage: creating a workspace implies verification and sign-in. Rows marked inferred carry that proof forward, so they are proof of progress, not a measurement. Stages only ever shrink.</p>
     </>}
     {selectedStage && <JourneyStageDrilldown token={token} stage={selectedStage} days={days} onClose={() => setSelectedStage(null)} />}
   </div>;
