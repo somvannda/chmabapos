@@ -205,7 +205,7 @@ async def build_funnel(db: AsyncSession, *, days: int = 30) -> dict[str, Any]:
     cohort = [
         row
         for row in rows
-        if not (row["email"] or "").rsplit("@", 1)[-1].lower() in excluded
+        if (row["email"] or "").rsplit("@", 1)[-1].lower() not in excluded
     ]
 
     totals: dict[str, int] = {key: 0 for key, _, _ in _STAGES}
