@@ -4701,9 +4701,10 @@ export interface paths {
          * Activation Journey Funnel
          * @description The cohort funnel: one signup cohort, read forward.
          *
-         *     Unlike ``/funnel``, every stage counts the same companies, so a conversion
+         *     Unlike ``/funnel``, every stage counts the same sign-ups, so a conversion
          *     rate cannot exceed 100% or mix denominators. Stages a browser alone can see
-         *     are marked ``authoritative: false``.
+         *     are marked ``authoritative: false``; stages whose count was carried forward
+         *     from a later milestone report it as ``inferred``.
          */
         get: operations["activation_journey_funnel_api_v1_admin_journeys_funnel_get"];
         put?: never;
@@ -7874,14 +7875,14 @@ export interface components {
         };
         /**
          * AdminJourneyFunnelRead
-         * @description Companies created in the window and how far that cohort progressed.
+         * @description Signups created in the window and how far that cohort progressed.
          */
         AdminJourneyFunnelRead: {
             /** Window Days */
             window_days: number;
             /**
              * Cohort
-             * @default companies
+             * @default signups
              */
             cohort: string;
             /**
@@ -8019,6 +8020,12 @@ export interface components {
          *     ``authoritative`` is False for stages only the browser can observe (opening
          *     the setup wizard). Those explain the journey; they are never the number a
          *     conversion rate is based on.
+         *
+         *     ``stalled`` is the count that reached the previous stage but not this one;
+         *     ``not_reached`` is the count that never reached this stage at all (including
+         *     merchants who stopped earlier). ``observed`` are backed by a row or an event
+         *     and ``inferred`` were carried forward from a later milestone, so a derived
+         *     count is never presented as a measurement.
          */
         AdminJourneyStageRead: {
             /** Key */
@@ -8048,6 +8055,21 @@ export interface components {
              * @default 0
              */
             stalled: number;
+            /**
+             * Not Reached
+             * @default 0
+             */
+            not_reached: number;
+            /**
+             * Observed
+             * @default 0
+             */
+            observed: number;
+            /**
+             * Inferred
+             * @default 0
+             */
+            inferred: number;
         };
         /**
          * AdminJourneyStepReviewDecisionRequest

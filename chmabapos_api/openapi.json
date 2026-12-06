@@ -17059,7 +17059,7 @@
           "platform-admin"
         ],
         "summary": "Activation Journey Funnel",
-        "description": "The cohort funnel: one signup cohort, read forward.\n\nUnlike ``/funnel``, every stage counts the same companies, so a conversion\nrate cannot exceed 100% or mix denominators. Stages a browser alone can see\nare marked ``authoritative: false``.",
+        "description": "The cohort funnel: one signup cohort, read forward.\n\nUnlike ``/funnel``, every stage counts the same sign-ups, so a conversion\nrate cannot exceed 100% or mix denominators. Stages a browser alone can see\nare marked ``authoritative: false``; stages whose count was carried forward\nfrom a later milestone report it as ``inferred``.",
         "operationId": "activation_journey_funnel_api_v1_admin_journeys_funnel_get",
         "security": [
           {
@@ -26274,7 +26274,7 @@
           "cohort": {
             "type": "string",
             "title": "Cohort",
-            "default": "companies"
+            "default": "signups"
           },
           "total": {
             "type": "integer",
@@ -26294,7 +26294,7 @@
           "window_days"
         ],
         "title": "AdminJourneyFunnelRead",
-        "description": "Companies created in the window and how far that cohort progressed."
+        "description": "Signups created in the window and how far that cohort progressed."
       },
       "AdminJourneyHealthRead": {
         "properties": {
@@ -26606,6 +26606,21 @@
             "type": "integer",
             "title": "Stalled",
             "default": 0
+          },
+          "not_reached": {
+            "type": "integer",
+            "title": "Not Reached",
+            "default": 0
+          },
+          "observed": {
+            "type": "integer",
+            "title": "Observed",
+            "default": 0
+          },
+          "inferred": {
+            "type": "integer",
+            "title": "Inferred",
+            "default": 0
           }
         },
         "type": "object",
@@ -26614,7 +26629,7 @@
           "label"
         ],
         "title": "AdminJourneyStageRead",
-        "description": "One stage of the cohort activation funnel.\n\n``authoritative`` is False for stages only the browser can observe (opening\nthe setup wizard). Those explain the journey; they are never the number a\nconversion rate is based on."
+        "description": "One stage of the cohort activation funnel.\n\n``authoritative`` is False for stages only the browser can observe (opening\nthe setup wizard). Those explain the journey; they are never the number a\nconversion rate is based on.\n\n``stalled`` is the count that reached the previous stage but not this one;\n``not_reached`` is the count that never reached this stage at all (including\nmerchants who stopped earlier). ``observed`` are backed by a row or an event\nand ``inferred`` were carried forward from a later milestone, so a derived\ncount is never presented as a measurement."
       },
       "AdminJourneyStepReviewDecisionRequest": {
         "properties": {

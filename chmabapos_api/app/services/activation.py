@@ -1,15 +1,29 @@
 """Cohort activation funnel: one signup cohort, authoritative milestones.
 
-The existing ``/admin/funnel`` counts each stage independently over the same
-window, so "conversion from previous" mixes denominators. This module fixes
-that: it takes the companies created in the window (with their owner), then asks
-how many of *that cohort* reached each later stage.
+The funnel is read forward from the *signups* created in the window, so the
+question the product actually asks -- "how many verified users never create a
+workspace?" -- has a denominator that can fail. An earlier revision cohorted
+companies, which made every stage before ``workspace_created`` 100% by
+construction: a merchant only entered the cohort after creating the workspace.
 
-Stage counts are monotonic by construction. A merchant who created a workspace
-necessarily verified, signed in and opened setup, even if the explanatory event
-was lost (an older client, a blocked request). Where a timestamp is missing we
-carry the later one forward, which makes the timing conservative rather than
-optimistic.
+Two rules keep the counts honest:
+
+- **Monotonic by construction.** A later stage implies every earlier one. Where
+  an explanatory event is missing (an older client, a blocked request) the later
+  timestamp is carried backwards. That makes timing conservative, and it is why
+  a stage can never be greater than the one before it. Signing in requires a
+  verified email (and a Google exchange verifies it), so a later sign-in is also
+  valid proof of verification.
+- **Observed vs inferred.** Carrying a timestamp backwards proves the merchant
+  got past a screen; it does not prove we saw them do it. Each stage reports
+  ``observed`` (backed by a row or an event) and ``inferred`` (carried forward),
+  so the panel never presents a derived 100% as a measurement.
+
+Staff are excluded once, here, so the funnel and the stage drilldowns count the
+same population: platform-role users, internal email domains, and invited
+teammates. An invited teammate is a non-owner member of a company that existed
+before their own account: a self-serve merchant creates the company after their
+account, so the comparison separates the two cases without trusting a client.
 """
 from __future__ import annotations
 
@@ -34,17 +48,45 @@ _STAGES: tuple[tuple[str, str, bool], ...] = (
 )
 
 _SQL = """
-WITH cohort AS (
-    SELECT co.id AS company_id,
-           co.created_at AS workspace_at,
-           m.user_id,
+WITH signups AS (
+    SELECT u.id AS user_id,
            u.created_at AS signup_at,
            u.is_email_verified,
            u.email
-    FROM companies co
-    JOIN memberships m ON m.company_id = co.id AND m.role = 'owner' AND m.status = 'active'
-    JOIN users u ON u.id = m.user_id
-    WHERE co.created_at >= :since
+    FROM users u
+    WHERE u.created_at >= :since
+      AND u.platform_role IS NULL
+),
+owned_companies AS (
+    SELECT DISTINCT m.user_id, co.id AS company_id, co.created_at
+    FROM memberships m
+    JOIN companies co ON co.id = m.company_id
+    JOIN signups s ON s.user_id = m.user_id
+    WHERE m.role = 'owner' AND m.status = 'active'
+),
+invited AS (
+    SELECT DISTINCT m.user_id
+    FROM memberships m
+    JOIN companies co ON co.id = m.company_id
+    JOIN signups s ON s.user_id = m.user_id
+    WHERE m.role <> 'owner'
+      AND co.created_at < s.signup_at
+      AND NOT EXISTS (
+          SELECT 1 FROM owned_companies oc WHERE oc.user_id = m.user_id
+      )
+),
+cohort AS (
+    SELECT s.user_id,
+           s.signup_at,
+           s.is_email_verified,
+           s.email,
+           (
+               SELECT min(oc.created_at)
+               FROM owned_companies oc
+               WHERE oc.user_id = s.user_id
+           ) AS workspace_at
+    FROM signups s
+    WHERE s.user_id NOT IN (SELECT user_id FROM invited)
 ),
 user_events AS (
     SELECT e.user_id,
@@ -56,30 +98,36 @@ user_events AS (
     GROUP BY e.user_id
 ),
 company_events AS (
-    SELECT e.company_id,
+    SELECT c.user_id,
            min(e.occurred_at) FILTER (WHERE e.name = 'product.created') AS product_at,
            min(e.occurred_at) FILTER (WHERE e.name = 'shift.opened') AS shift_at
     FROM analytics_events e
-    JOIN cohort c ON c.company_id = e.company_id
-    GROUP BY e.company_id
+    JOIN owned_companies oc ON oc.company_id = e.company_id
+    JOIN cohort c ON c.user_id = oc.user_id
+    GROUP BY c.user_id
 ),
 sales AS (
-    SELECT c.company_id,
+    SELECT c.user_id,
            min(o.created_at) FILTER (WHERE o.status = 'paid') AS first_sale_at,
+           (
+               array_agg(o.created_at ORDER BY o.created_at)
+               FILTER (WHERE o.status = 'paid')
+           )[2] AS second_sale_at,
            count(o.id) FILTER (WHERE o.status = 'paid') AS paid_orders
     FROM cohort c
-    LEFT JOIN stores s ON s.company_id = c.company_id
-    LEFT JOIN orders o ON o.store_id = s.id
-    GROUP BY c.company_id
+    JOIN owned_companies oc ON oc.user_id = c.user_id
+    LEFT JOIN stores st ON st.company_id = oc.company_id
+    LEFT JOIN orders o ON o.store_id = st.id
+    GROUP BY c.user_id
 )
-SELECT c.company_id, c.user_id, c.signup_at, c.workspace_at, c.is_email_verified, c.email,
+SELECT c.user_id, c.signup_at, c.workspace_at, c.is_email_verified, c.email,
        ue.verified_at, ue.login_at, ue.setup_at,
        ce.product_at, ce.shift_at,
-       s.first_sale_at, coalesce(s.paid_orders, 0) AS paid_orders
+       s.first_sale_at, s.second_sale_at, coalesce(s.paid_orders, 0) AS paid_orders
 FROM cohort c
 LEFT JOIN user_events ue ON ue.user_id = c.user_id
-LEFT JOIN company_events ce ON ce.company_id = c.company_id
-LEFT JOIN sales s ON s.company_id = c.company_id
+LEFT JOIN company_events ce ON ce.user_id = c.user_id
+LEFT JOIN sales s ON s.user_id = c.user_id
 """
 
 
@@ -101,16 +149,22 @@ def _row_timestamps(row: Any) -> dict[str, datetime | None]:
 
     A later stage implies every earlier one. Carrying its timestamp backwards is
     the honest reading: we know the merchant got past the earlier screen, even
-    when the explanatory event never arrived.
+    when the explanatory event never arrived. ``second_sale`` is its own
+    timestamp now -- reusing the first order would report time-to-first-sale
+    under a repeat-purchase label.
     """
     workspace_at = row["workspace_at"]
     first_sale_at = row["first_sale_at"]
-    verified = row["verified_at"] or (row["signup_at"] if row["is_email_verified"] else None) or workspace_at
     login = row["login_at"] or workspace_at
+    verified = (
+        row["verified_at"]
+        or (row["signup_at"] if row["is_email_verified"] else None)
+        or login
+        or workspace_at
+    )
     setup = row["setup_at"] or workspace_at
     product = row["product_at"] or first_sale_at
     shift = row["shift_at"] or first_sale_at
-    second = first_sale_at if (row["paid_orders"] or 0) >= 2 else None
     return {
         "account_created": row["signup_at"],
         "email_verified": verified,
@@ -120,12 +174,28 @@ def _row_timestamps(row: Any) -> dict[str, datetime | None]:
         "first_product": product,
         "shift_opened": shift,
         "first_sale": first_sale_at,
-        "second_sale": second,
+        "second_sale": row["second_sale_at"],
+    }
+
+
+def _row_observations(row: Any) -> dict[str, bool]:
+    """Which stages this row saw happen, rather than inferred from a later one.
+
+    ``email_verified`` counts as observed when the user flag is set: the flag is
+    a server row, not a client event. Everything not listed here (account,
+    workspace, both sales) is observed by definition when it has a timestamp.
+    """
+    return {
+        "email_verified": bool(row["is_email_verified"] or row["verified_at"]),
+        "first_login": row["login_at"] is not None,
+        "setup_opened": row["setup_at"] is not None,
+        "first_product": row["product_at"] is not None,
+        "shift_opened": row["shift_at"] is not None,
     }
 
 
 async def build_funnel(db: AsyncSession, *, days: int = 30) -> dict[str, Any]:
-    """Cohort funnel for companies created in the last ``days`` days."""
+    """Signup funnel for accounts created in the last ``days`` days."""
     since = datetime.now(timezone.utc) - timedelta(days=days)
     rows = (await db.execute(text(_SQL), {"since": since})).mappings().all()
 
@@ -137,14 +207,18 @@ async def build_funnel(db: AsyncSession, *, days: int = 30) -> dict[str, Any]:
     ]
 
     totals: dict[str, int] = {key: 0 for key, _, _ in _STAGES}
+    observed: dict[str, int] = {key: 0 for key, _, _ in _STAGES}
     durations: dict[str, list[float]] = {key: [] for key, _, _ in _STAGES}
     for row in cohort:
         signup_at = row["signup_at"]
+        events = _row_observations(row)
         for key, timestamp in _row_timestamps(row).items():
             if timestamp is None:
                 continue
             totals[key] += 1
             durations[key].append(_seconds_between(signup_at, timestamp))
+            if events.get(key, True):
+                observed[key] += 1
 
     total = len(cohort)
     stages: list[dict[str, Any]] = []
@@ -161,14 +235,19 @@ async def build_funnel(db: AsyncSession, *, days: int = 30) -> dict[str, Any]:
                 "from_start": (count / total) if total else None,
                 "median_seconds": _percentile(durations[key], 0.5),
                 "p90_seconds": _percentile(durations[key], 0.9),
-                "stalled": max(total - count, 0),
+                # Stalled at *this* stage, so a null at second sale is not
+                # reported as if the whole cohort stopped there.
+                "stalled": max(previous - count, 0) if previous is not None else 0,
+                "not_reached": max(total - count, 0),
+                "observed": observed[key],
+                "inferred": max(count - observed[key], 0),
             }
         )
         previous = count
 
     return {
         "window_days": days,
-        "cohort": "companies",
+        "cohort": "signups",
         "total": total,
         "stages": stages,
     }
