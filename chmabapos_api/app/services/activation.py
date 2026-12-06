@@ -19,11 +19,13 @@ Two rules keep the counts honest:
   ``observed`` (backed by a row or an event) and ``inferred`` (carried forward),
   so the panel never presents a derived 100% as a measurement.
 
-Staff are excluded once, here, so the funnel and the stage drilldowns count the
-same population: platform-role users, internal email domains, and invited
-teammates. An invited teammate is a non-owner member of a company that existed
-before their own account: a self-serve merchant creates the company after their
-account, so the comparison separates the two cases without trusting a client.
+Staff are excluded once, here: platform-role users, internal email domains, and
+invited teammates. The first two mirror the stage drilldowns (a session is
+flagged internal at ingest). An invited teammate is excluded only from the
+funnel: activation is counted per sign-up and an invited teammate is not a
+sign-up, while their session is still a real visit to the route. They are
+identified as a non-owner member of a company created before their own account
+-- a self-serve merchant creates the company after -- without trusting a client.
 """
 from __future__ import annotations
 
