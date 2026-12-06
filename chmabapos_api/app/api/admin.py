@@ -483,9 +483,10 @@ async def activation_journey_funnel(
 ) -> AdminJourneyFunnelRead:
     """The cohort funnel: one signup cohort, read forward.
 
-    Unlike ``/funnel``, every stage counts the same companies, so a conversion
+    Unlike ``/funnel``, every stage counts the same sign-ups, so a conversion
     rate cannot exceed 100% or mix denominators. Stages a browser alone can see
-    are marked ``authoritative: false``.
+    are marked ``authoritative: false``; stages whose count was carried forward
+    from a later milestone report it as ``inferred``.
     """
     return AdminJourneyFunnelRead(**await build_activation_funnel(db, days=days))
 

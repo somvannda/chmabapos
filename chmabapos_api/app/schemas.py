@@ -3411,6 +3411,12 @@ class AdminJourneyStageRead(APIModel):
     ``authoritative`` is False for stages only the browser can observe (opening
     the setup wizard). Those explain the journey; they are never the number a
     conversion rate is based on.
+
+    ``stalled`` is the count that reached the previous stage but not this one;
+    ``not_reached`` is the count that never reached this stage at all (including
+    merchants who stopped earlier). ``observed`` are backed by a row or an event
+    and ``inferred`` were carried forward from a later milestone, so a derived
+    count is never presented as a measurement.
     """
 
     key: str
@@ -3422,13 +3428,16 @@ class AdminJourneyStageRead(APIModel):
     median_seconds: float | None = None
     p90_seconds: float | None = None
     stalled: int = 0
+    not_reached: int = 0
+    observed: int = 0
+    inferred: int = 0
 
 
 class AdminJourneyFunnelRead(APIModel):
-    """Companies created in the window and how far that cohort progressed."""
+    """Signups created in the window and how far that cohort progressed."""
 
     window_days: int
-    cohort: str = "companies"
+    cohort: str = "signups"
     total: int = 0
     stages: list[AdminJourneyStageRead] = Field(default_factory=list)
 

@@ -39,7 +39,7 @@ AI_KEYS = ("ai_provider", "ai_api_key", "ai_model", "ai_base_url")
 def _funnel() -> dict:
     return {
         "window_days": 30,
-        "cohort": "companies",
+        "cohort": "signups",
         "total": 100,
         "stages": [
             {"key": "account_created", "label": "Account created", "count": 100, "from_previous": None, "from_start": 1.0, "median_seconds": 0.0, "p90_seconds": 0.0, "stalled": 0},
@@ -309,7 +309,7 @@ def test_golden_provider_failure_case_falls_back_to_rules() -> None:
 
 def test_insufficient_evidence_skips_the_why_queries_and_the_provider() -> None:
     empty = assemble_evidence(
-        funnel={"window_days": 30, "cohort": "companies", "total": 0, "stages": []},
+        funnel={"window_days": 30, "cohort": "signups", "total": 0, "stages": []},
         why_by_stage={},
         window_days=30,
         window_start=datetime(2026, 10, 21, tzinfo=timezone.utc),
@@ -318,7 +318,7 @@ def test_insufficient_evidence_skips_the_why_queries_and_the_provider() -> None:
     )
     assert empty["insufficient"] is True
     assert empty["stages"] == []
-    assert "No workspaces" in empty["insufficient_reason"]
+    assert "No sign-ups" in empty["insufficient_reason"]
 
     thin = assemble_evidence(
         funnel=_funnel(),
@@ -759,7 +759,7 @@ async def test_digest_insufficient_evidence_never_calls_the_provider(
         monkeypatch.setattr(activation_ai, "complete_chat", must_not_run)
 
         async def empty_funnel(db, *, days=30):
-            return {"window_days": days, "cohort": "companies", "total": 0, "stages": []}
+            return {"window_days": days, "cohort": "signups", "total": 0, "stages": []}
 
         monkeypatch.setattr(activation_ai, "build_funnel", empty_funnel)
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:

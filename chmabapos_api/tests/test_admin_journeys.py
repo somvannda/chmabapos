@@ -15,6 +15,7 @@ from sqlalchemy import select, text
 from app.db import SessionLocal
 from app.main import app
 from app.models import AnalyticsEvent
+from app.services.activation import build_funnel
 from tests.test_admin_funnel import cleanup, create_free_workspace, login_headers, promote_to_admin
 from tests.test_telemetry import _batch, _event
 
@@ -45,12 +46,14 @@ async def test_journey_funnel_requires_platform_admin() -> None:
 
 
 async def test_journey_funnel_is_monotonic_and_uses_one_cohort() -> None:
-    email = f"journey-{uuid.uuid4().hex[:10]}@example.com"
-    company_id = None
+    merchant_email = ""
+    merchant_company_id = None
+    operator_email = ""
+    operator_company_id = None
     try:
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-            workspace, headers = await create_free_workspace(client, email)
-            company_id = workspace["company"]["id"]
+            merchant_email, workspace, headers = await _new_workspace(client, "journey")
+            merchant_company_id = workspace["company"]["id"]
             store_id = workspace["store"]["id"]
             product = await client.post(
                 "/api/v1/products",
@@ -63,24 +66,30 @@ async def test_journey_funnel_is_monotonic_and_uses_one_cohort() -> None:
                 },
             )
             assert product.status_code == 201
-            order = await client.post(
-                "/api/v1/orders",
-                headers={**headers, "X-Store-ID": store_id},
-                json={
-                    "items": [{"product_id": product.json()["id"], "quantity": 1}],
-                    "payment_method": "cash",
-                },
-            )
-            assert order.status_code == 201
+            for _ in range(2):
+                order = await client.post(
+                    "/api/v1/orders",
+                    headers={**headers, "X-Store-ID": store_id},
+                    json={
+                        "items": [{"product_id": product.json()["id"], "quantity": 1}],
+                        "payment_method": "cash",
+                    },
+                )
+                assert order.status_code == 201
 
-        await promote_to_admin(email)
-        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-            admin_headers = await login_headers(client, email)
-            response = await client.get("/api/v1/admin/journeys/funnel", headers=admin_headers, params={"days": 30})
+            # The operator is a separate account: platform staff must not enter
+            # the cohort, so promoting the merchant itself would hide it.
+            operator_email, operator_workspace, _ = await _new_workspace(client, "journey-operator")
+            operator_company_id = operator_workspace["company"]["id"]
+            await promote_to_admin(operator_email)
+            admin_headers = await login_headers(client, operator_email)
+            response = await client.get(
+                "/api/v1/admin/journeys/funnel", headers=admin_headers, params={"days": 30}
+            )
 
         assert response.status_code == 200
         data = response.json()
-        assert data["cohort"] == "companies"
+        assert data["cohort"] == "signups"
         assert data["total"] >= 1
         assert [stage["key"] for stage in data["stages"]] == STAGE_KEYS
 
@@ -96,14 +105,74 @@ async def test_journey_funnel_is_monotonic_and_uses_one_cohort() -> None:
         assert by_key["workspace_created"]["count"] >= 1
         assert by_key["first_product"]["count"] >= 1
         assert by_key["first_sale"]["count"] >= 1
+        # Two paid orders is a second sale, timed by the second order.
+        assert by_key["second_sale"]["count"] >= 1
+        assert by_key["second_sale"]["median_seconds"] is not None
         # A browser-only stage explains the journey but is not a conversion.
         assert by_key["setup_opened"]["authoritative"] is False
         assert by_key["workspace_created"]["authoritative"] is True
+
+        # A sale proves the shift even when no shift event arrived, and that
+        # carried-forward count is reported as inferred, not measured.
+        assert by_key["shift_opened"]["inferred"] >= 1
+
+        previous: int | None = None
         for stage in data["stages"]:
-            assert stage["stalled"] == data["total"] - stage["count"]
+            assert stage["observed"] + stage["inferred"] == stage["count"]
+            assert stage["not_reached"] == data["total"] - stage["count"]
+            expected = max(previous - stage["count"], 0) if previous is not None else 0
+            assert stage["stalled"] == expected, (stage["key"], stage["stalled"], expected)
             assert stage["median_seconds"] is None or stage["median_seconds"] >= 0
+            previous = stage["count"]
     finally:
-        await cleanup(email, company_id)
+        for email, company_id in (
+            (merchant_email, merchant_company_id),
+            (operator_email, operator_company_id),
+        ):
+            if email:
+                await cleanup(email, company_id)
+
+
+async def test_journey_funnel_counts_a_signup_without_a_workspace() -> None:
+    """The top of the funnel must be able to fail.
+
+    The old cohort was companies-with-an-owner, so account/verify/login/setup
+    were 100% by construction. A verified, signed-in account that never creates a
+    workspace has to enter the cohort and never reach ``workspace_created``.
+    """
+    email = f"journey-noshop-{uuid.uuid4().hex[:10]}@example.com"
+    try:
+        async with SessionLocal() as db:
+            before = await build_funnel(db, days=2)
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            register = await client.post(
+                "/api/v1/auth/register",
+                json={"email": email, "full_name": "No Shop", "password": "strong-password"},
+            )
+            assert register.status_code == 201
+            verified = await client.post(
+                "/api/v1/auth/verify-email",
+                json={"token": register.json()["dev_verification_token"]},
+            )
+            assert verified.status_code == 200
+            login = await client.post(
+                "/api/v1/auth/login",
+                json={"email": email, "password": "strong-password"},
+            )
+            assert login.status_code == 200
+        async with SessionLocal() as db:
+            after = await build_funnel(db, days=2)
+
+        before_by_key = {stage["key"]: stage for stage in before["stages"]}
+        after_by_key = {stage["key"]: stage for stage in after["stages"]}
+        assert after["total"] == before["total"] + 1
+        assert after_by_key["account_created"]["count"] == before_by_key["account_created"]["count"] + 1
+        assert after_by_key["email_verified"]["count"] == before_by_key["email_verified"]["count"] + 1
+        assert after_by_key["first_login"]["count"] == before_by_key["first_login"]["count"] + 1
+        assert after_by_key["workspace_created"]["count"] == before_by_key["workspace_created"]["count"]
+        assert after_by_key["workspace_created"]["not_reached"] >= 1
+    finally:
+        await cleanup(email, None)
 
 
 async def test_paid_order_emits_an_authoritative_milestone() -> None:

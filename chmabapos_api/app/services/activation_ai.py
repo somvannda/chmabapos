@@ -177,7 +177,6 @@ def _rank_stages(funnel: dict[str, Any], *, limit: int = TOP_STAGES) -> list[dic
     and how much of the cohort stalled. Kept in code so a score can never be
     attributed to the model.
     """
-    total = _count(funnel.get("total"))
     ranked: list[dict[str, Any]] = []
     for index, stage in enumerate(funnel.get("stages") or []):
         key = str(stage.get("key") or "")
@@ -191,7 +190,10 @@ def _rank_stages(funnel: dict[str, Any], *, limit: int = TOP_STAGES) -> list[dic
         p90 = float(stage.get("p90_seconds") or 0.0)
         dwell = max(0.0, min(p90 / 900.0, 1.0))
         stalled = _count(stage.get("stalled"))
-        stall_rate = (stalled / total) if total else 0.0
+        # ``stalled`` is scoped to the previous stage, so the denominator is the
+        # number that reached that stage, not the whole cohort.
+        reached_before = stalled + _count(stage.get("count"))
+        stall_rate = (stalled / reached_before) if reached_before else 0.0
         score = round(0.55 * abandon + 0.25 * dwell + 0.20 * stall_rate, 4)
         ranked.append({**stage, "friction_score": score, "_index": index})
     ranked.sort(key=lambda row: (-row["friction_score"], -_count(row.get("stalled")), row["_index"]))
@@ -206,7 +208,7 @@ def _stage_document(stage: dict[str, Any], why: dict[str, Any] | None, collector
             stage=key,
             metric="count",
             value=_count(stage.get("count")),
-            unit="workspaces",
+            unit="signups",
         ),
     }
     previous = stage.get("from_previous")
@@ -240,7 +242,7 @@ def _stage_document(stage: dict[str, Any], why: dict[str, Any] | None, collector
         stage=key,
         metric="stalled",
         value=_count(stage.get("stalled")),
-        unit="workspaces",
+        unit="signups",
     )
     if stage.get("median_seconds") is not None:
         metrics["median_seconds"] = collector.add(
@@ -370,7 +372,7 @@ def assemble_evidence(
     collector = _Collector()
     cohort_metrics = {
         "total": collector.add(
-            "cohort:total", stage=None, metric="count", value=total, unit="workspaces"
+            "cohort:total", stage=None, metric="count", value=total, unit="signups"
         ),
         "events": collector.add(
             "cohort:events", stage=None, metric="count", value=events, unit="events"
@@ -379,7 +381,7 @@ def assemble_evidence(
 
     insufficient_reason: str | None = None
     if total == 0:
-        insufficient_reason = "No workspaces were created in this window."
+        insufficient_reason = "No sign-ups were created in this window."
     elif events < MIN_EVENTS:
         insufficient_reason = (
             f"Only {events} telemetry events in this window; at least {MIN_EVENTS} are needed."
@@ -662,7 +664,7 @@ def fallback_digest(evidence: dict[str, Any]) -> dict[str, Any]:
             pct_metric = stage["metrics"].get("from_previous_pct") or {}
             stalled = int((stage.get("metrics", {}).get("stalled") or {}).get("value") or 0)
             sentences.append(
-                f"{pct_metric.get('value')}% of the previous stage continued; {stalled} workspaces stalled here."
+                f"{pct_metric.get('value')}% of the previous stage continued; {stalled} sign-ups stalled here."
             )
             citations.extend(
                 [
