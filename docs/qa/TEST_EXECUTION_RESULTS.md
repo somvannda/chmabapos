@@ -74,7 +74,9 @@ Tenant `QA Restaurant 1207` / store `QA Restaurant Main` / Starter.
 | RES-ORD-002 | Held row consumed on settle | 0 held | 0 | PASS |
 | RES-POS-005 | Post-sale responsiveness with auto-print off | responsive | responsive | PASS |
 | RES-POS-006 | Auto-print default opens blocking dialog | documented kiosk behaviour | native dialog blocks tab | ENV → BUG-003 |
-| RES-DEL-001 | Delivery board transitions | dispatch → delivered | NOT RUN | NOT RUN |
+| RES-DEL-001 | Delivery create → assign → out → delivered | board states + delivered_at | none→assigned→out_for_delivery→delivered, driver set | PASS |
+| RES-DEL-002 | Failed delivery | status failed, no delivered_at | failed, delivered_at null | PASS |
+| RES-DEL-003 | Delivery sale decrements stock | Lok Lak −1, Spring Rolls −1 | 14→13, 19→18 | PASS |
 | RES-QR-001 | QR-at-table ordering | token order lands on board | NOT RUN | NOT RUN |
 | RES-REP-001 | Dine-in revenue in reports | 10.45 | NOT RUN | NOT RUN |
 
