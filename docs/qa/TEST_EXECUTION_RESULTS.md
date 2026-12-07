@@ -38,6 +38,7 @@ SUSPECT = one observation, needs reproduction. NOT RUN / BLOCKED = never counts 
 | COF-INV-001 | Opening stock valuation | 46.00 | 46.00 | PASS |
 | COF-INV-002 | Sale decrements on-hand | 18/19/20 | exact | PASS |
 | COF-INV-003 | Adjust / restock / transfer | movement recorded | NOT RUN | NOT RUN |
+| COF-INV-004 | Concurrent oversell guard | 5 units, 10 parallel orders | 5 paid, 5 × 409, on hand 0 | PASS |
 | COF-REP-001 | Gross sales pre-tax | 8.50 | 8.50 | PASS |
 | COF-REP-002 | Margin by product/category | 8.50/3.30/5.20, 61.2% | exact | PASS |
 | COF-REP-003 | Net after refunds after full refund | -6.05 | 0.00 | **FAIL → BUG-001** |

@@ -154,6 +154,16 @@ Refund 1 of 2 Spring Rolls from CHM-000001 (2.00 + 0.20 tax).
 | Items sold | 6 | 6 | PASS |
 | Tax | 1.05 | 1.05 | PASS |
 
+## Scenario COF-FIN-005 — Concurrent oversell guard
+
+Product with **5 units**, ten orders of 1 unit fired in parallel.
+
+| Figure | Expected | App/DB | Result |
+|---|---|---|---|
+| Accepted orders | 5 | 5 × 201 | PASS |
+| Rejected orders | 5 | 5 × 409 | PASS |
+| On hand after | 0, never negative | 0.0 | PASS |
+
 ## Open reconciliation gaps
 
 - Discounts, tips, split/mixed tenders, multi-currency, partial refunds.
