@@ -1,0 +1,152 @@
+# Bug Report
+
+Severity: Critical / High / Medium / Low.
+Status: Confirmed (reproduced + evidence) or Suspected (not yet reproduced).
+No application code has been changed by this program.
+
+---
+
+## BUG-001 — "Net after refunds" is floored at $0.00 and double-counts full refunds
+
+- **Severity:** High (financial reporting incorrect)
+- **Status:** Confirmed
+- **Vertical:** coffee (engine-wide code path)
+- **Module:** Reports → summary
+- **Environment:** local dev, web `5173`, API `8001`, DB `chmaba_v1`
+- **Preconditions:** store with two paid orders: CHM-000001 $7.70, CHM-000002 $1.65.
+- **Steps:**
+  1. Open Orders → CHM-000001 → More actions → Refund → refund $7.70.
+  2. Open Reports → This month.
+- **Expected:** paid sales $1.65 minus refunds $7.70 = **-$6.05**
+  (or, at minimum, $1.65 if refunds are netted against their own order).
+- **Actual:** `Net after refunds = $0.00`, while `Gross sales = $1.50`,
+  `Refunds = $7.70`, `Transactions = 1`. The figures are mutually inconsistent.
+- **Evidence:** API `chmabapos_api/app/api/v1.py:11327`:
+  `net_after_refunds = (net - refund_total).quantize(...) if net > refund_total else Decimal("0.00")`.
+  Full refund also flips the order to `refunded`, so it leaves `net` **and** is
+  subtracted again via `refund_total` — double counting, then clamped to zero.
+- **Impact:** a store cannot see a negative/over-refunded day; refund-heavy days
+  report $0 instead of the real loss. Dashboard/projection inherit the value.
+- **Recommendation:** compute refunds against the refunded orders' revenue even
+  after status change (or keep refunded orders in revenue and subtract refunds
+  once). Allow negative net; never floor a financial total.
+- **Regression case:** `COF-REP-003` (below).
+
+## BUG-002 — Same label "Gross sales" means tax-inclusive in Orders and pre-tax in Reports
+
+- **Severity:** Medium (misleading reporting)
+- **Status:** Confirmed
+- **Steps:** Orders page shows `Gross sales $1.65` (order total incl. 10% tax);
+  Reports shows `Gross sales $1.50` (pre-tax, labelled "Paid orders, pre-tax").
+- **Impact:** users comparing screens see different "gross sales" for the same data.
+- **Recommendation:** one definition everywhere; label Orders figure
+  "Collected (incl. tax)" or show both revenue and tax.
+
+## BUG-003 — Post-sale UI unresponsive: blocking browser print dialog (root cause found)
+
+- **Severity:** Low (environment/configuration, not an application defect)
+- **Status:** Resolved — root cause confirmed, not a product bug
+- **Steps:** complete a sale while `auto_print_receipt` is on (the default) and
+  `print_method` is `browser`.
+- **Actual:** 120 ms after the sale, `printViaSheet` calls `printDocument`, which
+  degrades to `window.print()`. In a normal desktop browser that opens a native,
+  renderer-blocking print dialog, so snapshots/evaluate/reload time out until a
+  human dismisses it. Reproduced on coffee (first sale) and restaurant (ticket
+  settle). Orders were always created correctly server-side.
+- **Confirmation:** set `auto_print_receipt=false` for the restaurant store, then
+  completed another sale — the page stayed responsive and no dialog appeared.
+- **Impact:** none on a POS station launched with `--kiosk-printing` (the
+  documented deployment), where `window.print()` is silent. On an ordinary
+  browser it is one extra dialog per sale, which is expected behaviour for
+  auto-print.
+- **Recommendation:** keep the default for POS kiosks, but surface the print
+  method in onboarding and consider suppressing auto-print when the app detects a
+  normal (non-kiosk) session. Document that QA automation must disable auto-print
+  or run with kiosk printing.
+
+## BUG-004 — Refund quantity steppers have no accessible names
+
+- **Severity:** Low (accessibility)
+- **Status:** Confirmed in DOM snapshot: two modal buttons expose empty names and
+  only `disabled` state. Screen-reader users cannot tell + from −.
+- **Recommendation:** `aria-label="Increase quantity"` / `"Decrease quantity"`.
+
+## BUG-005 — Payment amount field seeded with binary-float noise
+
+- **Severity:** Low (cosmetic)
+- **Status:** Confirmed
+- **Actual:** Complete-payment amount input value `7.699999809265137` (displayed as
+  7.7 elsewhere). Money should be quantized before it reaches the input.
+
+## BUG-006 — Plan chooser exposes test plans in the local catalogue
+
+- **Severity:** Low (data hygiene; verify environment)
+- **Status:** Confirmed locally
+- **Actual:** onboarding step 3 lists "Same plan $10.00" and "Notice plan $12.00"
+  alongside Free/Starter/Pro. Likely seeded local data; must be checked against
+  the production plan table before release.
+
+## BUG-007 — Guest landing page logs a 401 on `/auth/refresh`
+
+- **Severity:** Low (console noise)
+- **Status:** Confirmed
+- **Actual:** unauthenticated visit fires `GET /api/v1/auth/refresh` → 401 and an
+  error-level console entry. Harmless but noisy and may confuse monitoring.
+
+## BUG-009 — Kitchen board labels an unassigned course as "OTHER"
+
+- **Severity:** Low (UX)
+- **Status:** Confirmed
+- **Actual:** a held dine-in ticket with no course set shows a badge reading
+  `OTHER` on the Kitchen board (identical to the course value `other` uppercased).
+  The drawer itself says "No course".
+- **Recommendation:** render "No course" or omit the badge when unassigned.
+
+## BUG-010 — Restaurant onboarding never surfaces the tables step
+
+- **Severity:** Medium for restaurant readiness (onboarding gap)
+- **Status:** Confirmed
+- **Actual:** choosing Restaurant and ticking "Serve dine-in tables" does not seed
+  an area or table, and after activation the guided setup still offers only
+  "Ring up your first sale". Floor shows an empty state whose only pointer is
+  "Add areas and tables in Settings → Tables". A new owner must discover the
+  tables configuration unaided before the restaurant's primary surface works.
+- **Recommendation:** add a tables step to the restaurant setup journey (and seed
+  a default area/table, or deep-link the empty state straight into
+  Settings → Tables).
+
+## BUG-008 — Dashboard greets the company name, not the person
+
+- **Severity:** Low (UX)
+- **Status:** Confirmed
+- **Actual:** "Good evening, QA Coffee 1207" (company) instead of the signed-in
+  user's name ("QA Coffee Owner"). Other surfaces use the user's name.
+
+## BUG-011 — Opening stock is silently discarded for a serial-tracked product
+
+- **Severity:** Medium (data-entry loss / confusing stock)
+- **Status:** Confirmed
+- **Steps:** Products → Add product; set opening stock **1**, tick
+  **Track serials / IMEI**, add no serials. Save. Open POS.
+- **Expected:** either reject the save ("add serial units"), or keep 1 on hand and
+  warn that units must be registered before selling.
+- **Actual:** the form accepted opening stock 1, but inventory ended at **0**
+  (`QA Phone Y`, `on_hand=0`) and POS showed **"0 left"** with the tile disabled.
+  Nothing told the user the entered number was ignored.
+- **Impact:** a merchant believes they have stock on hand that the register will
+  never sell. Integrity is preserved (no phantom sale), but the data entry is lost.
+- **Recommendation:** when serial tracking is on, make opening stock derive from
+  the serial list, or block save/flag it until at least that many units exist.
+
+## BUG-012 — 12-month warranty expires five days early (360-day year)
+
+- **Severity:** Low (warranty accuracy)
+- **Status:** Confirmed
+- **Evidence:** unit sold 2026-12-07 with 12 customer months →
+  `customer_warranty_until = 2027-12-02`; supplier warranty likewise
+  2027-12-02 from receipt on 2026-12-07.
+- **Cause:** months are converted as 12 × 30 days rather than calendar months.
+- **Impact:** every warranty is short by 5–6 days a year; consumer-facing promise
+  and claim eligibility can disagree at the boundary.
+- **Recommendation:** use calendar month arithmetic (`relativedelta`/`dateutil`)
+  or state "360 days" in the UI.
