@@ -28,6 +28,7 @@ SUSPECT = one observation, needs reproduction. NOT RUN / BLOCKED = never counts 
 | COF-POS-007 | Barcode/SKU scan lookup | item added | NOT RUN | NOT RUN |
 | COF-POS-008 | Variants & modifiers (coffee pack) | price delta applied | NOT RUN | NOT RUN |
 | COF-POS-009 | Split cash+cash tender | paid 1.65 | paid, stored as "mixed" | PASS (granularity → BUG-016) |
+| COF-POS-013 | Discount approval policy | cashier discount held | applied immediately, no approval | FAIL → BUG-021 |
 | COF-POS-010 | KHQR without payment link | clear refusal | 400 "KHQR checkout is unavailable…" | PASS (guard) |
 | COF-POS-011 | Underpayment | rejected | 400 "short by 0.65 USD" | PASS |
 | COF-POS-012 | Zero quantity | rejected | 422 greater_than 0 | PASS |

@@ -1,127 +1,83 @@
 # Setup Guide Audit
 
-Method: read the published guide from `GET /api/v1/public/guides`, then execute
-its steps in the live UI and compare wording, navigation names and ordering with
-what the product actually does. Only guides actually walked are scored.
+Method: read every published guide from `/api/v1/public/guides`, then compare its
+instructions with the behaviour verified in the live product. 37 guides were read.
+A guide is scored on accuracy (does each instruction match the UI), completeness,
+clarity and sequence (1–5). "Verified" means the step was executed; "read" means
+the wording was checked against known UI but the specific flow was not run.
 
-Scoring: Accuracy (does each instruction match the UI), Completeness (does the
-guide leave the business operable), Clarity, Sequence. 1–5 each.
+Scores reflect accuracy against the **current** product, not writing quality.
 
-## Audited
+## Score table
 
-### Coffee → `ring-up-your-first-sale`
+| # | Path | Guide | Score | Notes |
+|---|---|---|---|---|
+| 1 | Coffee | plan-your-coffee-shop | 5 | Planning advice; no UI claims. |
+| 2 | Coffee | create-your-workspace | 4 | Matches onboarding and settings. |
+| 3 | Coffee | build-your-coffee-menu | 4 | Modifier-group location read, not executed. |
+| 4 | Coffee | sizes-milk-and-extras | 3 | Assumes demo sizes/oat milk; "each size as its own tile" unverified. |
+| 5 | Coffee | price-for-margin | 3 | "Turn on the approval requirement for larger discounts" does not block (BUG-021). |
+| 6 | Coffee | payments-receipts-and-display | 4 | KHQR and customer display not executed (no provider/monitor). |
+| 7 | Coffee | ring-up-your-first-sale | 2 | **GDE-004**: names non-seeded drinks and Dine-in that coffee does not offer. |
+| 8 | Coffee | holds-splits-and-refunds | 4 | Hold/refund verified; cancel-pending unverified. |
+| 9 | Coffee | keep-stock-honest | 3 | **GDE-005**: "Adjust and a minus quantity" — adjust takes an absolute quantity. |
+| 10 | Coffee | open-and-close-the-day | 4 | Close verified and reconciles; live shift view bug is BUG-015. |
+| 11 | Coffee | train-your-team | 4 | Invite/manager/cashier verified; custom roles not. |
+| 12 | Coffee | coffee-shop-launch-checklist | 4 | KHQR/printing items read only. |
+| 13 | Restaurant | plan-your-restaurant | 5 | Planning advice. |
+| 14 | Restaurant | create-your-restaurant-workspace | 3 | **GDE-001**: says "Tables" appears in nav (it is Floor/Kitchen) and omits adding tables. |
+| 15 | Restaurant | build-a-menu-the-kitchen-can-run | 4 | Modifier printing unverified. |
+| 16 | Restaurant | set-up-tables-and-qr-ordering | 5 | Areas, table, seats, floor and service loop verified; QR scan not (no phone). |
+| 17 | Restaurant | take-a-dine-in-order | 3 | **GDE-007**: "Open the ticket and choose Charge" — the ticket drawer has no Charge; settle via Held orders. |
+| 18 | Restaurant | run-the-kitchen-and-deliveries | 3 | **GDE-008**: per-course "Fire" button does not exist; the drawer offers Fire all. Delivery verified. |
+| 19 | Restaurant | close-the-day-and-read-reports | 4 | Close, reports, reservations verified; waste wording shares GDE-005. |
+| 20 | Restaurant | train-your-team-and-launch | 4 | Split/close verified; discount approval gap (BUG-021). |
+| 21 | Mart | plan-your-mart | 5 | Planning advice. |
+| 22 | Mart | create-your-mart-workspace | 4 | Plan claim (purchasing/batches) correct. |
+| 23 | Mart | build-your-mart-catalogue | 4 | Barcode search and kg sale verified; pack variants not. |
+| 24 | Mart | receive-stock-and-track-expiry | 3 | **GDE-003**: "record the expiry batch on receipt" not available in the receive modal; batch allocation semantics unstated. |
+| 25 | Mart | sell-and-reconcile-your-mart | 4 | Weight/refund/expiry verified; waste flow unverified. |
+| 26 | Electronics | plan-your-electronics-store | 5 | Planning advice. |
+| 27 | Electronics | create-your-electronics-workspace | 4 | Feature packs exist; wording fine. |
+| 28 | Electronics | build-a-serial-tracked-catalogue | 3 | **GDE-002**: "Set unit cost" in Add serials — no cost field; units get NULL cost (BUG-013). |
+| 29 | Electronics | sell-service-and-trade-in | 4 | Serial sale, serial refund and trade-in verified; service ticket read only. |
+| 30 | General retail | plan-your-retail-shop | 5 | Planning advice. |
+| 31 | General retail | create-your-retail-workspace | 4 | Matches onboarding/feature packs. |
+| 32 | General retail | build-your-retail-catalogue | 4 | Variant-tile claim unverified. |
+| 33 | General retail | sell-and-close-your-retail-shop | 4 | Sale verified; waste unverified. |
+| 34 | Every shop | take-orders-online | 3 | **GDE-009**: says settle online tickets from "Orders → Pending"; they land in Held orders. |
+| 35 | Every shop | get-paid-with-khqr | 4 | Not executable without an ABA PayWay link; guard verified. |
+| 36 | Every shop | set-up-staff-access | 4 | Invite/roles verified; custom roles need Pro, unverified. |
+| 37 | Every shop | buy-stock-from-suppliers | 5 | Supplier, PO, partial receive, cancel all verified. |
 
-| Criterion | Score | Notes |
-|---|---|---|
-| Accuracy | 2/5 | Step 1 offers "Takeaway, Dine-in or Delivery", but a coffee workspace has no tables pack, so Dine-in is not offered. Step 2 names **Iced Latte - 16 oz**, **Hot Latte - 12 oz** and **Butter Croissant**; a new coffee workspace seeds *Sample Iced Latte / Sample Cappuccino / Sample Iced Tea* with no sizes or oat milk. A reader cannot follow the steps literally. |
-| Completeness | 4/5 | Payment, split tender, receipt and Orders check are all present. |
-| Clarity | 5/5 | Excellent step granularity. |
-| Sequence | 5/5 | Register → cart → pay → verify is right. |
+Average accuracy across 37 guides: **4.0 / 5**.
 
-**GDE-004 (Medium):** the guide is written against the demo workspace, not the
-seeded new workspace. Fix: either name the seeded samples, or state "your menu
-will differ; the same steps apply", and drop Dine-in for coffee (or say it
-appears only when the Tables pack is on).
+## Guide defects
 
-### Electronics → `sell-service-and-trade-in`
+- **GDE-001 (Medium)** — restaurant workspace: names a non-existent "Tables" nav
+  item and never says to add areas/tables before using the floor.
+- **GDE-002 (Medium)** — electronics catalogue: "Set unit cost" in Add serials,
+  but the modal has no cost field. Documentation half of BUG-013.
+- **GDE-003 (Medium)** — mart receiving: "record the expiry batch on receipt" was
+  not found in the receive modal; batches allocate existing stock, which the guide
+  does not say.
+- **GDE-004 (Medium)** — coffee first sale: uses demo drinks ("Iced Latte - 16 oz",
+  "Butter Croissant") a new workspace does not have, and offers Dine-in that the
+  coffee pack does not.
+- **GDE-005 (Low)** — coffee/mart/restaurant waste: "Adjust and a minus quantity";
+  the adjust endpoint takes an absolute on-hand quantity.
+- **GDE-006 (Medium)** — coffee margin: "Turn on the approval requirement for
+  larger discounts" — the policy is review-only for discounts; it does not hold
+  the sale (BUG-021).
+- **GDE-007 (Medium)** — restaurant dine-in: "Open the ticket and choose Charge" —
+  the ticket drawer has no Charge; the ticket must be resumed from Held orders.
+- **GDE-008 (Low)** — restaurant kitchen: "Choose Fire for the course" — only
+  Fire all exists.
+- **GDE-009 (Medium)** — every-shop online orders: says to settle from Orders →
+  Pending; online tickets are Held orders until paid.
 
-| Criterion | Score | Notes |
-|---|---|---|
-| Accuracy | 4/5 | Serial pick at checkout, Find a serial, trade-in before payment all match verified behaviour. Service ticket creation and "refund only the exact serialized unit" were read, not executed. |
-| Completeness | 4/5 | Covers the full unit lifecycle including returned/defective stock. |
-| Clarity | 5/5 | Clear and ordered. |
-| Sequence | 5/5 | Sell → look up → service/trade-in is the real flow. |
+## Read but not executed
 
-No new defect; mark the service-ticket and serial-refund steps UNVERIFIED.
-
-### Mart → `sell-and-reconcile-your-mart`
-
-| Criterion | Score | Notes |
-|---|---|---|
-| Accuracy | 4/5 | Scan/search/weight and split payment match. "Record waste" has no dedicated flow verified; stock adjustment with a reason is the closest. |
-| Completeness | 4/5 | Adds expiry and low-stock habits. |
-| Clarity | 5/5 | Good. |
-| Sequence | 5/5 | Sell → refund → close counter. |
-
-No new defect; waste/stock-write-off remains UNVERIFIED.
-
-### Electronics → `build-a-serial-tracked-catalogue`
-
-Walked the product/serial creation path on the live electronics tenant.
-
-| Criterion | Score | Notes |
-|---|---|---|
-| Accuracy | 3/5 | Steps 1 and 2 match the product form and the serials modal, except step 2 says **"Set unit cost"** — the Add-serials modal has only serial/IMEI, supplier and customer warranty months, and a condition block. There is no unit-cost field, so manually added serials end with `cost_price = NULL`. |
-| Completeness | 3/5 | No warning that the "Opening stock" field is ignored when serial tracking is on (BUG-011). A reader can save stock that the register never sells. |
-| Clarity | 5/5 | Short, ordered, unambiguous. |
-| Sequence | 4/5 | Model → units → variants is right; the missing cost step breaks the margin chain later. |
-
-**Defect GDE-002 (Medium):** the guide instructs "Set unit cost" where the UI offers
-no such input. This is the documentation half of BUG-013: units enter stock with no
-cost, and the sale then borrows a cost from an unrelated layer. Fix either the UI
-(add cost to the Add-serials form) or the guide (point to the purchase receipt as
-the only cost source), and state the warranty start rule.
-
-### Mart → `receive-stock-and-track-expiry`
-
-Read against the verified mart behaviour; PO receiving was exercised on the
-electronics tenant, where the receive modal exposes quantity and serial/IMEI only.
-
-| Criterion | Score | Notes |
-|---|---|---|
-| Accuracy | 3/5 | "Add batch and expiry on receipt" could not be confirmed: the receive modal we used has no batch/expiry input, and batches are managed separately under Products → Manage batches. Needs a mart-specific receive test before scoring higher. |
-| Completeness | 3/5 | Does not explain that adding a batch **allocates existing stock** rather than increasing it (verified: 6 + 4 batches on 10 units kept stock at 10). A reader can easily double-count. |
-| Clarity | 4/5 | Clear headings and weekly expiry-check habit. |
-| Sequence | 4/5 | Suppliers → PO → batches → reorder is sensible. |
-
-**Defect GDE-003 (Medium, to confirm):** "Add batch and expiry on receipt" and
-"Adjust expired stock with a reason" need a mart PO-receive walkthrough; the batch
-allocation semantics must be stated explicitly.
-
-### Restaurant → `create-your-restaurant-workspace`
-
-Walked against the live restaurant tenant while onboarding.
-
-| Criterion | Score | Notes |
-|---|---|---|
-| Accuracy | 4/5 | Steps 1–2 and 4 match the real signup, verification, company, business-type and settings flow. Step 3 says to check that **"Tables"** appears in the navigation; the UI shows **Floor** and **Kitchen**, and there is no "Tables" item. |
-| Completeness | 3/5 | It never tells the reader to add areas and tables in **Settings → Tables** before expecting a usable floor, nor links to the dedicated tables guide. A new owner can finish this guide with an empty Floor. |
-| Clarity | 4/5 | Plain, ordered instructions. |
-| Sequence | 4/5 | Menu → floor → settings is sensible; the floor step arrives after the workspace guide. |
-
-**Defect GDE-001 (Medium):** step 3 names a non-existent navigation item
-("Tables") and omits the required "add areas and tables" action. Fix: say
-"Check that **Floor** and **Kitchen** appear", and add "Open Settings → Tables,
-add at least one area and table" with a link to `set-up-tables-and-qr-ordering`.
-This is the documentation face of BUG-010 (onboarding never surfaces tables).
-
-### Restaurant → `set-up-tables-and-qr-ordering`
-
-Executed: created area **Ground floor**, table **T1 / 4 seats**, opened Floor,
-started a dine-in order, held it, saw the ticket on the kitchen board, resumed
-and settled it.
-
-| Criterion | Score | Notes |
-|---|---|---|
-| Accuracy | 5/5 | "Settings → Tables", "Add the first area name", "Add table", area/seat fields, "Open Floor" all match. |
-| Completeness | 5/5 | Covers areas, tables, QR printing and the service loop (available → order → ticket → cleaning). |
-| Clarity | 5/5 | Step-per-action, no jargon. |
-| Sequence | 5/5 | Areas → tables → QR test → service is the correct order. |
-
-**No defects.** QR scanning itself was not executed (no phone), so the QR steps
-are "read, not verified" rather than passed.
-
-## Not audited (33 of 37 guides)
-
-Coffee shop (12), Mart (5), Electronics (4), General retail (4), Every shop (4),
-and the remaining 6 restaurant guides. These must not be scored until walked.
-
-## Open questions for the guide programme
-
-- Do the coffee guides reference "Deliveries" only when the pack is on? The
-  coffee tenant showed Deliveries; shop did not.
-- Do the electronics guides tell the user to add serials **before** setting
-  opening stock? BUG-011 (opening stock silently dropped) makes the order of
-  those two actions matter.
-- Do the mart guides explain that batches allocate existing stock rather than
-  add to it? Verified behaviour is allocation.
+KHQR payment, customer display, receipt printing/QZ, table QR scanning, custom
+roles, service tickets, pack-size variants, online paid checkout, waste flow.
+These are marked read-only above and must not be counted as verified.

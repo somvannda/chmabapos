@@ -277,3 +277,19 @@ No application code has been changed by this program.
   returns 400 "Trade-in is not available for this sale").
 - **Recommendation:** resolve `original` per tender, or force cash/card when a
   split sale is refunded; reverse or flag the linked trade-in.
+
+## BUG-021 — Discount approval policy is not enforced
+
+- **Severity:** Medium (policy gap)
+- **Status:** Confirmed
+- **Steps:** set the policy `discount: approval, threshold 0, approvers ["owner"]`,
+  then have a **cashier** take a sale with a 0.50 discount.
+- **Expected:** 202 pending approval (as the policy and the setup guide imply).
+- **Actual:** order paid immediately (201), discount applied, no approval request.
+  The underlying design is review-only for discounts (documented in
+  `docs/approval-enforcement.md`), but the policy UI/API and the coffee margin
+  guide both describe it as a blocker.
+- **Impact:** a merchant who turns on discount approval still lets cashiers
+  discount freely; refunds and stock write-offs are gated, discounts are not.
+- **Recommendation:** either implement synchronous manager approval for discounts
+  or label the mode "review only" in the policy UI and the guides.
