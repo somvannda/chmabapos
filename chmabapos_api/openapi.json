@@ -17104,6 +17104,69 @@
         }
       }
     },
+    "/api/v1/admin/journeys/stalled": {
+      "get": {
+        "tags": [
+          "platform-admin"
+        ],
+        "summary": "Journey Stalled Merchants",
+        "description": "Workspaces created in the window that never recorded a paid sale.\n\nBusiness rows, not telemetry, so a merchant with no client events is still\nreachable. Oldest first, with the stage that says which nudge to send.",
+        "operationId": "journey_stalled_merchants_api_v1_admin_journeys_stalled_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 3650,
+              "minimum": 1,
+              "default": 30,
+              "title": "Days"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 100,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminJourneyStalledRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/journeys/health": {
       "get": {
         "tags": [
@@ -26672,6 +26735,108 @@
         ],
         "title": "AdminJourneyStageRead",
         "description": "One stage of the cohort activation funnel.\n\n``authoritative`` is False for stages only the browser can observe (opening\nthe setup wizard). Those explain the journey; they are never the number a\nconversion rate is based on.\n\n``stalled`` is the count that reached the previous stage but not this one;\n``not_reached`` is the count that never reached this stage at all (including\nmerchants who stopped earlier). ``observed`` are backed by a row or an event\nand ``inferred`` were carried forward from a later milestone, so a derived\ncount is never presented as a measurement."
+      },
+      "AdminJourneyStalledMerchantRead": {
+        "properties": {
+          "company_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Company Id"
+          },
+          "company_name": {
+            "type": "string",
+            "title": "Company Name"
+          },
+          "owner_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Name"
+          },
+          "owner_email": {
+            "type": "string",
+            "title": "Owner Email"
+          },
+          "workspace_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Workspace At"
+          },
+          "product_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product At"
+          },
+          "shift_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shift At"
+          },
+          "stage_key": {
+            "type": "string",
+            "title": "Stage Key"
+          },
+          "days_stalled": {
+            "type": "integer",
+            "title": "Days Stalled",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "company_id",
+          "company_name",
+          "owner_email",
+          "workspace_at",
+          "stage_key"
+        ],
+        "title": "AdminJourneyStalledMerchantRead",
+        "description": "One workspace that has not recorded a paid sale.\n\n``stage_key`` is the furthest step reached: ``workspace_created`` (no real\nproduct), ``first_product`` (no shift) or ``shift_opened`` (no sale)."
+      },
+      "AdminJourneyStalledRead": {
+        "properties": {
+          "window_days": {
+            "type": "integer",
+            "title": "Window Days"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "merchants": {
+            "items": {
+              "$ref": "#/components/schemas/AdminJourneyStalledMerchantRead"
+            },
+            "type": "array",
+            "title": "Merchants"
+          }
+        },
+        "type": "object",
+        "required": [
+          "window_days",
+          "limit"
+        ],
+        "title": "AdminJourneyStalledRead",
+        "description": "The rescue list: workspaces created in the window with no paid sale."
       },
       "AdminJourneyStepReviewDecisionRequest": {
         "properties": {

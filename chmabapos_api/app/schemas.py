@@ -3450,6 +3450,32 @@ class AdminJourneyFunnelRead(APIModel):
     stages: list[AdminJourneyStageRead] = Field(default_factory=list)
 
 
+class AdminJourneyStalledMerchantRead(APIModel):
+    """One workspace that has not recorded a paid sale.
+
+    ``stage_key`` is the furthest step reached: ``workspace_created`` (no real
+    product), ``first_product`` (no shift) or ``shift_opened`` (no sale).
+    """
+
+    company_id: UUID
+    company_name: str
+    owner_name: str | None = None
+    owner_email: str
+    workspace_at: datetime
+    product_at: datetime | None = None
+    shift_at: datetime | None = None
+    stage_key: str
+    days_stalled: int = 0
+
+
+class AdminJourneyStalledRead(APIModel):
+    """The rescue list: workspaces created in the window with no paid sale."""
+
+    window_days: int
+    limit: int
+    merchants: list[AdminJourneyStalledMerchantRead] = Field(default_factory=list)
+
+
 class AdminJourneyHealthRead(APIModel):
     """Whether the telemetry pipeline is alive and current."""
 

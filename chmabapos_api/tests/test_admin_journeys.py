@@ -661,6 +661,89 @@ async def test_second_sale_sessions_exclude_companies_with_two_sales() -> None:
             await cleanup(operator_email, operator_company_id)
 
 
+async def test_stalled_merchants_lists_workspaces_without_a_paid_sale() -> None:
+    """The rescue list is business rows: sample products do not count."""
+    cleanup_targets: list[tuple[str, str | None]] = []
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            empty_email, empty_workspace, _ = await _new_workspace(client, "journey-stalled-empty")
+            empty_company = empty_workspace["company"]["id"]
+            cleanup_targets.append((empty_email, empty_company))
+
+            product_email, product_workspace, product_headers = await _new_workspace(
+                client, "journey-stalled-product"
+            )
+            product_company = product_workspace["company"]["id"]
+            product_store = product_workspace["store"]["id"]
+            cleanup_targets.append((product_email, product_company))
+            created = await client.post(
+                "/api/v1/products",
+                headers={**product_headers, "X-Store-ID": product_store},
+                json={
+                    "name": "Stalled Item",
+                    "sku": f"ST-{uuid.uuid4().hex[:8]}",
+                    "price": "5.00",
+                    "opening_stock": 1,
+                },
+            )
+            assert created.status_code == 201, created.text
+
+            sold_email, sold_workspace, sold_headers = await _new_workspace(
+                client, "journey-stalled-sold"
+            )
+            sold_company = sold_workspace["company"]["id"]
+            sold_store = sold_workspace["store"]["id"]
+            cleanup_targets.append((sold_email, sold_company))
+            sold_product = await client.post(
+                "/api/v1/products",
+                headers={**sold_headers, "X-Store-ID": sold_store},
+                json={
+                    "name": "Sold Item",
+                    "sku": f"SO-{uuid.uuid4().hex[:8]}",
+                    "price": "5.00",
+                    "opening_stock": 1,
+                },
+            )
+            assert sold_product.status_code == 201, sold_product.text
+            order = await client.post(
+                "/api/v1/orders",
+                headers={**sold_headers, "X-Store-ID": sold_store},
+                json={
+                    "items": [{"product_id": sold_product.json()["id"], "quantity": 1}],
+                    "payment_method": "cash",
+                },
+            )
+            assert order.status_code == 201, order.text
+
+            operator_email, operator_workspace, _ = await _new_workspace(
+                client, "journey-stalled-operator"
+            )
+            operator_company = operator_workspace["company"]["id"]
+            cleanup_targets.append((operator_email, operator_company))
+            await promote_to_admin(operator_email)
+            admin_headers = await login_headers(client, operator_email)
+            response = await client.get(
+                "/api/v1/admin/journeys/stalled",
+                headers=admin_headers,
+                params={"days": 1, "limit": 500},
+            )
+        assert response.status_code == 200, response.text
+        data = response.json()
+        assert data["window_days"] == 1
+        rows = {row["company_id"]: row for row in data["merchants"]}
+        assert empty_company in rows
+        assert rows[empty_company]["stage_key"] == "workspace_created"
+        assert rows[empty_company]["owner_email"] == empty_email
+        assert product_company in rows
+        assert rows[product_company]["stage_key"] == "first_product"
+        assert sold_company not in rows
+        # Platform staff are excluded from the rescue list as well.
+        assert operator_company not in rows
+    finally:
+        for email, company_id in cleanup_targets:
+            await cleanup(email, company_id)
+
+
 async def test_journey_sessions_list_stalled_and_hide_internal() -> None:
     merchant_email = ""
     merchant_company_id = None

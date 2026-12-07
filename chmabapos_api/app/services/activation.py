@@ -312,6 +312,85 @@ async def build_funnel(db: AsyncSession, *, days: int = 30) -> dict[str, Any]:
     }
 
 
+_STALLED_SQL = """
+SELECT co.id AS company_id,
+       co.name AS company_name,
+       u.full_name AS owner_name,
+       u.email AS owner_email,
+       co.created_at AS workspace_at,
+       (
+           SELECT min(p.created_at)
+           FROM products p
+           WHERE p.company_id = co.id AND p.is_sample = false
+       ) AS product_at,
+       (
+           SELECT min(sh.opened_at)
+           FROM shifts sh
+           JOIN stores st ON st.id = sh.store_id
+           WHERE st.company_id = co.id
+       ) AS shift_at
+FROM companies co
+JOIN memberships m ON m.company_id = co.id AND m.role = 'owner' AND m.status = 'active'
+JOIN users u ON u.id = m.user_id
+WHERE co.created_at >= :since
+  AND u.platform_role IS NULL
+  AND lower(split_part(u.email, '@', 2)) <> ALL(CAST(:domains AS text[]))
+  AND NOT EXISTS (
+      SELECT 1
+      FROM orders o
+      JOIN stores st ON st.id = o.store_id
+      WHERE st.company_id = co.id AND o.status = 'paid'
+  )
+ORDER BY co.created_at ASC
+LIMIT :limit
+"""
+
+
+async def build_stalled_merchants(
+    db: AsyncSession, *, days: int = 30, limit: int = 100
+) -> dict[str, Any]:
+    """Workspaces that never recorded a paid sale, oldest first.
+
+    This is the rescue list behind the funnel, read from business rows rather
+    than telemetry so a merchant with no client events is still reachable.
+    ``stage_key`` is the furthest step they reached, which is the nudge to send:
+    no real product (sample items do not count), a product but no shift, or a
+    shift but no sale.
+    """
+    since = datetime.now(timezone.utc) - timedelta(days=days)
+    rows = (
+        await db.execute(
+            text(_STALLED_SQL),
+            {"since": since, "domains": sorted(internal_domains()), "limit": limit},
+        )
+    ).mappings().all()
+    now = datetime.now(timezone.utc)
+    merchants: list[dict[str, Any]] = []
+    for row in rows:
+        if row["shift_at"] is not None:
+            stage_key = "shift_opened"
+        elif row["product_at"] is not None:
+            stage_key = "first_product"
+        else:
+            stage_key = "workspace_created"
+        merchants.append(
+            {
+                "company_id": row["company_id"],
+                "company_name": row["company_name"],
+                "owner_name": row["owner_name"],
+                "owner_email": row["owner_email"],
+                "workspace_at": row["workspace_at"],
+                "product_at": row["product_at"],
+                "shift_at": row["shift_at"],
+                "stage_key": stage_key,
+                "days_stalled": max(
+                    int((now - row["workspace_at"]).total_seconds() // 86400), 0
+                ),
+            }
+        )
+    return {"window_days": days, "limit": limit, "merchants": merchants}
+
+
 async def build_health(db: AsyncSession, *, hours: int = 24) -> dict[str, Any]:
     """Ingest health for the telemetry pipeline.
 

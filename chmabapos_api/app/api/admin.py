@@ -30,6 +30,7 @@ from app.services.orders import transaction_usage
 from app.services import health as health_service
 from app.services.activation import build_funnel as build_activation_funnel
 from app.services.activation import build_health as build_activation_health
+from app.services.activation import build_stalled_merchants as build_activation_stalled
 from app.services.activation_ai import (
     ActivationAIDisabled,
     build_activation_evidence,
@@ -75,6 +76,7 @@ from app.schemas import (
     AdminJourneyFunnelRead,
     AdminJourneyHealthRead,
     AdminJourneySessionsRead,
+    AdminJourneyStalledRead,
     AdminJourneyStepReviewDecisionRequest,
     AdminJourneyStepReviewRead,
     AdminJourneyTimelineRead,
@@ -495,6 +497,22 @@ async def activation_journey_funnel(
     from a later milestone report it as ``inferred``.
     """
     return AdminJourneyFunnelRead(**await build_activation_funnel(db, days=days))
+
+
+@router.get("/journeys/stalled", response_model=AdminJourneyStalledRead)
+async def journey_stalled_merchants(
+    _: User = Depends(get_platform_admin),
+    db: AsyncSession = Depends(get_db),
+    days: int = Query(default=30, ge=1, le=3650),
+    limit: int = Query(default=100, ge=1, le=500),
+) -> AdminJourneyStalledRead:
+    """Workspaces created in the window that never recorded a paid sale.
+
+    Business rows, not telemetry, so a merchant with no client events is still
+    reachable. Oldest first, with the stage that says which nudge to send.
+    """
+    payload = await build_activation_stalled(db, days=days, limit=limit)
+    return AdminJourneyStalledRead(**payload)
 
 
 @router.get("/journeys/health", response_model=AdminJourneyHealthRead)
