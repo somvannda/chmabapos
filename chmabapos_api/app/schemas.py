@@ -3526,7 +3526,11 @@ class AdminJourneySurveyAnswerRead(APIModel):
 
 
 class AdminJourneyDwellRead(APIModel):
-    """Time spent on the stage's routes before leaving (from ``page.left``)."""
+    """Time spent on the stage's routes before leaving (from ``page.left``).
+
+    The selling routes report zero samples: a register left open is not
+    friction, so dwell is only measured where the merchant is filling something.
+    """
 
     median_ms: float | None = None
     p90_ms: float | None = None

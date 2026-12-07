@@ -7894,6 +7894,9 @@ export interface components {
         /**
          * AdminJourneyDwellRead
          * @description Time spent on the stage's routes before leaving (from ``page.left``).
+         *
+         *     The selling routes report zero samples: a register left open is not
+         *     friction, so dwell is only measured where the merchant is filling something.
          */
         AdminJourneyDwellRead: {
             /** Median Ms */

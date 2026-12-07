@@ -451,6 +451,58 @@ async def test_journey_why_explains_stage_friction() -> None:
             await cleanup(operator_email, operator_company_id)
 
 
+async def test_journey_why_does_not_measure_dwell_on_the_selling_routes() -> None:
+    """A cashier leaves the register open; that is not friction."""
+    merchant_email = ""
+    merchant_company_id = None
+    operator_email = ""
+    operator_company_id = None
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            merchant_email, merchant_workspace, merchant_headers = await _new_workspace(
+                client, "journey-dwell"
+            )
+            merchant_company_id = merchant_workspace["company"]["id"]
+            await _seed_session(
+                client,
+                merchant_headers,
+                [
+                    _event("page.left", {"dwell_ms": 2841500}, route_key="pos"),
+                    _event("page.left", {"dwell_ms": 4000}, route_key="signup"),
+                ],
+            )
+            operator_email, operator_workspace, _ = await _new_workspace(
+                client, "journey-dwell-operator"
+            )
+            operator_company_id = operator_workspace["company"]["id"]
+            await promote_to_admin(operator_email)
+            admin_headers = await login_headers(client, operator_email)
+            selling = await client.get(
+                "/api/v1/admin/journeys/why",
+                headers=admin_headers,
+                params={"stage": "first_sale", "days": 30},
+            )
+            signup = await client.get(
+                "/api/v1/admin/journeys/why",
+                headers=admin_headers,
+                params={"stage": "account_created", "days": 30},
+            )
+        assert selling.status_code == 200, selling.text
+        assert selling.json()["dwell"] == {"median_ms": None, "p90_ms": None, "samples": 0}
+        # The event is still sampled; only the dwell interpretation is withheld.
+        assert selling.json()["sample_events"] >= 1
+        assert signup.status_code == 200, signup.text
+        assert signup.json()["dwell"]["samples"] >= 1
+    finally:
+        for email, company_id in (
+            (merchant_email, merchant_company_id),
+            (operator_email, operator_company_id),
+        ):
+            if email:
+                await _purge_analytics(email, company_id)
+                await cleanup(email, company_id)
+
+
 async def test_journey_why_groups_abandon_survey_answers() -> None:
     merchant_email = ""
     merchant_company_id = None

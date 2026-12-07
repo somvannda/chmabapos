@@ -74,6 +74,12 @@ _STAGE_MILESTONES: tuple[tuple[str, str | None], ...] = (
 _TOP_GROUPS = 10
 _TIMELINE_LIMIT = 500
 
+# A register left open is not friction. Dwell is only a friction signal where
+# the merchant is filling something in; on the selling routes a long session is
+# the normal state of a shop, and treating it as friction produced false
+# high-severity findings.
+_OPERATIONAL_STAGES = frozenset({"shift_opened", "first_sale", "second_sale"})
+
 # Applied to every explanatory query. A session flagged internal, or owned by a
 # platform-role account, is staff traffic and must never move a friction number.
 _SCOPE = """
@@ -129,7 +135,9 @@ async def build_stage_why(db: AsyncSession, *, stage: str, days: int = 30) -> di
 
     ``survey`` holds the top answers of the one-question abandon survey, with
     ``survey_total`` as their denominator. It is explanatory only: the funnel
-    counts in :mod:`app.services.activation` never read it.
+    counts in :mod:`app.services.activation` never read it. ``dwell`` is only
+    measured where the merchant fills something in; a long POS session is the
+    normal state of a shop, so the selling routes report zero samples.
     """
     routes = stage_routes(stage)
     parameters = {"since": _window(days), "routes": list(routes), "limit": _TOP_GROUPS}
@@ -192,25 +200,28 @@ async def build_stage_why(db: AsyncSession, *, stage: str, days: int = 30) -> di
     )
     # ``dwell_ms`` rides in properties, and a hand-written client could send a
     # non-numeric value; the regex keeps one bad row from failing the whole panel.
-    dwell = (
-        await db.execute(
-            text(
-                f"""
-                SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY dwell) AS median_ms,
-                       percentile_cont(0.9) WITHIN GROUP (ORDER BY dwell) AS p90_ms,
-                       count(*) AS samples
-                FROM (
-                    SELECT (e.properties->>'dwell_ms')::numeric AS dwell
-                    FROM analytics_events e
-                    WHERE {_SCOPE}
-                      AND e.name = 'page.left'
-                      AND (e.properties->>'dwell_ms') ~ '^[0-9]+(\\.[0-9]+)?$'
-                ) measured
-                """
-            ),
-            parameters,
-        )
-    ).mappings().one()
+    # Selling routes are excluded: a cashier leaves the register open all day.
+    dwell: Any = {"median_ms": None, "p90_ms": None, "samples": 0}
+    if stage not in _OPERATIONAL_STAGES:
+        dwell = (
+            await db.execute(
+                text(
+                    f"""
+                    SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY dwell) AS median_ms,
+                           percentile_cont(0.9) WITHIN GROUP (ORDER BY dwell) AS p90_ms,
+                           count(*) AS samples
+                    FROM (
+                        SELECT (e.properties->>'dwell_ms')::numeric AS dwell
+                        FROM analytics_events e
+                        WHERE {_SCOPE}
+                          AND e.name = 'page.left'
+                          AND (e.properties->>'dwell_ms') ~ '^[0-9]+(\\.[0-9]+)?$'
+                    ) measured
+                    """
+                ),
+                parameters,
+            )
+        ).mappings().one()
     samples = (
         await db.execute(
             text(
