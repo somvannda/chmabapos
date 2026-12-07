@@ -60,6 +60,7 @@ SUSPECT = one observation, needs reproduction. NOT RUN / BLOCKED = never counts 
 | COF-REP-003 | Net after refunds after full refund | -6.05 | 0.00 | **FAIL → BUG-001** |
 | COF-REP-004 | CSV export matches screen | identical figures | NOT RUN | NOT RUN |
 | COF-REP-005 | Consolidated report (Pro) | per-store sums equal totals | 301 tx, gross 301.00, net 331.10; second store 0 | PASS |
+| PERF-002 | Catalogue at 50k products | loads or paginates | 500, 32,767 SQL parameter limit | FAIL → PERF-002 |
 | COF-SET-001 | Tax rate change applies to next sale | new rate | NOT RUN | NOT RUN |
 | COF-TEAM-001 | Invite staff + role restriction | restricted views | NOT RUN | NOT RUN |
 | COF-BIL-001 | Plan limits enforced | 300 tx free cap | 300 OK, 301st 403 "Free plan transaction limit reached" | PASS |

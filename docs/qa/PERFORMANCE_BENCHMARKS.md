@@ -22,20 +22,26 @@ cashiers. Those scenarios remain **NOT RUN**.
 Created in bulk through `POST /products` on a Starter tenant (1,000 in ~5.5 s),
 then sampled list endpoints (8–10 sequential reads).
 
-| Endpoint | 1 product | 1,000 products | 2,000 products | 10,000 products |
-|---|---|---|---|---|
-| `GET /products` | 4.6 ms | **40.5 ms** | **109.9 ms** | **547–646 ms** |
-| `GET /inventory` | 4.5 ms | **494 ms** | **1,034 ms** | **4.9–5.1 s** |
-| `GET /pos/search?q=sku` | — | 7.9 ms | 8.0 ms | 18–21 ms |
-| `GET /reports/summary` | 6.8 ms | 29 ms | — | 28–30 ms |
+| Endpoint | 1 product | 1,000 | 2,000 | 10,000 | 50,000 |
+|---|---|---|---|---|---|
+| `GET /products` | 4.6 ms | 40.5 ms | 109.9 ms | 547–646 ms | **500 error (1.17 s)** |
+| `GET /inventory` | 4.5 ms | 494 ms | 1,034 ms | 4.9–5.1 s | **24.7 s** |
+| `GET /pos/search?q=sku` | — | 7.9 ms | 8.0 ms | 18–21 ms | 87.6 ms |
+| `GET /reports/summary` | 6.8 ms | 29 ms | — | 28–30 ms | 90.8 ms |
 
 **PERF-001 (Medium): `/inventory` is O(n) in round-trips.** It doubles with the
-product count (0.49 s → 1.03 s → **~5 s at 10k**), so the Inventory page is
-effectively unusable at that catalogue size. Cause: `list_inventory` builds
+product count and reaches **24.7 s at 50k**. Cause: `list_inventory` builds
 `[await inventory_for_product(db, ...) for product in products]` — one or more
-queries per product (N+1). Catalogue reads also grow (0.55 s at 10k); search and
-reports stay fast. Recommendation: load balances, variants and serial counts in
-bulk and paginate `/inventory`.
+queries per product (N+1).
+
+**PERF-002 (High): `GET /products` returns 500 at 50k.** The response fails after
+1.17 s with `asyncpg.InterfaceError: the number of query arguments cannot exceed
+32767`. The catalogue path builds one `IN (...)` list of every product id
+(50,007 bind parameters), which Postgres rejects. A merchant with ~33k products
+loses the Products page entirely. Fix: query balances/variants by join or in
+batches, and paginate the catalogue.
+
+Search and reports remain usable at 50k (88–91 ms).
 
 
 ## Lighthouse — POS page (`web`, desktop preset)
