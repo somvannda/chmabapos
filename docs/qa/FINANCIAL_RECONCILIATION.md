@@ -131,6 +131,39 @@ Inputs: on hand 1 @ 200; PO for 2 @ 210, received as PO-RECV-001/002.
 | Subtotal / tax / total | 10.00 / 1.00 / 11.00 | exact | PASS |
 | Stock 12 → 10 | 10 | 10 | PASS |
 
+## Scenario RES-FIN-003 — Ticket split / merge
+
+| Step | Expected | Actual | Result |
+|---|---|---|---|
+| Create ticket LL×1 + SR×2 | total 8.25 | 7.50 + 0.75 tax | PASS |
+| Split 1 SR to no table | original 6.05, new 2.20 | exact | PASS |
+| Merge back | LL×1 + SR×2 | exact | PASS |
+
+## Scenario RES-FIN-004 — Partial refund and report reconciliation
+
+Refund 1 of 2 Spring Rolls from CHM-000001 (2.00 + 0.20 tax).
+
+| Figure | Expected | App/DB | Result |
+|---|---|---|---|
+| Refund total | 2.20 | 2.20 (cash) | PASS |
+| Stock restored | 18 → 19 | 19 | PASS |
+| Gross sales | 10.50 | 10.50 | PASS |
+| Net (paid totals) | 11.55 | 11.55 | PASS |
+| Refunds | 2.20 | 2.20 | PASS |
+| Net after refunds | 9.35 | 9.35 | PASS |
+| Items sold | 6 | 6 | PASS |
+| Tax | 1.05 | 1.05 | PASS |
+
+## Scenario COF-FIN-005 — Concurrent oversell guard
+
+Product with **5 units**, ten orders of 1 unit fired in parallel.
+
+| Figure | Expected | App/DB | Result |
+|---|---|---|---|
+| Accepted orders | 5 | 5 × 201 | PASS |
+| Rejected orders | 5 | 5 × 409 | PASS |
+| On hand after | 0, never negative | 0.0 | PASS |
+
 ## Open reconciliation gaps
 
 - Discounts, tips, split/mixed tenders, multi-currency, partial refunds.

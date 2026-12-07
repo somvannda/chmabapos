@@ -174,3 +174,122 @@ No application code has been changed by this program.
 - **Recommendation:** require/derive a cost for each serial (purchase receipt or
   trade-in assessment), and at sale time consume that unit's cost, not a shared
   layer. Add a regression test mixing new stock and trade-in stock.
+
+## BUG-014 — Inventory value card ignores receipt costs
+
+- **Severity:** Low (definitional reporting)
+- **Status:** Confirmed
+- **Steps:** receive 3 × Sample Phone Case at 2.50 on top of 10 units at 2.00.
+- **Expected (weighted average / actual cost):** 10×2.00 + 3×2.50 = **27.50**
+  (average 2.115/unit).
+- **Actual:** the dashboard's "Inventory value — On hand × cost" uses the product
+  cost 2.00, so it shows **26.00**. `inventory` still reports `cost_price: 2.00`
+  while the stock movements correctly record 2.50.
+- **Why it matters:** margin and COGS use receipt layers, but the headline stock
+  value does not; the two surfaces disagree by the receipt uplift.
+- **Recommendation:** value stock from the same cost layers used for COGS, or
+  rename the card to "At product cost" and link a true valuation report.
+
+## BUG-015 — Open-shift summary reports zero sales until the shift is closed
+
+- **Severity:** Medium (live financial summary wrong)
+- **Status:** Confirmed
+- **Steps:** open a shift with float 100, take a cash sale of 3.85, then call
+  `GET /shifts/open` before closing.
+- **Expected:** `sales_total 3.85`, `expected_cash 103.85`, `orders_count 1`.
+- **Actual:** `sales_total 0.00`, `cash_received 0.00`, `expected_cash 0.00`,
+  `orders_count 0`. The correct figures appear only after `POST /shifts/{id}/close`
+  (3.85 / 103.85 / difference 0.00).
+- **Cause:** `GET /shifts/open` returns the stored row as-is; totals are only
+  computed by `apply_shift_totals` during close.
+- **Impact:** any live shift view, cashier display or manager dashboard reading
+  the open shift sees zero sales and a zero expected drawer for the whole
+  session. Closing still reconciles correctly.
+- **Recommendation:** compute totals for the open shift on read (same function
+  used at close), or update them on each order/refund. Add a regression test
+  that reads `/shifts/open` after a sale.
+
+## BUG-016 — Split tenders are collapsed to "mixed" with no breakdown
+
+- **Severity:** Low (reporting granularity)
+- **Status:** Confirmed
+- **Steps:** pay a 1.65 order with two cash tenders (1.00 + 0.65).
+- **Expected:** two payment rows (or one row with the tender breakdown).
+- **Actual:** a single `payments` row `provider=mixed, amount=1.65`, no metadata.
+  A trade-in+cash sale behaves the same (`mixed 330` although 100 was credit and
+  230 cash).
+- **Impact:** reports can show that an order was "Mixed" but cannot say how much
+  was cash, KHQR or store credit; cash-drawer and payment-method analysis lose
+  the split.
+- **Recommendation:** persist each tender (or a JSON breakdown in `metadata`) and
+  aggregate from it.
+
+## BUG-017 — Order API response omits loyalty award/redemption
+
+- **Severity:** Low (API completeness)
+- **Status:** Confirmed
+- **Evidence:** `orders.loyalty_awarded` and `orders.redeemed_points` are stored
+  correctly (1, 3, 0 and 0, 0, 3 across three orders), but `POST /orders` and
+  `GET /orders/{id}` return `null` for both fields.
+- **Impact:** clients cannot confirm points from the order payload; the UI has to
+  re-read the customer. Any integration (receipts, analytics) loses the link.
+- **Recommendation:** expose both fields in `OrderRead`.
+
+## BUG-018 — Duplicate customers are accepted silently
+
+- **Severity:** Low (data quality)
+- **Status:** Confirmed
+- **Steps:** create a customer with phone `+855100000011` and email
+  `qa.dup@example.com`; repeat with the same phone and email.
+- **Expected:** 409, or a "possible duplicate" prompt / merge.
+- **Actual:** both return 201 and two separate customer records exist.
+- **Impact:** purchase history, loyalty points and statements split across
+  duplicates; cashiers cannot tell which record to use.
+- **Recommendation:** detect an exact phone/email match and return a duplicate
+  warning with an explicit "create anyway", or provide a merge action.
+
+## BUG-019 — Partial public-order settings PATCH resets unspecified fields
+
+- **Severity:** Low (API semantics)
+- **Status:** Confirmed
+- **Steps:** `PATCH /stores/{id}/public-order` with only
+  `{"enabled": true, "require_online_payment": true}`.
+- **Expected:** `unpaid_order_expiry_minutes` and `chat_enabled` keep their values.
+- **Actual:** the response shows `unpaid_order_expiry_minutes: 0` and
+  `chat_enabled: true` — fields not sent were replaced with defaults.
+- **Impact:** an integration doing a partial update can silently change how long
+  unpaid orders live (0 = immediate expiry) instead of leaving it alone.
+- **Recommendation:** merge the patch into existing settings, or require the
+  full object.
+
+## BUG-020 — Refund of a mixed/trade-in sale collapses to one method
+
+- **Severity:** Medium (financial reporting / settlement)
+- **Status:** Confirmed
+- **Steps:** refund an order paid with trade-in 100 + cash 230, using
+  `method: "original"`.
+- **Expected:** the refund split mirrors the sale (100 credit reversal, 230 cash),
+  and the trade-in is reversed or marked refunded.
+- **Actual:** the whole **330.00** refund is stored with `method = "trade_in"`;
+  the trade-in stays `accepted` and still linked to the refunded order.
+  Cash-refund totals and the cash drawer therefore understate the real payout.
+- **Guard verified:** the credit cannot be spent twice (a new sale reusing it
+  returns 400 "Trade-in is not available for this sale").
+- **Recommendation:** resolve `original` per tender, or force cash/card when a
+  split sale is refunded; reverse or flag the linked trade-in.
+
+## BUG-021 — Discount approval policy is not enforced
+
+- **Severity:** Medium (policy gap)
+- **Status:** Confirmed
+- **Steps:** set the policy `discount: approval, threshold 0, approvers ["owner"]`,
+  then have a **cashier** take a sale with a 0.50 discount.
+- **Expected:** 202 pending approval (as the policy and the setup guide imply).
+- **Actual:** order paid immediately (201), discount applied, no approval request.
+  The underlying design is review-only for discounts (documented in
+  `docs/approval-enforcement.md`), but the policy UI/API and the coffee margin
+  guide both describe it as a blocker.
+- **Impact:** a merchant who turns on discount approval still lets cashiers
+  discount freely; refunds and stock write-offs are gated, discounts are not.
+- **Recommendation:** either implement synchronous manager approval for discounts
+  or label the mode "review only" in the policy UI and the guides.
