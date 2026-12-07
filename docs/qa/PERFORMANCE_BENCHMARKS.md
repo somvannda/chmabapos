@@ -17,6 +17,26 @@ Caveat: the largest catalogue here is 5 products and 2–3 orders per tenant. Th
 says nothing about 1,000 / 10,000 / 50,000 products, 100,000 orders or concurrent
 cashiers. Those scenarios remain **NOT RUN**.
 
+## Data-volume probe — 1,000 and 2,000 products
+
+Created in bulk through `POST /products` on a Starter tenant (1,000 in ~5.5 s),
+then sampled list endpoints (8–10 sequential reads).
+
+| Endpoint | 1 product | 1,000 products | 2,000 products |
+|---|---|---|---|
+| `GET /products` | 4.6 ms | **40.5 ms** (p95 106) | **109.9 ms** (p95 151.5) |
+| `GET /inventory` | 4.5 ms | **494 ms** (p95 540) | **1,034 ms** (p95 1,158) |
+| `GET /pos/search?q=sku` | — | 7.9 ms | 8.0 ms |
+| `GET /reports/summary` | 6.8 ms | 29 ms | — |
+
+**PERF-001 (Medium): `/inventory` is O(n) in round-trips.** It doubles with the
+product count (0.49 s → 1.03 s), so a 10k-product catalogue would take roughly
+5 s and make the Inventory page unusable. Cause: `list_inventory` builds
+`[await inventory_for_product(db, ...) for product in products]` — one or more
+queries per product (N+1). Recommendation: load balances, variants and serial
+counts in bulk and paginate the endpoint; the catalogue and search paths are fine.
+
+
 ## Lighthouse — POS page (`web`, desktop preset)
 
 | Category | Score |

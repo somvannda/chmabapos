@@ -36,7 +36,7 @@
   // New user input resets the allowance.
   "agents": {
     "build": {
-      "steps": 40
+      "steps": 120
     }
   }
 }
