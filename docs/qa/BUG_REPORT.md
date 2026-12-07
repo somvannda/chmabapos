@@ -4,6 +4,21 @@ Severity: Critical / High / Medium / Low.
 Status: Confirmed (reproduced + evidence) or Suspected (not yet reproduced).
 No application code has been changed by this program.
 
+## Remediation status (branch `fix/qa-release-blockers`)
+
+| ID | Fix | Verification |
+|---|---|---|
+| BUG-001 | Add fully refunded orders back to the revenue base before subtracting refunds once; allow a negative net | `test_report_refund_net.py` |
+| BUG-013 | A serial line is costed from its own units; a unit without cost falls back to variant/product cost, never a pooled batch layer | `test_serial_sale_cost_fallback.py` |
+| BUG-015 | `GET /shifts/open` computes live totals with `apply_shift_totals` | `test_shift_open_totals.py` |
+| BUG-022 | `createOrder` rethrows so the POS can queue a retryable cash sale offline | live outage → queue → reconnect → order `CHM-000003` |
+| BUG-023 | Queueing sets the offline counter, so the header shows "sale(s) queued offline" | same live run |
+| PERF-001 | `/inventory` loads balances, variants and serial counts in batches | 50k: 24.7 s → **1.64 s** |
+| PERF-002 | `/products` no longer builds an `IN (every id)` list; joins company-scoped rows | 50k: 500 → **200 (2.1 s, 28 MB)** |
+
+Still open after this branch: BUG-002, BUG-004–012, BUG-014, BUG-016–021,
+GDE-001–009, SEC-001/002, and the remaining guide/content work.
+
 ---
 
 ## BUG-001 — "Net after refunds" is floored at $0.00 and double-counts full refunds

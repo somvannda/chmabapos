@@ -7,6 +7,24 @@ Verdict: **NOT PRODUCTION-READY** for any category under the programme's own
 release gates, because two High financial defects and several onboarding/guide
 defects remain open.
 
+## Remediation branch
+
+`fix/qa-release-blockers` fixes BUG-001, BUG-013, BUG-015, BUG-022, BUG-023,
+PERF-001 and PERF-002, each with a regression test or a live round-trip:
+
+- refund net no longer double-subtracts a full refund;
+- serialized lines cost from their own units (fallback product cost, not a
+  pooled layer);
+- open-shift reads compute live totals;
+- an unreachable API queues a cash sale and syncs it on reconnect;
+- `/inventory` at 50k drops from 24.7 s to 1.64 s, and `/products` returns 200
+  instead of 500.
+
+After those fixes the remaining blockers are **BUG-021 (discount approval not
+enforced)**, the onboarding/guide defects (BUG-010, GDE-001/004/007/009), and the
+unverified printing/QR/online-payment surfaces. The verdict stays "not ready"
+until those are resolved and the reconciliation suite is re-run.
+
 ## Coverage executed
 
 | Area | Result |
