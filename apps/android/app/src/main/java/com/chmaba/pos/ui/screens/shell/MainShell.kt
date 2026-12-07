@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.chmaba.pos.data.orders.Session
+import com.chmaba.pos.data.analytics.Analytics
 import com.chmaba.pos.ui.components.BottomNavItem
 import com.chmaba.pos.ui.components.ChmabaBottomNav
 import com.chmaba.pos.ui.components.ChmabaLogo
@@ -188,6 +189,17 @@ fun MainShell(
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
+
+    // A page view per destination, using the web's route keys, so a merchant
+    // who works on a phone still appears in the funnel and the step review.
+    LaunchedEffect(tab, moreDest, openOrder, openCustomer, editingProduct) {
+        Analytics.trackRoute(routeKeyFor(tab, moreDest, openOrder, openCustomer, editingProduct))
+    }
+    LaunchedEffect(editingProduct) {
+        if (editingProduct == "new") {
+            Analytics.track("product.create_opened", "products", mapOf("entry" to "products"))
+        }
+    }
 
     // A sale an earlier failure could not send goes as soon as the app is open, whichever tab it
     // lands on: the cashier should not have to remember to open the till for it to be sent. The
