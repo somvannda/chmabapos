@@ -174,3 +174,18 @@ No application code has been changed by this program.
 - **Recommendation:** require/derive a cost for each serial (purchase receipt or
   trade-in assessment), and at sale time consume that unit's cost, not a shared
   layer. Add a regression test mixing new stock and trade-in stock.
+
+## BUG-014 — Inventory value card ignores receipt costs
+
+- **Severity:** Low (definitional reporting)
+- **Status:** Confirmed
+- **Steps:** receive 3 × Sample Phone Case at 2.50 on top of 10 units at 2.00.
+- **Expected (weighted average / actual cost):** 10×2.00 + 3×2.50 = **27.50**
+  (average 2.115/unit).
+- **Actual:** the dashboard's "Inventory value — On hand × cost" uses the product
+  cost 2.00, so it shows **26.00**. `inventory` still reports `cost_price: 2.00`
+  while the stock movements correctly record 2.50.
+- **Why it matters:** margin and COGS use receipt layers, but the headline stock
+  value does not; the two surfaces disagree by the receipt uplift.
+- **Recommendation:** value stock from the same cost layers used for COGS, or
+  rename the card to "At product cost" and link a true valuation report.

@@ -160,8 +160,8 @@ changed.
 | PUR-PO-001 | Create PO (2 × 210) | ordered | PO-000001 | PASS |
 | PUR-PO-002 | Receive with serials | stock +2, serials in stock | 1 → 3, both serials | PASS |
 | PUR-PO-003 | Purchase movement cost | 2 @ 210 | exact | PASS |
-| PUR-PO-004 | Partial receive | remaining open | NOT RUN | NOT RUN |
+| PUR-PO-004 | Partial receive | remaining open | 2 of 3 → partially_received, then received | PASS |
 | PUR-PO-005 | Cancel / delete PO | guarded | NOT RUN | NOT RUN |
-| PUR-VAL-001 | Weighted-average valuation after receipt | 206.67/unit | NOT RUN | NOT RUN |
+| PUR-VAL-001 | Weighted-average valuation after receipt | 27.50 | card shows 26.00 (product cost) | FAIL → BUG-014 |
 
 
