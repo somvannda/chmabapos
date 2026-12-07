@@ -80,6 +80,8 @@ Tenant `QA Restaurant 1207` / store `QA Restaurant Main` / Starter.
 | RES-POS-006 | Discount + tip + tax | 7.00 − 1.00 = 6.00; tax 0.60; tip 0.50; total 7.10 | exact | PASS |
 | RES-SHF-001 | Open shift / sale / close | expected 103.85, difference 0 | exact on close | PASS |
 | RES-SHF-002 | Live open-shift totals | sales 3.85 during shift | 0.00 until close | **FAIL → BUG-015** |
+| RES-APP-001 | Manager refund under approval policy | 202 pending, nothing executed | 202 pending, order unchanged | PASS |
+| RES-APP-002 | Owner approves request | refund executes once | refund 3.85, order refunded, queue empty | PASS |
 | RES-POS-006 | Auto-print default opens blocking dialog | documented kiosk behaviour | native dialog blocks tab | ENV → BUG-003 |
 | RES-DEL-001 | Delivery create → assign → out → delivered | board states + delivered_at | none→assigned→out_for_delivery→delivered, driver set | PASS |
 | RES-DEL-002 | Failed delivery | status failed, no delivered_at | failed, delivered_at null | PASS |
