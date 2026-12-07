@@ -14,7 +14,7 @@ defects remain open.
 | Business categories onboarded through the real UI | 6 / 6 |
 | Vertical-specific surfaces | Floor/Kitchen (restaurant), trade-ins (electronics), batches/FEFO (mart), weight selling (mart), barcode/variants (shop), core (general) |
 | Executed checks recorded | ≈130 (plus 37 guides read and scored) |
-| Findings logged | 35 (1 closed: BUG-003) |
+| Findings logged | 36 (1 closed: BUG-003) |
 | Setup guides audited | 37 / 37 (average accuracy 4.0/5) |
 | Data-volume probe | up to 10,000 products |
 
@@ -53,7 +53,9 @@ defects remain open.
    can discount freely after the policy is switched on.
 5. **BUG-010 / GDE-001** — restaurant onboarding never routes the owner to tables;
    the workspace guide names a nav item that does not exist.
-6. **PERF-001 (Medium)** — `/inventory` takes ~5 s at 10,000 products (N+1).
+6. **PERF-001 / PERF-002** — `/inventory` takes ~5 s at 10k and 24.7 s at 50k;
+   `/products` **fails with 500 at 50k** (32,767 SQL parameter limit). A 50k
+   catalogue cannot be opened.
 7. **BUG-022 (Medium)** — a cash sale is not queued when the API is unreachable;
    the register shows a raw "Failed to fetch"/502 and cannot complete the sale.
 
