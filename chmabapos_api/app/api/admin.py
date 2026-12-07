@@ -15,7 +15,6 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Respon
 from fastapi.responses import StreamingResponse
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
 from app.config import settings
 from app.billing import FREE_PLAN_CODE, load_entitlement, plan_terms
@@ -210,7 +209,6 @@ from app.schemas import (
     SupportTicketAiSuggestRead,
     SupportTicketAttachmentRead,
     SupportTicketDetailRead,
-    SupportTicketMessageRead,
     SupportTicketRead,
     SupportTicketReplyRequest,
     SupportTicketUpdateRequest,
@@ -498,6 +496,72 @@ async def activation_journey_funnel(
     from a later milestone report it as ``inferred``.
     """
     return AdminJourneyFunnelRead(**await build_activation_funnel(db, days=days))
+
+
+@router.get("/journeys/funnel/export")
+async def export_journey_funnel(
+    _: User = Depends(get_platform_admin),
+    db: AsyncSession = Depends(get_db),
+    days: int = Query(default=30, ge=1, le=3650),
+) -> Response:
+    """The cohort funnel as a PII-free CSV: one rectangular row per stage.
+
+    No owner, company, email or free text is selected. The cohort size and the
+    mature size travel as columns so a spreadsheet can compute its own rates.
+    """
+    payload = await build_activation_funnel(db, days=days)
+    buffer = StringIO()
+    writer = csv.writer(buffer)
+    writer.writerow(
+        [
+            "stage",
+            "label",
+            "count",
+            "cohort_total",
+            "mature_total",
+            "from_previous",
+            "from_start",
+            "ci_low",
+            "ci_high",
+            "observed",
+            "inferred",
+            "stalled",
+            "not_reached",
+            "not_reached_mature",
+            "median_seconds",
+            "p90_seconds",
+            "authoritative",
+        ]
+    )
+    for stage in payload["stages"]:
+        writer.writerow(
+            [
+                stage["key"],
+                stage["label"],
+                stage["count"],
+                payload["total"],
+                payload["mature_total"],
+                stage["from_previous"],
+                stage["from_start"],
+                stage["ci_low"],
+                stage["ci_high"],
+                stage["observed"],
+                stage["inferred"],
+                stage["stalled"],
+                stage["not_reached"],
+                stage["not_reached_mature"],
+                stage["median_seconds"],
+                stage["p90_seconds"],
+                stage["authoritative"],
+            ]
+        )
+    return Response(
+        content=buffer.getvalue(),
+        media_type="text/csv",
+        headers={
+            "Content-Disposition": f'attachment; filename="activation-funnel-{days}d.csv"'
+        },
+    )
 
 
 @router.get("/journeys/stalled", response_model=AdminJourneyStalledRead)
