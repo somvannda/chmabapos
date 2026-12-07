@@ -51,6 +51,7 @@ SUSPECT = one observation, needs reproduction. NOT RUN / BLOCKED = never counts 
 | COF-PROD-002 | Duplicate customer | dedupe or warn | duplicate phone+email allowed silently | FAIL (low) → BUG-018 |
 | COF-ORD-005 | Over-refund | rejected with remaining qty | 409 "Only 1.000 … can be refunded" | PASS |
 | COF-ORD-006 | Inactive product order | rejected | 400 "One or more products are not available" | PASS |
+| COF-ORD-007 | Duplicate submission (client_order_id) | one order | replay returned CHM-000014, one DB row | PASS |
 | COF-ONL-001 | Public storefront order | held ticket source online | label "Online order", source online, open | PASS |
 | COF-ONL-002 | Online payment without provider | clear refusal | 409 "Online payment is unavailable right now" | PASS (guard) |
 | COF-ONL-003 | Partial settings PATCH | keep unspecified fields | expiry reset to 0, chat true | FAIL (low) → BUG-019 |
