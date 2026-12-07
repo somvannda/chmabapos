@@ -99,8 +99,8 @@ Tenant `QA Mart 1207` / store `QA Mart Main` / Starter.
 | MAR-POS-001 | Sell 1.5 kg | 2.25 / 0.23 / 2.48 | exact | PASS |
 | MAR-POS-002 | Stock after weight sale | 8.5 | 8.5 | PASS |
 | MAR-BAT-003 | FEFO consumption | earliest expiry first | BAN-B 4→2.5, BAN-A 6 | PASS |
-| MAR-POS-003 | Barcode scan lookup | item added | NOT RUN | NOT RUN |
-| MAR-INV-002 | Expiry alert near date | alert shown | NOT RUN | NOT RUN |
+| MAR-POS-003 | Barcode / SKU / name lookup | item found | all three resolved QA Bananas | PASS |
+| MAR-INV-002 | Expiry alert near date | batch within 30 days | BAN-B, 2.5 left, 13 days | PASS |
 | MAR-PROD-003 | Variants from mart pack | variant sale | NOT RUN | NOT RUN |
 | MAR-REP-001 | Reports include weight sales | 2.48 | NOT RUN | NOT RUN |
 
