@@ -6100,6 +6100,46 @@ function JourneyStalledCard({ stalled, days }) {
   </section>;
 }
 
+function JourneyBreakdownCard({ data, by, onBy }) {
+  const groups = data?.groups || [];
+  const stageCount = (group, key) => group.stages.find((stage) => stage.key === key)?.count ?? 0;
+  return <section className="mt-5 overflow-hidden rounded-2xl border border-[#e9e9ef] bg-white">
+    <div className="flex flex-wrap items-start justify-between gap-3 p-5">
+      <div className="min-w-0">
+        <h2 className="text-sm font-extrabold text-[#3d3e47]">Breakdown</h2>
+        <p className="mt-1 max-w-[720px] text-[11px] leading-5 text-[#92939d]">The same cohort, split by a company attribute. Groups under {data?.min_cohort ?? 50} are shown but not ranked — a tiny group is a place to watch, not a finding.</p>
+      </div>
+      <select value={by} onChange={(event) => onBy(event.target.value)} aria-label="Break the funnel down by" className="h-9 rounded-lg border border-[#e4e4eb] bg-white px-2.5 text-[11px] font-semibold text-[#4f5059]">
+        <option value="none">No breakdown</option>
+        <option value="vertical">By business type</option>
+        <option value="country">By country</option>
+      </select>
+    </div>
+    {by === "none" ? null : groups.length === 0 ? <p className="border-t border-[#f0f0f3] px-5 py-6 text-center text-xs text-[#92939d]">No groups in this window.</p> : <div className="overflow-x-auto border-t border-[#f0f0f3]">
+      <table className="w-full min-w-[560px] text-left text-[11px]">
+        <thead className="bg-[#fafafd] text-[10px] uppercase tracking-[.08em] text-[#a0a1aa]">
+          <tr>
+            <th className="px-5 py-2 font-bold">Group</th>
+            <th className="px-3 py-2 font-bold">Sign-ups</th>
+            <th className="px-3 py-2 font-bold">Workspace</th>
+            <th className="px-3 py-2 font-bold">Product</th>
+            <th className="px-3 py-2 font-bold">First sale</th>
+          </tr>
+        </thead>
+        <tbody>
+          {groups.map((group) => <tr key={group.key} className="border-t border-[#f5f5f8]">
+            <td className="px-5 py-2.5 font-bold text-[#3d3e47]">{group.key}{group.sample_too_small ? <span className="ml-1 text-[10px] font-normal text-[#b08a2e]">too few</span> : null}</td>
+            <td className="px-3 py-2.5 text-[#777883]">{group.total}</td>
+            <td className="px-3 py-2.5 text-[#777883]">{stageCount(group, "workspace_created")}</td>
+            <td className="px-3 py-2.5 text-[#777883]">{stageCount(group, "first_product")}</td>
+            <td className="px-3 py-2.5 text-[#777883]">{stageCount(group, "first_sale")}</td>
+          </tr>)}
+        </tbody>
+      </table>
+    </div>}
+  </section>;
+}
+
 function AdminJourneys({ token }) {
   const [data, setData] = useState(null);
   const [health, setHealth] = useState(null);
@@ -6115,6 +6155,8 @@ function AdminJourneys({ token }) {
   const [stepReviewNote, setStepReviewNote] = useState("");
   const [experiments, setExperiments] = useState([]);
   const [stalled, setStalled] = useState(null);
+  const [breakdownBy, setBreakdownBy] = useState("none");
+  const [breakdown, setBreakdown] = useState(null);
   const [creatingExperiment, setCreatingExperiment] = useState(null);
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
@@ -6154,6 +6196,14 @@ function AdminJourneys({ token }) {
     }
   };
   useEffect(() => { setDigestNote(""); setStepReviewNote(""); load(); }, [token, days]);
+  useEffect(() => {
+    if (breakdownBy === "none") { setBreakdown(null); return; }
+    let cancelled = false;
+    api.adminJourneyBreakdown(token, breakdownBy, Number(days) || 30)
+      .then((data) => { if (!cancelled) setBreakdown(data); })
+      .catch(() => { if (!cancelled) setBreakdown(null); });
+    return () => { cancelled = true; };
+  }, [token, days, breakdownBy]);
   const exportFunnel = async () => {
     setExporting(true);
     setError("");
@@ -6296,6 +6346,7 @@ function AdminJourneys({ token }) {
         stageLabel={stageLabel}
       />
       <JourneyStalledCard stalled={stalled} days={days} />
+      <JourneyBreakdownCard data={breakdown} by={breakdownBy} onBy={setBreakdownBy} />
       <div className="mt-5 overflow-hidden rounded-2xl border border-[#e9e9ef] bg-white">
         {data.stages.map((stage) => {
           const explainable = Boolean(JOURNEY_STAGE_ROUTES[stage.key]);

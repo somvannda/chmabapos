@@ -142,6 +142,7 @@ export const api = {
     return response.blob();
   },
   adminJourneyStalled: (token, days = 30, limit = 100) => request(`/admin/journeys/stalled?days=${days}&limit=${limit}`, { token }),
+  adminJourneyBreakdown: (token, by, days = 30) => request(`/admin/journeys/funnel/breakdown?by=${encodeURIComponent(by)}&days=${days}`, { token }),
   adminJourneyHealth: (token, hours = 24) => request(`/admin/journeys/health?hours=${hours}`, { token }),
   adminJourneyWhy: (token, stage, days = 30) => request(`/admin/journeys/why?stage=${encodeURIComponent(stage)}&days=${days}`, { token }),
   adminJourneySessions: (token, stage, days = 30, limit = 50) => request(`/admin/journeys/sessions?stage=${encodeURIComponent(stage)}&days=${days}&limit=${limit}`, { token }),
