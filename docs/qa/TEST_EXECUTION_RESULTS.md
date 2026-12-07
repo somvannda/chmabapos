@@ -50,6 +50,8 @@ SUSPECT = one observation, needs reproduction. NOT RUN / BLOCKED = never counts 
 | COF-BIL-004 | Order after upgrade | #301 succeeds | CHM-000301 paid | PASS |
 | COF-BIL-005 | Schedule downgrade | scheduled, current unchanged | scheduled free, current starter, paid_through +1 month | PASS |
 | COF-BIL-006 | Usage endpoint | 300/300 then reset on upgrade | 300/300, remaining 0 before upgrade | PASS |
+| COF-BIL-007 | Store limit on Starter | 2 allowed, 3rd blocked | 2nd 201, 3rd 403 "Starter plan allows 2 store(s)" | PASS |
+| COF-BIL-008 | Cancel pending checkout | plan unchanged | pro checkout cancelled, starter still active | PASS |
 
 ## Restaurant (`RES`)
 
