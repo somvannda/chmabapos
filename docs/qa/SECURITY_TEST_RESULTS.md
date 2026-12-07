@@ -24,6 +24,12 @@ Suppliers views in the UI.
 | SEC-012 | Cashier → margin report | 403 (UI hides Reports) | **200** | **FAIL → SEC-002** |
 | SEC-013 | Cashier → inventory | 403 (UI hides Inventory) | 200 | FAIL (low) → SEC-002 |
 | SEC-014 | Invitation email + accept | token, membership | email delivered, accept 200 | PASS |
+| SEC-015 | Manager → Team API | 403 | 403 | PASS |
+| SEC-016 | Manager → Billing API | 403 | 403 | PASS |
+| SEC-017 | Manager → reports summary | 200 | 200 | PASS |
+| SEC-018 | Manager → consolidated report | 403 (Pro only) | 403 | PASS |
+| SEC-019 | Manager → products | 200 | 200 | PASS |
+| SEC-020 | Manager → approval policy | 200 | 200 | PASS |
 
 Cross-check: every swapped-store call returned data identical to the caller's own
 store (`coffee/own` == `coffee/foreign`; `elec/own` == `elec/foreign`), so no
