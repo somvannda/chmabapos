@@ -6239,6 +6239,7 @@ function AdminJourneys({ token }) {
         <p className="text-[10px] font-bold uppercase tracking-[.12em] text-[#92939d]">Cohort</p>
         <p className="mt-2 text-2xl font-extrabold tracking-[-.04em]">{data.total} {data.cohort === "signups" ? (data.total === 1 ? "sign-up" : "sign-ups") : (data.total === 1 ? "workspace" : "workspaces")}</p>
         <p className="mt-1 text-[11px] text-[#92939d]">{data.cohort === "signups" ? "Signed up" : "Created"} in the last {data.window_days} days. Platform staff, internal addresses and invited teammates are excluded.</p>
+        <p className="mt-1 text-[11px] text-[#92939d]">Activation is judged over {data.maturity_days} days: {data.mature_total} of {data.total} sign-ups are old enough to judge. Younger ones are shown but are not counted as stalled yet.</p>
       </div>
       {data.sample_too_small && <p className="mt-3 rounded-xl border border-[#f0e0b8] bg-[#fffdf5] px-3 py-2.5 text-[11px] leading-5 text-[#8a6a1f]">
         Only {data.total} {data.cohort === "signups" ? "sign-up" : "workspace"}{data.total === 1 ? "" : "s"} in this window. Below {data.min_cohort}, every rate is a point estimate — the interval on each row shows how wide it really is.
@@ -6295,7 +6296,7 @@ function AdminJourneys({ token }) {
             </div>
             <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[#f1f1f5]"><div className="h-full rounded-full bg-[#6957f5]" style={{ width: `${Math.max(2, Math.round((stage.count / max) * 100))}%` }} /></div>
             <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[10px] text-[#a0a1aa]">
-              <span>{stage.stalled} stalled here · {stage.not_reached} not yet reached · median {asDuration(stage.median_seconds)} · p90 {asDuration(stage.p90_seconds)} after signup</span>
+              <span>{stage.stalled} stalled here · {data.mature_total > 0 ? `${stage.not_reached_mature} of ${data.mature_total} mature not yet reached` : "no mature cohort yet"} · median {asDuration(stage.median_seconds)} · p90 {asDuration(stage.p90_seconds)} after signup</span>
               {explainable
                 ? <span className="inline-flex items-center gap-1 font-bold text-[#6957f5]">Why this stage <ChevronRight size={12} /></span>
                 : <span className="text-[#c0c1c9]">No diagnostics for this stage yet</span>}
