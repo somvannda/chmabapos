@@ -3657,6 +3657,7 @@ class AdminJourneyStepReviewRead(APIModel):
     ``validator`` is the trust label: ``fallback`` means the model was
     unavailable or unsupported, so the proposals came from deterministic rules.
     An accepted review can create a draft experiment; nothing is applied here.
+    ``stale`` means the live analysis no longer hashes to ``input_hash``.
     """
 
     id: UUID
@@ -3675,6 +3676,7 @@ class AdminJourneyStepReviewRead(APIModel):
     model: str | None = None
     input_hash: str
     validator: str
+    stale: bool = False
     decision: Literal["accepted", "rejected"] | None = None
     decided_by: UUID | None = None
     decided_at: datetime | None = None

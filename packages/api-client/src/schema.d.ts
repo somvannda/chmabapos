@@ -8194,6 +8194,7 @@ export interface components {
          *     ``validator`` is the trust label: ``fallback`` means the model was
          *     unavailable or unsupported, so the proposals came from deterministic rules.
          *     An accepted review can create a draft experiment; nothing is applied here.
+         *     ``stale`` means the live analysis no longer hashes to ``input_hash``.
          */
         AdminJourneyStepReviewRead: {
             /**
@@ -8244,6 +8245,11 @@ export interface components {
             input_hash: string;
             /** Validator */
             validator: string;
+            /**
+             * Stale
+             * @default false
+             */
+            stale: boolean;
             /** Decision */
             decision?: ("accepted" | "rejected") | null;
             /** Decided By */

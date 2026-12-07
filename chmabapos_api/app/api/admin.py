@@ -45,6 +45,7 @@ from app.services.step_review_ai import (
     create_experiment_from_proposal,
     decide_step_review,
     generate_step_review,
+    is_stale as step_review_stale,
     latest_step_review,
     list_draft_experiments,
 )
@@ -651,6 +652,15 @@ async def decide_journey_digest(
     return await _digest_read(db, insight)
 
 
+async def _step_review_read(
+    db: AsyncSession, insight: AIInsight
+) -> AdminJourneyStepReviewRead:
+    """Bake a stored review into its read model, flagged against live data."""
+    read = AdminJourneyStepReviewRead.model_validate(insight)
+    read.stale = await step_review_stale(db, insight)
+    return read
+
+
 @router.post("/journeys/step-review/run", response_model=AdminJourneyStepReviewRead)
 async def run_journey_step_review(
     _: User = Depends(get_platform_admin),
@@ -688,7 +698,7 @@ async def journey_latest_step_review(
 ) -> AdminJourneyStepReviewRead | None:
     """The latest stored step review for this window, or ``null`` before the first run."""
     insight = await latest_step_review(db, days=days)
-    return AdminJourneyStepReviewRead.model_validate(insight) if insight is not None else None
+    return await _step_review_read(db, insight) if insight is not None else None
 
 
 @router.patch(
@@ -711,7 +721,7 @@ async def decide_journey_step_review(
     )
     if insight is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Step review not found")
-    return AdminJourneyStepReviewRead.model_validate(insight)
+    return await _step_review_read(db, insight)
 
 
 @router.post(

@@ -26971,6 +26971,11 @@
             "type": "string",
             "title": "Validator"
           },
+          "stale": {
+            "type": "boolean",
+            "title": "Stale",
+            "default": false
+          },
           "decision": {
             "anyOf": [
               {
@@ -27034,7 +27039,7 @@
           "validator"
         ],
         "title": "AdminJourneyStepReviewRead",
-        "description": "One stored step review: deterministic evidence plus cited proposals.\n\n``validator`` is the trust label: ``fallback`` means the model was\nunavailable or unsupported, so the proposals came from deterministic rules.\nAn accepted review can create a draft experiment; nothing is applied here."
+        "description": "One stored step review: deterministic evidence plus cited proposals.\n\n``validator`` is the trust label: ``fallback`` means the model was\nunavailable or unsupported, so the proposals came from deterministic rules.\nAn accepted review can create a draft experiment; nothing is applied here.\n``stale`` means the live analysis no longer hashes to ``input_hash``."
       },
       "AdminJourneySurveyAnswerRead": {
         "properties": {
