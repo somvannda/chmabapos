@@ -17153,6 +17153,68 @@
         }
       }
     },
+    "/api/v1/admin/journeys/funnel/breakdown": {
+      "get": {
+        "tags": [
+          "platform-admin"
+        ],
+        "summary": "Journey Funnel Breakdown",
+        "description": "The same cohort split by a company dimension, with the same sample guard.",
+        "operationId": "journey_funnel_breakdown_api_v1_admin_journeys_funnel_breakdown_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "by",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^(vertical|country)$",
+              "default": "vertical",
+              "title": "By"
+            }
+          },
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 3650,
+              "minimum": 1,
+              "default": 30,
+              "title": "Days"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminJourneyBreakdownRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/journeys/stalled": {
       "get": {
         "tags": [
@@ -26121,6 +26183,68 @@
         },
         "type": "object",
         "title": "AdminInventorySummaryRead"
+      },
+      "AdminJourneyBreakdownGroupRead": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "default": 0
+          },
+          "sample_too_small": {
+            "type": "boolean",
+            "title": "Sample Too Small",
+            "default": false
+          },
+          "stages": {
+            "items": {
+              "$ref": "#/components/schemas/AdminJourneyStageRead"
+            },
+            "type": "array",
+            "title": "Stages"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key"
+        ],
+        "title": "AdminJourneyBreakdownGroupRead",
+        "description": "One dimension value with the same funnel computed inside it."
+      },
+      "AdminJourneyBreakdownRead": {
+        "properties": {
+          "by": {
+            "type": "string",
+            "title": "By"
+          },
+          "window_days": {
+            "type": "integer",
+            "title": "Window Days"
+          },
+          "min_cohort": {
+            "type": "integer",
+            "title": "Min Cohort",
+            "default": 50
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/AdminJourneyBreakdownGroupRead"
+            },
+            "type": "array",
+            "title": "Groups"
+          }
+        },
+        "type": "object",
+        "required": [
+          "by",
+          "window_days"
+        ],
+        "title": "AdminJourneyBreakdownRead",
+        "description": "The cohort funnel split by a company dimension."
       },
       "AdminJourneyClickRead": {
         "properties": {

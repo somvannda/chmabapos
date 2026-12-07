@@ -288,6 +288,68 @@ async def test_journey_funnel_export_is_a_pii_free_csv() -> None:
                 await cleanup(email, company_id)
 
 
+async def test_journey_funnel_breakdown_splits_by_company_attribute() -> None:
+    cafe_email = ""
+    cafe_company = None
+    operator_email = ""
+    operator_company = None
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            cafe_email, cafe_workspace, cafe_headers = await _new_workspace(
+                client, "journey-breakdown-cafe"
+            )
+            cafe_company = cafe_workspace["company"]["id"]
+            async with SessionLocal() as db:
+                await db.execute(
+                    text("UPDATE companies SET vertical = 'cafe' WHERE id = :company_id"),
+                    {"company_id": cafe_company},
+                )
+                await db.commit()
+
+            operator_email, operator_workspace, _ = await _new_workspace(
+                client, "journey-breakdown-operator"
+            )
+            operator_company = operator_workspace["company"]["id"]
+            await promote_to_admin(operator_email)
+            admin_headers = await login_headers(client, operator_email)
+
+            denied = await client.get(
+                "/api/v1/admin/journeys/funnel/breakdown", headers=cafe_headers
+            )
+            response = await client.get(
+                "/api/v1/admin/journeys/funnel/breakdown",
+                headers=admin_headers,
+                params={"by": "vertical", "days": 30},
+            )
+            invalid = await client.get(
+                "/api/v1/admin/journeys/funnel/breakdown",
+                headers=admin_headers,
+                params={"by": "nope", "days": 30},
+            )
+        assert denied.status_code == 403
+        assert response.status_code == 200, response.text
+        data = response.json()
+        assert data["by"] == "vertical"
+        assert data["min_cohort"] == 50
+        groups = {group["key"]: group for group in data["groups"]}
+        assert "cafe" in groups
+        assert groups["cafe"]["total"] >= 1
+        # One workspace in a group is a place to watch, not a finding.
+        assert groups["cafe"]["sample_too_small"] is True
+        cafe_stages = {stage["key"]: stage for stage in groups["cafe"]["stages"]}
+        assert cafe_stages["workspace_created"]["count"] >= 1
+        # An unsupported dimension is rejected before the query runs.
+        assert invalid.status_code == 422
+    finally:
+        for email, company_id in (
+            (cafe_email, cafe_company),
+            (operator_email, operator_company),
+        ):
+            if email:
+                await _purge_analytics(email, company_id)
+                await cleanup(email, company_id)
+
+
 def test_wilson_interval_makes_a_small_cohort_honest() -> None:
     """1 of 14 is ~7%, but the interval runs from ~1% to ~31%."""
     low, high = _wilson(1, 14)

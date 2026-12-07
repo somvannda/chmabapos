@@ -3455,6 +3455,24 @@ class AdminJourneyFunnelRead(APIModel):
     stages: list[AdminJourneyStageRead] = Field(default_factory=list)
 
 
+class AdminJourneyBreakdownGroupRead(APIModel):
+    """One dimension value with the same funnel computed inside it."""
+
+    key: str
+    total: int = 0
+    sample_too_small: bool = False
+    stages: list[AdminJourneyStageRead] = Field(default_factory=list)
+
+
+class AdminJourneyBreakdownRead(APIModel):
+    """The cohort funnel split by a company dimension."""
+
+    by: str
+    window_days: int
+    min_cohort: int = 50
+    groups: list[AdminJourneyBreakdownGroupRead] = Field(default_factory=list)
+
+
 class AdminJourneyStalledMerchantRead(APIModel):
     """One workspace that has not recorded a paid sale.
 
