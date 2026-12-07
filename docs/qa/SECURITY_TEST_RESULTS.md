@@ -30,6 +30,8 @@ Suppliers views in the UI.
 | SEC-018 | Manager → consolidated report | 403 (Pro only) | 403 | PASS |
 | SEC-019 | Manager → products | 200 | 200 | PASS |
 | SEC-020 | Manager → approval policy | 200 | 200 | PASS |
+| SEC-021 | IDOR: coffee token reads an electronics order by id | 404/403 | 404 with own store ctx and with foreign store_id | PASS |
+| SEC-022 | Same order with its owner token | 200 | 200 | PASS |
 
 Cross-check: every swapped-store call returned data identical to the caller's own
 store (`coffee/own` == `coffee/foreign`; `elec/own` == `elec/foreign`), so no
