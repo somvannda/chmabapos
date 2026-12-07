@@ -14,7 +14,7 @@ defects remain open.
 | Business categories onboarded through the real UI | 6 / 6 |
 | Vertical-specific surfaces | Floor/Kitchen (restaurant), trade-ins (electronics), batches/FEFO (mart), weight selling (mart), barcode/variants (shop), core (general) |
 | Executed checks recorded | ≈130 (plus 37 guides read and scored) |
-| Findings logged | 28 (2 closed) |
+| Findings logged | 33 (1 closed: BUG-003) |
 | Setup guides audited | 37 / 37 (average accuracy 4.0/5) |
 | Data-volume probe | up to 10,000 products |
 
