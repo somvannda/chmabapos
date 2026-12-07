@@ -207,6 +207,8 @@ changed.
 | ELE-ORD-001 | Refund a serialized sale | unit back in stock, warranty cleared | QA-IMEI-002 in_stock, sold_at/warranty null | PASS |
 | ELE-ORD-002 | Refund method on mixed sale | split back to cash/credit | whole refund stored as `trade_in` | FAIL → BUG-020 |
 | ELE-TRN-006 | Reuse a refunded trade-in credit | rejected | 400 "Trade-in is not available for this sale" | PASS |
+| ELE-SRV-001 | Service ticket lifecycle | open → resolved, cost stored | repair 30.00, resolved | PASS |
+| ADM-004 | Custom role CRUD (Pro) | create/list/delete | role_qa_auditor, 204 delete | PASS |
 | ELE-COST-001 | Serial COGS after mixed stock | sold unit's cost | took trade-in unit cost | **FAIL → BUG-013** |
 | PUR-SUP-001 | Create supplier | saved | QA Supplier Co | PASS |
 | PUR-PO-001 | Create PO (2 × 210) | ordered | PO-000001 | PASS |
