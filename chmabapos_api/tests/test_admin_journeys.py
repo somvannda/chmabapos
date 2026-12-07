@@ -239,6 +239,55 @@ async def test_journey_funnel_does_not_call_a_fresh_signup_stalled() -> None:
         await cleanup(email, None)
 
 
+async def test_journey_funnel_export_is_a_pii_free_csv() -> None:
+    merchant_email = ""
+    merchant_company_id = None
+    operator_email = ""
+    operator_company_id = None
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            merchant_email, workspace, merchant_headers = await _new_workspace(
+                client, "journey-export"
+            )
+            merchant_company_id = workspace["company"]["id"]
+            denied = await client.get(
+                "/api/v1/admin/journeys/funnel/export", headers=merchant_headers
+            )
+            assert denied.status_code == 403
+
+            operator_email, operator_workspace, _ = await _new_workspace(
+                client, "journey-export-operator"
+            )
+            operator_company_id = operator_workspace["company"]["id"]
+            await promote_to_admin(operator_email)
+            admin_headers = await login_headers(client, operator_email)
+            response = await client.get(
+                "/api/v1/admin/journeys/funnel/export",
+                headers=admin_headers,
+                params={"days": 30},
+            )
+        assert response.status_code == 200, response.text
+        assert response.headers["content-type"].startswith("text/csv")
+        assert "attachment" in response.headers["content-disposition"]
+        assert ".csv" in response.headers["content-disposition"]
+
+        lines = response.text.strip().splitlines()
+        assert lines[0].startswith("stage,label,count,cohort_total,mature_total")
+        assert any(line.startswith("account_created,") for line in lines)
+        assert any(line.startswith("second_sale,") for line in lines)
+        # Stage aggregates only: no emails, company ids or names.
+        assert "@" not in response.text
+        assert merchant_email not in response.text
+        assert merchant_company_id not in response.text
+    finally:
+        for email, company_id in (
+            (merchant_email, merchant_company_id),
+            (operator_email, operator_company_id),
+        ):
+            if email:
+                await cleanup(email, company_id)
+
+
 def test_wilson_interval_makes_a_small_cohort_honest() -> None:
     """1 of 14 is ~7%, but the interval runs from ~1% to ~31%."""
     low, high = _wilson(1, 14)

@@ -4715,6 +4715,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/journeys/funnel/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Journey Funnel
+         * @description The cohort funnel as a PII-free CSV: one rectangular row per stage.
+         *
+         *     No owner, company, email or free text is selected. The cohort size and the
+         *     mature size travel as columns so a spreadsheet can compute its own rates.
+         */
+        get: operations["export_journey_funnel_api_v1_admin_journeys_funnel_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/journeys/stalled": {
         parameters: {
             query?: never;
@@ -27631,6 +27654,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminJourneyFunnelRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_journey_funnel_api_v1_admin_journeys_funnel_export_get: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

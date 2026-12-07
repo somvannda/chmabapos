@@ -17104,6 +17104,55 @@
         }
       }
     },
+    "/api/v1/admin/journeys/funnel/export": {
+      "get": {
+        "tags": [
+          "platform-admin"
+        ],
+        "summary": "Export Journey Funnel",
+        "description": "The cohort funnel as a PII-free CSV: one rectangular row per stage.\n\nNo owner, company, email or free text is selected. The cohort size and the\nmature size travel as columns so a spreadsheet can compute its own rates.",
+        "operationId": "export_journey_funnel_api_v1_admin_journeys_funnel_export_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 3650,
+              "minimum": 1,
+              "default": 30,
+              "title": "Days"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/journeys/stalled": {
       "get": {
         "tags": [

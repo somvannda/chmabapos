@@ -6117,6 +6117,7 @@ function AdminJourneys({ token }) {
   const [stalled, setStalled] = useState(null);
   const [creatingExperiment, setCreatingExperiment] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [exporting, setExporting] = useState(false);
   const [error, setError] = useState("");
   const [days, setDays] = useState("30");
   const [selectedStage, setSelectedStage] = useState(null);
@@ -6153,6 +6154,23 @@ function AdminJourneys({ token }) {
     }
   };
   useEffect(() => { setDigestNote(""); setStepReviewNote(""); load(); }, [token, days]);
+  const exportFunnel = async () => {
+    setExporting(true);
+    setError("");
+    try {
+      const blob = await api.adminJourneyFunnelCsv(token, Number(days) || 30);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `activation-funnel-${days}d.csv`;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (requestError) {
+      setError(requestError.message || "Could not export the funnel");
+    } finally {
+      setExporting(false);
+    }
+  };
   const runDigest = async () => {
     setDigestRunning(true);
     setDigestError("");
@@ -6230,7 +6248,8 @@ function AdminJourneys({ token }) {
       title="Activation journeys"
       description="One signup cohort, read forward from account creation to a repeat sale. Every stage counts the same sign-ups, so a rate cannot mix denominators. Click a stage to see the errors, failed requests and sessions behind it."
     />
-    <div className="mt-5 flex justify-end">
+    <div className="mt-5 flex items-center justify-end gap-2">
+      <Button size="sm" variant="outline" onClick={exportFunnel} disabled={exporting}>{exporting ? "Exporting..." : "Export CSV"}</Button>
       <select value={days} onChange={(event) => setDays(event.target.value)} className="h-10 rounded-xl border border-[#e4e4eb] bg-white px-3 text-xs font-semibold text-[#4f5059]">{[7, 30, 90, 365].map((value) => <option key={value} value={value}>Last {value} days</option>)}</select>
     </div>
     {error && <p className="mt-5 rounded-xl border border-[#ffd7d2] bg-[#fff5f3] px-3 py-2.5 text-xs text-[#c2564b]">{error}</p>}

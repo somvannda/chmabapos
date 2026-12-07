@@ -134,6 +134,13 @@ export const api = {
   adminOverview: (token) => request("/admin/overview", { token }),
   adminFunnel: (token, days) => request(`/admin/funnel${days ? `?days=${days}` : ""}`, { token }),
   adminJourneyFunnel: (token, days) => request(`/admin/journeys/funnel${days ? `?days=${days}` : ""}`, { token }),
+  adminJourneyFunnelCsv: async (token, days = 30) => {
+    const response = await fetch(`${API_BASE_URL}/admin/journeys/funnel/export?days=${days}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!response.ok) throw new Error(`Could not export the funnel (${response.status})`);
+    return response.blob();
+  },
   adminJourneyStalled: (token, days = 30, limit = 100) => request(`/admin/journeys/stalled?days=${days}&limit=${limit}`, { token }),
   adminJourneyHealth: (token, hours = 24) => request(`/admin/journeys/health?hours=${hours}`, { token }),
   adminJourneyWhy: (token, stage, days = 30) => request(`/admin/journeys/why?stage=${encodeURIComponent(stage)}&days=${days}`, { token }),
