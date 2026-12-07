@@ -6057,6 +6057,29 @@ const STALLED_STAGE_COPY = {
   shift_opened: { label: "No sale", tone: "violet" },
 };
 
+// Human-sent, stage-specific first touch. No provider and no automation: the
+// admin reviews the draft and sends it from their own mail client.
+const STALLED_EMAIL_TEMPLATES = {
+  workspace_created: {
+    subject: "Add your first product to Chmaba",
+    body: (merchant) => `Hi ${merchant.owner_name || "there"},\n\nYou created ${merchant.company_name} on Chmaba, but the products in it are still the sample items. Adding your own first product is the step that lets you sell for real, and it takes about a minute.\n\nWould it help if I walked you through it?\n\nThanks,\nThe Chmaba team`,
+  },
+  first_product: {
+    subject: "Ready to ring up your first sale?",
+    body: (merchant) => `Hi ${merchant.owner_name || "there"},\n\n${merchant.company_name} has a product set up. The next step is opening a shift and ringing up the first sale, and I can help if anything is unclear.\n\nWould a short walkthrough help?\n\nThanks,\nThe Chmaba team`,
+  },
+  shift_opened: {
+    subject: "Need a hand with your first sale?",
+    body: (merchant) => `Hi ${merchant.owner_name || "there"},\n\nYou opened a shift on Chmaba but have not recorded a sale yet. If the register or the payment step is getting in the way, tell me what happened and I will sort it out.\n\nThanks,\nThe Chmaba team`,
+  },
+};
+
+function stalledMailto(merchant) {
+  const template = STALLED_EMAIL_TEMPLATES[merchant.stage_key];
+  if (!template) return `mailto:${merchant.owner_email}`;
+  return `mailto:${merchant.owner_email}?subject=${encodeURIComponent(template.subject)}&body=${encodeURIComponent(template.body(merchant))}`;
+}
+
 function JourneyStalledCard({ stalled, days }) {
   const merchants = stalled?.merchants || [];
   return <section className="mt-5 overflow-hidden rounded-2xl border border-[#e9e9ef] bg-white">
@@ -6087,7 +6110,7 @@ function JourneyStalledCard({ stalled, days }) {
               return <tr key={merchant.company_id} className="border-t border-[#f5f5f8]">
                 <td className="px-5 py-2.5 font-bold text-[#3d3e47]">{merchant.company_name}</td>
                 <td className="px-3 py-2.5">
-                  <a href={`mailto:${merchant.owner_email}`} className="text-[#6957f5] hover:underline">{merchant.owner_email}</a>
+                  <a href={stalledMailto(merchant)} title="Open a stage-specific draft in your mail app" className="text-[#6957f5] hover:underline">{merchant.owner_email}</a>
                   {merchant.owner_name ? <span className="ml-1 text-[#a0a1aa]">({merchant.owner_name})</span> : null}
                 </td>
                 <td className="px-3 py-2.5"><Badge tone={copy.tone}>{copy.label}</Badge></td>
