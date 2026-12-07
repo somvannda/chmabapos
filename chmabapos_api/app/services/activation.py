@@ -47,6 +47,9 @@ _STAGES: tuple[tuple[str, str, bool], ...] = (
     ("email_verified", "Email verified", True),
     ("first_login", "First sign-in", True),
     ("setup_opened", "Setup opened", False),
+    ("setup_company", "Company details", False),
+    ("setup_questions", "A few quick questions", False),
+    ("setup_plan", "Choose a plan", False),
     ("workspace_created", "Workspace created", True),
     ("first_product", "Added first product", True),
     ("shift_opened", "Opened a shift", True),
@@ -99,7 +102,16 @@ user_events AS (
     SELECT e.user_id,
            min(e.occurred_at) FILTER (WHERE e.name = 'user.email_verified') AS verified_at,
            min(e.occurred_at) FILTER (WHERE e.name = 'user.logged_in') AS login_at,
-           min(e.occurred_at) FILTER (WHERE e.name = 'onboarding.step_viewed') AS setup_at
+           min(e.occurred_at) FILTER (WHERE e.name = 'onboarding.step_viewed') AS setup_at,
+           min(e.occurred_at) FILTER (
+               WHERE e.name = 'onboarding.step_viewed' AND e.properties->>'step' = '1'
+           ) AS setup_company_at,
+           min(e.occurred_at) FILTER (
+               WHERE e.name = 'onboarding.step_viewed' AND e.properties->>'step' = '2'
+           ) AS setup_questions_at,
+           min(e.occurred_at) FILTER (
+               WHERE e.name = 'onboarding.step_viewed' AND e.properties->>'step' = '3'
+           ) AS setup_plan_at
     FROM analytics_events e
     JOIN cohort c ON c.user_id = e.user_id
     GROUP BY e.user_id
@@ -129,6 +141,7 @@ sales AS (
 )
 SELECT c.user_id, c.signup_at, c.workspace_at, c.is_email_verified, c.email,
        ue.verified_at, ue.login_at, ue.setup_at,
+       ue.setup_company_at, ue.setup_questions_at, ue.setup_plan_at,
        ce.product_at, ce.shift_at,
        s.first_sale_at, s.second_sale_at, coalesce(s.paid_orders, 0) AS paid_orders
 FROM cohort c
@@ -178,14 +191,21 @@ def _row_timestamps(row: Any) -> dict[str, datetime | None]:
     """
     workspace_at = row["workspace_at"]
     first_sale_at = row["first_sale_at"]
-    login = row["login_at"] or workspace_at
+    # The wizard is three screens. A later screen (or a workspace) proves the
+    # earlier ones were passed, so carry backwards to keep the count monotonic.
+    plan = row["setup_plan_at"] or workspace_at
+    questions = row["setup_questions_at"] or plan
+    company = row["setup_company_at"] or questions
+    setup = row["setup_at"] or company
+    # Viewing the wizard proves a signed-in session even when the login event
+    # was lost, and signing in proves the mailbox (login requires verification).
+    login = row["login_at"] or setup or workspace_at
     verified = (
         row["verified_at"]
         or (row["signup_at"] if row["is_email_verified"] else None)
         or login
         or workspace_at
     )
-    setup = row["setup_at"] or workspace_at
     product = row["product_at"] or first_sale_at
     shift = row["shift_at"] or first_sale_at
     return {
@@ -193,6 +213,9 @@ def _row_timestamps(row: Any) -> dict[str, datetime | None]:
         "email_verified": verified,
         "first_login": login,
         "setup_opened": setup,
+        "setup_company": company,
+        "setup_questions": questions,
+        "setup_plan": plan,
         "workspace_created": workspace_at,
         "first_product": product,
         "shift_opened": shift,
@@ -212,6 +235,9 @@ def _row_observations(row: Any) -> dict[str, bool]:
         "email_verified": bool(row["is_email_verified"] or row["verified_at"]),
         "first_login": row["login_at"] is not None,
         "setup_opened": row["setup_at"] is not None,
+        "setup_company": row["setup_company_at"] is not None,
+        "setup_questions": row["setup_questions_at"] is not None,
+        "setup_plan": row["setup_plan_at"] is not None,
         "first_product": row["product_at"] is not None,
         "shift_opened": row["shift_at"] is not None,
     }

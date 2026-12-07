@@ -15,7 +15,7 @@ from sqlalchemy import select, text
 from app.db import SessionLocal
 from app.main import app
 from app.models import AnalyticsEvent
-from app.services.activation import build_funnel, _wilson
+from app.services.activation import _row_timestamps, _wilson, build_funnel
 from tests.test_admin_funnel import cleanup, create_free_workspace, login_headers, promote_to_admin
 from tests.test_telemetry import _batch, _event
 
@@ -24,6 +24,9 @@ STAGE_KEYS = [
     "email_verified",
     "first_login",
     "setup_opened",
+    "setup_company",
+    "setup_questions",
+    "setup_plan",
     "workspace_created",
     "first_product",
     "shift_opened",
@@ -191,6 +194,35 @@ def test_wilson_interval_makes_a_small_cohort_honest() -> None:
     assert _wilson(0, 0) == (None, None)
     full_low, full_high = _wilson(5, 5)
     assert full_low is not None and full_high == 1.0
+
+
+def test_setup_steps_carry_back_from_a_later_screen() -> None:
+    """Reaching the plan screen proves the earlier wizard screens were passed."""
+    moment = datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc)
+    row = {
+        "workspace_at": None,
+        "first_sale_at": None,
+        "login_at": None,
+        "verified_at": None,
+        "signup_at": moment - timedelta(minutes=5),
+        "is_email_verified": False,
+        "setup_at": moment,
+        "setup_company_at": None,
+        "setup_questions_at": None,
+        "setup_plan_at": moment,
+        "product_at": None,
+        "shift_at": None,
+        "second_sale_at": None,
+    }
+    stamps = _row_timestamps(row)
+    assert stamps["setup_plan"] == moment
+    assert stamps["setup_questions"] == moment
+    assert stamps["setup_company"] == moment
+    assert stamps["setup_opened"] == moment
+    # Reaching the wizard proves a signed-in session; there is no workspace yet.
+    assert stamps["first_login"] == moment
+    assert stamps["email_verified"] == moment
+    assert stamps["workspace_created"] is None
 
 
 async def test_paid_order_emits_an_authoritative_milestone() -> None:
