@@ -1,0 +1,141 @@
+# Test Cases & Execution Results
+
+Legend: PASS = executed, expected observed. FAIL = executed, wrong result.
+SUSPECT = one observation, needs reproduction. NOT RUN / BLOCKED = never counts as pass.
+
+## Coffee (`COF`)
+
+| ID | Scenario | Expected | Actual | Status |
+|---|---|---|---|---|
+| COF-AUTH-001 | Sign up with new email | 201 + verification screen | verification screen, email in MailHog | PASS |
+| COF-AUTH-002 | Wrong OTP is rejected | error, no session | error shown, no session | PASS |
+| COF-AUTH-003 | Correct OTP verifies and enters setup | setup/company | setup/company | PASS |
+| COF-AUTH-004 | Expired/used OTP rejected | 400 | NOT RUN | NOT RUN |
+| COF-AUTH-005 | Password recovery | email + reset | NOT RUN | NOT RUN |
+| COF-ONB-001 | Company step required fields | Continue disabled until filled | disabled | PASS |
+| COF-ONB-002 | Vertical selection persists | Café label + coffee categories | coffee defaults | PASS |
+| COF-ONB-003 | Questions step defaults | one store / just me | defaults | PASS |
+| COF-ONB-004 | Plan step → Starter checkout | activation screen | activation screen | PASS |
+| COF-ONB-005 | Mock payment activates workspace | dashboard | dashboard | PASS |
+| COF-ONB-006 | Seeded categories and samples | Coffee/Tea/Bakery/Cold drinks + 3 items | present | PASS |
+| COF-ONB-007 | Guide "Create your workspace" matches UI | matches | not audited | NOT RUN |
+| COF-POS-001 | Add 2× Latte + 1× Cappuccino | subtotal 7.00, tax 0.70, total 7.70 | exact | PASS |
+| COF-POS-002 | Cash tender completes sale | paid order, stock −2/−1 | exact | PASS |
+| COF-POS-003 | Post-sale UI stays responsive | responsive | first sale froze, second fine | SUSPECT → BUG-003 |
+| COF-POS-004 | Discount % | total reduced correctly | NOT RUN | NOT RUN |
+| COF-POS-005 | Split/mixed tender | two payments sum to total | NOT RUN | NOT RUN |
+| COF-POS-006 | Hold / resume order | cart restored | NOT RUN | NOT RUN |
+| COF-POS-007 | Barcode/SKU scan lookup | item added | NOT RUN | NOT RUN |
+| COF-POS-008 | Variants & modifiers (coffee pack) | price delta applied | NOT RUN | NOT RUN |
+| COF-ORD-001 | Orders list shows paid orders and filters | 2 orders, totals | correct | PASS |
+| COF-ORD-002 | Full refund restores stock | status refunded, stock restored | exact | PASS |
+| COF-ORD-003 | Refund modal a11y | named controls | unnamed +/− | FAIL → BUG-004 |
+| COF-ORD-004 | Void paid order | approval/void path | NOT RUN | NOT RUN |
+| COF-INV-001 | Opening stock valuation | 46.00 | 46.00 | PASS |
+| COF-INV-002 | Sale decrements on-hand | 18/19/20 | exact | PASS |
+| COF-INV-003 | Adjust / restock / transfer | movement recorded | NOT RUN | NOT RUN |
+| COF-REP-001 | Gross sales pre-tax | 8.50 | 8.50 | PASS |
+| COF-REP-002 | Margin by product/category | 8.50/3.30/5.20, 61.2% | exact | PASS |
+| COF-REP-003 | Net after refunds after full refund | -6.05 | 0.00 | **FAIL → BUG-001** |
+| COF-REP-004 | CSV export matches screen | identical figures | NOT RUN | NOT RUN |
+| COF-SET-001 | Tax rate change applies to next sale | new rate | NOT RUN | NOT RUN |
+| COF-TEAM-001 | Invite staff + role restriction | restricted views | NOT RUN | NOT RUN |
+| COF-BIL-001 | Plan limits enforced | 300 tx free cap | NOT RUN | NOT RUN |
+
+## Restaurant (`RES`)
+
+Tenant `QA Restaurant 1207` / store `QA Restaurant Main` / Starter.
+
+| ID | Scenario | Expected | Actual | Status |
+|---|---|---|---|---|
+| RES-ONB-001 | Signup + email verification | verify → setup | verify → setup | PASS |
+| RES-ONB-002 | Vertical selection | restaurant packs | Floor + Kitchen appear, no trade-ins | PASS |
+| RES-ONB-003 | Dine-in option honoured | tables pack on | Floor/Kitchen visible | PASS |
+| RES-ONB-004 | Plan activation | workspace | workspace | PASS |
+| RES-ONB-005 | Onboarding includes tables step | guided tables setup | only "first sale"; empty floor | **FAIL → BUG-010** |
+| RES-TBL-001 | Empty Floor pointer | explains where to add tables | correct text | PASS |
+| RES-TBL-002 | Create area | persisted | Ground floor | PASS |
+| RES-TBL-003 | Create table with seats | T1, 4 seats | exact | PASS |
+| RES-TBL-004 | Floor tile reflects ticket | occupied, items, total | 5 items · $10.45 | PASS |
+| RES-POS-001 | Dine-in preselected from floor | Dine-in + T1 + seats | S1–S4 shown | PASS |
+| RES-POS-002 | Ticket totals | 9.50 / 0.95 / 10.45 | exact | PASS |
+| RES-POS-003 | Hold ticket | modal 5 items / 10.45 | exact | PASS |
+| RES-KIT-001 | Kitchen board shows ticket | T1, lines, quantities | exact | PASS |
+| RES-KIT-002 | Course badge when unassigned | "No course" | "OTHER" | FAIL → BUG-009 |
+| RES-TKT-001 | Ticket drawer actions | split/merge/move/serve/seat/course | present | PASS |
+| RES-TKT-002 | Split / merge / move execution | correct tickets | NOT RUN | NOT RUN |
+| RES-TKT-003 | Fire by course / mark served | status transitions | NOT RUN | NOT RUN |
+| RES-POS-004 | Resume held table ticket | cart restored, table kept | restored, T1 retained | PASS |
+| RES-ORD-001 | Settle dine-in ticket | paid, dine_in, table set, table freed | paid / dine_in / table_id / available | PASS |
+| RES-INV-001 | Ticket stock decrement | 14 / 18 / 28 | exact | PASS |
+| RES-ORD-002 | Held row consumed on settle | 0 held | 0 | PASS |
+| RES-POS-005 | Post-sale responsiveness with auto-print off | responsive | responsive | PASS |
+| RES-POS-006 | Auto-print default opens blocking dialog | documented kiosk behaviour | native dialog blocks tab | ENV → BUG-003 |
+| RES-DEL-001 | Delivery board transitions | dispatch → delivered | NOT RUN | NOT RUN |
+| RES-QR-001 | QR-at-table ordering | token order lands on board | NOT RUN | NOT RUN |
+| RES-REP-001 | Dine-in revenue in reports | 10.45 | NOT RUN | NOT RUN |
+
+## Mart (`MAR`)
+
+Tenant `QA Mart 1207` / store `QA Mart Main` / Starter.
+
+| ID | Scenario | Expected | Actual | Status |
+|---|---|---|---|---|
+| MAR-ONB-001 | Onboarding + Mart vertical | mart defaults | done | PASS |
+| MAR-ONB-002 | Weight/batches answers persist | capabilities include both | persisted | PASS |
+| MAR-INV-001 | Seed valuation | 46.80 | 46.80 | PASS |
+| MAR-PROD-001 | Create kg product | price/cost/stock saved | QA Bananas 10 kg | PASS |
+| MAR-PROD-002 | Potential margin | 10 × 0.70 = 7.00 | 7.00 | PASS |
+| MAR-BAT-001 | Add batches to existing stock | allocates, not adds | 6 + 4 = 10 on hand | PASS |
+| MAR-BAT-002 | Batch with expiry | expiry saved | BAN-B 2026-12-20 | PASS |
+| MAR-POS-001 | Sell 1.5 kg | 2.25 / 0.23 / 2.48 | exact | PASS |
+| MAR-POS-002 | Stock after weight sale | 8.5 | 8.5 | PASS |
+| MAR-BAT-003 | FEFO consumption | earliest expiry first | BAN-B 4→2.5, BAN-A 6 | PASS |
+| MAR-POS-003 | Barcode scan lookup | item added | NOT RUN | NOT RUN |
+| MAR-INV-002 | Expiry alert near date | alert shown | NOT RUN | NOT RUN |
+| MAR-PROD-003 | Variants from mart pack | variant sale | NOT RUN | NOT RUN |
+| MAR-REP-001 | Reports include weight sales | 2.48 | NOT RUN | NOT RUN |
+
+## Electronics (`ELE`)
+
+Tenant `QA Electronics 1207` / store `QA Electronics Main` / Starter.
+
+| ID | Scenario | Expected | Actual | Status |
+|---|---|---|---|---|
+| ELE-ONB-001 | Onboarding + Electronics vertical | serials pack | Trade-ins + Manage serials appear | PASS |
+| ELE-PROD-001 | Create serial-tracked product | saved | QA Phone X, 2 units | PASS |
+| ELE-PROD-002 | Opening stock without serials | clear behaviour | stock silently 0, no warning | FAIL → BUG-011 |
+| ELE-SER-001 | Add serials with warranty | units in stock | 2 in stock, 12/12 months | PASS |
+| ELE-POS-001 | Serialized sale | pick exact unit | picker listed both units | PASS |
+| ELE-POS-002 | Totals | 300 / 30 / 330 | exact | PASS |
+| ELE-SER-002 | Unit marked sold + linked | sold, order item set | exact | PASS |
+| ELE-SER-003 | Customer warranty starts at sale | 12 months from sale | 360-day year | FAIL → BUG-012 |
+| ELE-SER-004 | Remaining unit untouched | 1 in stock | 1 | PASS |
+| ELE-WAR-001 | Warranty claim lifecycle | file → decide → resolve | NOT RUN | NOT RUN |
+| ELE-CON-001 | Condition grading + report | grade saved | NOT RUN | NOT RUN |
+| ELE-TRN-001 | Trade-in / buyback credit | credit applied at POS | NOT RUN | NOT RUN |
+| ELE-TRN-002 | Buyback creates stock | unit added | NOT RUN | NOT RUN |
+| ELE-REP-001 | Condition / trade-in reports | correct totals | NOT RUN | NOT RUN |
+
+## Shop (`SHP`)
+
+Tenant `QA Shop 1207` / store `QA Shop Main` / Starter.
+
+| ID | Scenario | Expected | Actual | Status |
+|---|---|---|---|---|
+| SHP-ONB-001 | Onboarding + General retail | barcode+variants | done | PASS |
+| SHP-ONB-002 | Capability-driven nav | no Floor/Kitchen/Deliveries/Trade-ins | exactly absent | PASS |
+| SHP-POS-001 | Sell 2 T-shirts | 10.00 / 1.00 / 11.00 | exact | PASS |
+| SHP-INV-001 | Stock after sale | 10 | 10 | PASS |
+| SHP-POS-002 | Variant sale | size/colour | NOT RUN | NOT RUN |
+| SHP-POS-003 | Barcode scan | item added | NOT RUN | NOT RUN |
+
+## General (`GEN`)
+
+**BLOCKED — not executed.** The fifth registration in the hour hit the public
+`/auth/register` limit (`AUTH_REGISTER_RATE_LIMIT_PER_HOUR=5`, HTTP 429 with
+`Retry-After: 60`). That is the abuse control working as designed; the General
+tenant was not created. General is the core-only engine already exercised by
+the Shop tenant, so no unique surface is left untested, but the category itself
+remains NOT RUN and must not be counted as passing.
+
