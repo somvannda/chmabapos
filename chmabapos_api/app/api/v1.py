@@ -621,6 +621,39 @@ async def serial_stock_counts(
     return by_product, by_variant
 
 
+async def serial_stock_counts_for_company(
+    db: AsyncSession,
+    store_id: UUID,
+    company_id: UUID,
+) -> tuple[dict[UUID, Decimal], dict[UUID, Decimal]]:
+    """Batched serial stock for every product in a company.
+
+    The catalogue and inventory views need counts for many products at once; an
+    ``IN (product ids)`` list overflows Postgres' parameter limit at scale, so
+    this joins the company instead.
+    """
+    rows = (
+        await db.execute(
+            select(ProductSerial.product_id, ProductSerial.variant_id, func.count(ProductSerial.id))
+            .join(Product, Product.id == ProductSerial.product_id)
+            .where(
+                Product.company_id == company_id,
+                ProductSerial.status == "in_stock",
+                or_(ProductSerial.store_id == store_id, ProductSerial.store_id.is_(None)),
+            )
+            .group_by(ProductSerial.product_id, ProductSerial.variant_id)
+        )
+    ).all()
+    by_product: dict[UUID, Decimal] = {}
+    by_variant: dict[UUID, Decimal] = {}
+    for product_id, variant_id, count in rows:
+        units = Decimal(count)
+        by_product[product_id] = by_product.get(product_id, Decimal("0")) + units
+        if variant_id:
+            by_variant[variant_id] = by_variant.get(variant_id, Decimal("0")) + units
+    return by_product, by_variant
+
+
 async def serial_tracking_balances_match(db: AsyncSession, store_id: UUID, product: Product) -> bool:
     """Whether every balance unit is already backed by an in-stock serial.
 
@@ -4664,22 +4697,30 @@ async def list_products(
         query = query.where(Product.category_id == category_id)
     products = (await db.execute(query)).scalars().all()
     product_ids = [product.id for product in products]
-    balances_result = await db.execute(select(InventoryBalance).where(InventoryBalance.store_id == context.store.id, InventoryBalance.product_id.in_(product_ids))) if product_ids else None
-    balances = {balance.product_id: balance for balance in balances_result.scalars().all()} if balances_result else {}
+    # Load balances and variants for the store/company instead of by an
+    # `IN (every product id)` list: at ~32k products that list exceeds
+    # Postgres' bind-parameter limit and the catalogue returns 500.
+    balance_rows = (await db.execute(select(InventoryBalance).where(InventoryBalance.store_id == context.store.id))).scalars().all()
+    balances = {balance.product_id: balance for balance in balance_rows}
     variants_by_product: dict[UUID, list[ProductVariantRead]] = {}
     if product_ids:
-        variants = (await db.execute(select(ProductVariant).where(ProductVariant.product_id.in_(product_ids)).order_by(ProductVariant.position, ProductVariant.name))).scalars().all()
-        variant_ids = [variant.id for variant in variants]
-        variant_balances = {balance.variant_id: balance for balance in (await db.execute(select(VariantInventoryBalance).where(VariantInventoryBalance.store_id == context.store.id, VariantInventoryBalance.variant_id.in_(variant_ids)))).scalars().all()} if variant_ids else {}
+        variants = (
+            await db.execute(
+                select(ProductVariant)
+                .join(Product, Product.id == ProductVariant.product_id)
+                .where(Product.company_id == context.membership.company_id)
+                .order_by(ProductVariant.position, ProductVariant.name)
+            )
+        ).scalars().all()
+        variant_balance_rows = (await db.execute(select(VariantInventoryBalance).where(VariantInventoryBalance.store_id == context.store.id))).scalars().all()
+        variant_balances = {balance.variant_id: balance for balance in variant_balance_rows}
         for variant in variants:
             variants_by_product.setdefault(variant.product_id, []).append(variant_read(variant, variant_balances.get(variant.id)))
     reads = [product_read(product, balances.get(product.id), variants_by_product.get(product.id, [])) for product in products]
-    # Serial-tracked stock is what the serial list says it is. Deriving it here
-    # keeps the catalogue badge and the serial modal from ever disagreeing,
-    # even if a balance was written without a matching unit.
-    tracked_ids = [product.id for product in products if product.track_serials]
-    if tracked_ids:
-        serial_by_product, serial_by_variant = await serial_stock_counts(db, context.store.id, tracked_ids)
+    # Serial-tracked stock is what the serial list says it is. One grouped query
+    # for the company keeps the catalogue badge and the serial modal in agreement.
+    if any(product.track_serials for product in products):
+        serial_by_product, serial_by_variant = await serial_stock_counts_for_company(db, context.store.id, context.membership.company_id)
         for read in reads:
             if not read.track_serials:
                 continue
@@ -7371,7 +7412,46 @@ async def inventory_for_product(db: AsyncSession, store_id: UUID, product: Produ
 @router.get("/inventory", response_model=list[InventoryRead], tags=["inventory"])
 async def list_inventory(context: StoreContext = Depends(get_store_context), db: AsyncSession = Depends(get_db), low_stock: bool = False) -> list[InventoryRead]:
     products = (await db.execute(select(Product).where(Product.company_id == context.membership.company_id, Product.is_active.is_(True)).order_by(Product.name))).scalars().all()
-    inventory = [await inventory_for_product(db, context.store.id, product) for product in products]
+    # Batch the per-product data instead of one query per row (N+1): at 1k
+    # products the loop below took ~0.5s, at 50k ~25s.
+    balance_rows = (await db.execute(select(InventoryBalance).where(InventoryBalance.store_id == context.store.id))).scalars().all()
+    balances = {balance.product_id: balance for balance in balance_rows}
+    variant_rows_all = (
+        await db.execute(
+            select(ProductVariant)
+            .join(Product, Product.id == ProductVariant.product_id)
+            .where(Product.company_id == context.membership.company_id)
+            .order_by(ProductVariant.position, ProductVariant.name)
+        )
+    ).scalars().all()
+    variants_by_product: dict[UUID, list[ProductVariant]] = defaultdict(list)
+    for variant in variant_rows_all:
+        variants_by_product[variant.product_id].append(variant)
+    variant_balance_rows = (await db.execute(select(VariantInventoryBalance).where(VariantInventoryBalance.store_id == context.store.id))).scalars().all()
+    variant_balances = {balance.variant_id: balance for balance in variant_balance_rows}
+    serial_by_product: dict[UUID, Decimal] = {}
+    serial_by_variant: dict[UUID, Decimal] = {}
+    if any(product.track_serials for product in products):
+        serial_by_product, serial_by_variant = await serial_stock_counts_for_company(db, context.store.id, context.membership.company_id)
+    inventory: list[InventoryRead] = []
+    for product in products:
+        balance = balances.get(product.id)
+        on_hand = balance.on_hand if balance else Decimal("0")
+        reorder_point = balance.reorder_point if balance else 10
+        variant_rows: list[InventoryVariantRead] = []
+        product_variants = variants_by_product.get(product.id, [])
+        if product_variants:
+            for variant in product_variants:
+                variant_balance = variant_balances.get(variant.id)
+                variant_on_hand = variant_balance.on_hand if variant_balance else Decimal("0")
+                if product.track_serials:
+                    variant_on_hand = serial_by_variant.get(variant.id, Decimal("0"))
+                variant_reorder = variant_balance.reorder_point if variant_balance else 10
+                variant_rows.append(InventoryVariantRead(variant_id=variant.id, name=variant.name, sku=variant.sku, on_hand=float(variant_on_hand), reorder_point=variant_reorder, status=stock_state(variant_on_hand, variant_reorder), price=variant.price, cost_price=variant.cost_price))
+            on_hand = sum((Decimal(str(row.on_hand)) for row in variant_rows), Decimal("0"))
+        elif product.track_serials:
+            on_hand = serial_by_product.get(product.id, Decimal("0"))
+        inventory.append(InventoryRead(store_id=context.store.id, product_id=product.id, product_name=product.name, sku=product.sku, price=product.price, cost_price=product.cost_price, on_hand=float(on_hand), reorder_point=reorder_point, status=stock_state(on_hand, reorder_point), updated_at=balance.updated_at if balance else product.updated_at, track_serials=product.track_serials, image=product.image, variants=variant_rows))
 
     def effective_status(item: InventoryRead) -> str:
         # on_hand already reflects summed variant stock for variant products,
@@ -11324,7 +11404,20 @@ async def report_summary(
     refund_agg = await db.execute(select(func.coalesce(func.sum(Refund.total), 0), func.count(Refund.id)).where(Refund.store_id == context.store.id, Refund.created_at >= start_at, Refund.created_at < end_at))
     refund_total, refund_count = refund_agg.one()
     refund_total = Decimal(str(refund_total))
-    net_after_refunds = (net - refund_total).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP) if net > refund_total else Decimal("0.00")
+    # A fully refunded order leaves the `paid` set above, so its revenue must be
+    # added back before refunds are subtracted; otherwise the same money is
+    # removed twice. Refunds of orders paid in an earlier period are allowed to
+    # make this negative - that is the real cash position, not zero.
+    refunded_revenue = await db.scalar(
+        select(func.coalesce(func.sum(Order.total), 0)).where(
+            Order.store_id == context.store.id,
+            Order.status == "refunded",
+            func.coalesce(Order.paid_at, Order.created_at) >= start_at,
+            func.coalesce(Order.paid_at, Order.created_at) < end_at,
+        )
+    )
+    refunded_revenue = Decimal(str(refunded_revenue))
+    net_after_refunds = (net + refunded_revenue - refund_total).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     trade_in_agg = await db.execute(select(func.coalesce(func.sum(TradeIn.assessed_value), 0), func.count(TradeIn.id)).where(TradeIn.store_id == context.store.id, TradeIn.status == "accepted", TradeIn.created_at >= start_at, TradeIn.created_at < end_at))
     trade_in_value, trade_in_count = trade_in_agg.one()
     trade_in_value = Decimal(str(trade_in_value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
@@ -12085,7 +12178,22 @@ async def consolidated_report(
         per_store_refunds_total[refund.store_id] += amount
         per_store_refunds_count[refund.store_id] += 1
     refund_count = len(refund_rows)
-    net_after_refunds = (net - refund_total).quantize(quantum, rounding=ROUND_HALF_UP) if net > refund_total else Decimal("0.00")
+    # Same correction as the single-store summary: add back fully refunded
+    # orders that dropped out of the paid set, then subtract refunds once.
+    refunded_orders = (
+        await db.execute(
+            select(Order).where(
+                Order.store_id.in_(store_scope),
+                Order.status == "refunded",
+                func.coalesce(Order.paid_at, Order.created_at) >= start_at,
+                func.coalesce(Order.paid_at, Order.created_at) < end_at,
+            )
+        )
+    ).scalars().all()
+    refunded_revenue = Decimal("0.00")
+    for order in refunded_orders:
+        refunded_revenue += await to_base(order.total, order.currency_code, revenue_at(order), order.company_base_rate)
+    net_after_refunds = (net + refunded_revenue - refund_total).quantize(quantum, rounding=ROUND_HALF_UP)
     return ConsolidatedReportRead(
         from_date=start_date,
         to_date=end_date,
@@ -12255,6 +12363,10 @@ async def list_shifts(context: StoreContext = Depends(get_store_context), db: As
 @router.get("/shifts/open", response_model=ShiftRead | None, tags=["shifts"])
 async def get_open_shift(context: StoreContext = Depends(get_store_context), db: AsyncSession = Depends(get_db)) -> ShiftRead | None:
     shift = (await db.execute(select(Shift).where(Shift.store_id == context.store.id, Shift.user_id == context.user.id, Shift.status == "open"))).scalar_one_or_none()
+    if shift:
+        # Live totals: the stored row is only written at close, so a shift read
+        # mid-service used to report 0.00 sales and a 0.00 expected drawer.
+        await apply_shift_totals(db, shift, now_utc())
     return shift_read(shift, context.user.full_name) if shift else None
 
 
