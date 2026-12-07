@@ -77,7 +77,9 @@ Tenant `QA Restaurant 1207` / store `QA Restaurant Main` / Starter.
 | RES-DEL-001 | Delivery create → assign → out → delivered | board states + delivered_at | none→assigned→out_for_delivery→delivered, driver set | PASS |
 | RES-DEL-002 | Failed delivery | status failed, no delivered_at | failed, delivered_at null | PASS |
 | RES-DEL-003 | Delivery sale decrements stock | Lok Lak −1, Spring Rolls −1 | 14→13, 19→18 | PASS |
-| RES-QR-001 | QR-at-table ordering | token order lands on board | NOT RUN | NOT RUN |
+| RES-QR-001 | QR-at-table ordering | token order lands on board | held ticket T1, source qr, open, unpaid | PASS |
+| RES-QR-002 | Public order status | total/status by public token | total 3.85, open, unpaid | PASS |
+| RES-QR-003 | Ordering disabled by default | clear refusal | 404 "Online ordering is not available" | PASS |
 | RES-REP-001 | Dine-in revenue in reports | 10.45 | NOT RUN | NOT RUN |
 
 ## Mart (`MAR`)
