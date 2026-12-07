@@ -176,6 +176,20 @@ Order 1.50 + 10% = 1.65 USD, rate 4100 KHR/USD, tender 6765 KHR.
 
 Tax-inclusive run: subtotal 1.50, tax 0.14, total 1.50.
 
+## Scenario SHP-FIN-002 — Variant pricing and stock
+
+Small 10.00 (stock 3), Medium 12.00 (stock 2). Sell 2 Medium.
+
+| Figure | Expected | App/DB | Result |
+|---|---|---|---|
+| Subtotal | 24.00 | 24.00 | PASS |
+| Tax 10% | 2.40 | 2.40 | PASS |
+| Total | 26.40 | 26.40 | PASS |
+| COGS (2 × 4.50) | 9.00 | 9.00 in order line cost | PASS |
+| Medium on hand | 0 | 0 | PASS |
+| Small on hand | 3 | 3 | PASS |
+| Oversell Medium | rejected | 409 insufficient stock | PASS |
+
 ## Open reconciliation gaps
 
 - Discounts, tips, split/mixed tenders, multi-currency, partial refunds.

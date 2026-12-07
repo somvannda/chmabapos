@@ -181,6 +181,9 @@ Tenant `QA Shop 1207` / store `QA Shop Main` / Starter.
 | SHP-INV-001 | Stock after sale | 10 | 10 | PASS |
 | SHP-POS-002 | Variant sale | size/colour | NOT RUN | NOT RUN |
 | SHP-POS-003 | Barcode scan | item added | NOT RUN | NOT RUN |
+| SHP-VAR-001 | Create variants with stock | S/M with 3/2 | exact | PASS |
+| SHP-VAR-002 | Sell 2 Medium at 12.00 | 24.00 + 2.40 tax | 26.40, line shows Medium | PASS |
+| SHP-VAR-003 | Oversell empty variant | rejected | 409 "Insufficient stock … Medium" | PASS |
 
 ## General (`GEN`)
 
