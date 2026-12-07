@@ -9,6 +9,39 @@ guide leave the business operable), Clarity, Sequence. 1–5 each.
 
 ## Audited
 
+### Electronics → `build-a-serial-tracked-catalogue`
+
+Walked the product/serial creation path on the live electronics tenant.
+
+| Criterion | Score | Notes |
+|---|---|---|
+| Accuracy | 3/5 | Steps 1 and 2 match the product form and the serials modal, except step 2 says **"Set unit cost"** — the Add-serials modal has only serial/IMEI, supplier and customer warranty months, and a condition block. There is no unit-cost field, so manually added serials end with `cost_price = NULL`. |
+| Completeness | 3/5 | No warning that the "Opening stock" field is ignored when serial tracking is on (BUG-011). A reader can save stock that the register never sells. |
+| Clarity | 5/5 | Short, ordered, unambiguous. |
+| Sequence | 4/5 | Model → units → variants is right; the missing cost step breaks the margin chain later. |
+
+**Defect GDE-002 (Medium):** the guide instructs "Set unit cost" where the UI offers
+no such input. This is the documentation half of BUG-013: units enter stock with no
+cost, and the sale then borrows a cost from an unrelated layer. Fix either the UI
+(add cost to the Add-serials form) or the guide (point to the purchase receipt as
+the only cost source), and state the warranty start rule.
+
+### Mart → `receive-stock-and-track-expiry`
+
+Read against the verified mart behaviour; PO receiving was exercised on the
+electronics tenant, where the receive modal exposes quantity and serial/IMEI only.
+
+| Criterion | Score | Notes |
+|---|---|---|
+| Accuracy | 3/5 | "Add batch and expiry on receipt" could not be confirmed: the receive modal we used has no batch/expiry input, and batches are managed separately under Products → Manage batches. Needs a mart-specific receive test before scoring higher. |
+| Completeness | 3/5 | Does not explain that adding a batch **allocates existing stock** rather than increasing it (verified: 6 + 4 batches on 10 units kept stock at 10). A reader can easily double-count. |
+| Clarity | 4/5 | Clear headings and weekly expiry-check habit. |
+| Sequence | 4/5 | Suppliers → PO → batches → reorder is sensible. |
+
+**Defect GDE-003 (Medium, to confirm):** "Add batch and expiry on receipt" and
+"Adjust expired stock with a reason" need a mart PO-receive walkthrough; the batch
+allocation semantics must be stated explicitly.
+
 ### Restaurant → `create-your-restaurant-workspace`
 
 Walked against the live restaurant tenant while onboarding.
