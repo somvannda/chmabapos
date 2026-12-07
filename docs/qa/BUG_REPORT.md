@@ -223,3 +223,14 @@ No application code has been changed by this program.
   the split.
 - **Recommendation:** persist each tender (or a JSON breakdown in `metadata`) and
   aggregate from it.
+
+## BUG-017 — Order API response omits loyalty award/redemption
+
+- **Severity:** Low (API completeness)
+- **Status:** Confirmed
+- **Evidence:** `orders.loyalty_awarded` and `orders.redeemed_points` are stored
+  correctly (1, 3, 0 and 0, 0, 3 across three orders), but `POST /orders` and
+  `GET /orders/{id}` return `null` for both fields.
+- **Impact:** clients cannot confirm points from the order payload; the UI has to
+  re-read the customer. Any integration (receipts, analytics) loses the link.
+- **Recommendation:** expose both fields in `OrderRead`.

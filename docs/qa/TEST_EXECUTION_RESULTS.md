@@ -37,7 +37,7 @@ SUSPECT = one observation, needs reproduction. NOT RUN / BLOCKED = never counts 
 | COF-ORD-004 | Void paid order | approval/void path | NOT RUN | NOT RUN |
 | COF-INV-001 | Opening stock valuation | 46.00 | 46.00 | PASS |
 | COF-INV-002 | Sale decrements on-hand | 18/19/20 | exact | PASS |
-| COF-INV-003 | Adjust / restock / transfer | movement recorded | NOT RUN | NOT RUN |
+| COF-INV-003 | Adjust / restock / transfer | movements recorded | adjust via approval, transfer −10/+10 correct | PASS |
 | COF-INV-004 | Concurrent oversell guard | 5 units, 10 parallel orders | 5 paid, 5 × 409, on hand 0 | PASS |
 | COF-REP-001 | Gross sales pre-tax | 8.50 | 8.50 | PASS |
 | COF-REP-002 | Margin by product/category | 8.50/3.30/5.20, 61.2% | exact | PASS |
@@ -82,6 +82,7 @@ Tenant `QA Restaurant 1207` / store `QA Restaurant Main` / Starter.
 | RES-ORD-001 | Settle dine-in ticket | paid, dine_in, table set, table freed | paid / dine_in / table_id / available | PASS |
 | RES-ORD-002 | Partial refund (1 of 2 Spring Rolls) | refund 2.20, stock +1 | 2.20, 18→19 | PASS |
 | RES-ORD-003 | Reports after partial refund | gross 10.50, net 11.55, refunds 2.20, net after 9.35 | exact | PASS |
+| RES-ORD-004 | Cancel paid order under approval | 202 pending, then cancelled + stock back | cancelled, 9→10 | PASS |
 | RES-INV-001 | Ticket stock decrement | 14 / 18 / 28 | exact | PASS |
 | RES-ORD-002 | Held row consumed on settle | 0 held | 0 | PASS |
 | RES-POS-005 | Post-sale responsiveness with auto-print off | responsive | responsive | PASS |
@@ -93,6 +94,13 @@ Tenant `QA Restaurant 1207` / store `QA Restaurant Main` / Starter.
 | RES-RSV-001 | Reservation create/seat/delete | booked → seated → deleted | exact | PASS |
 | RES-NOT-001 | Email receipt with no address | clear refusal | 400 "no customer email" | PASS |
 | RES-NOT-002 | Email receipt to customer | delivered | 200, MailHog "Your receipt for CHM-000008" | PASS |
+| RES-NOT-003 | Receipt content | item, subtotal, tax, total | Iced Tea 1.00, tax 0.10, total 1.10 | PASS |
+| RES-NOT-004 | Refund notification email | sent with amount/order | "Refund processed · CHM-000009", USD 3.85 | PASS |
+| RES-INV-003 | Manager stock write-off under approval | 202 pending, then executes | 26→20 approved, movement recorded | PASS |
+| ELE-INV-002 | Adjust a serial-tracked product's balance | rejected | 400 "Add or remove a serial unit instead" | PASS |
+| RES-LOY-001 | Earn loyalty points | 1 pt per USD | 3.85 order → 3 points, customer 1→4 | PASS |
+| RES-LOY-002 | Redeem points | 3 pts = 3.00 off, tax on net | subtotal 3.50, discount 3.00, tax 0.05, total 0.55 | PASS |
+| RES-LOY-003 | Order API exposes loyalty | awarded/redeemed returned | stored in DB, null in response | FAIL (low) → BUG-017 |
 | RES-POS-006 | Auto-print default opens blocking dialog | documented kiosk behaviour | native dialog blocks tab | ENV → BUG-003 |
 | RES-DEL-001 | Delivery create → assign → out → delivered | board states + delivered_at | none→assigned→out_for_delivery→delivered, driver set | PASS |
 | RES-DEL-002 | Failed delivery | status failed, no delivered_at | failed, delivered_at null | PASS |
@@ -186,7 +194,7 @@ changed.
 | PUR-PO-002 | Receive with serials | stock +2, serials in stock | 1 → 3, both serials | PASS |
 | PUR-PO-003 | Purchase movement cost | 2 @ 210 | exact | PASS |
 | PUR-PO-004 | Partial receive | remaining open | 2 of 3 → partially_received, then received | PASS |
-| PUR-PO-005 | Cancel / delete PO | guarded | NOT RUN | NOT RUN |
+| PUR-PO-005 | Cancel / delete PO | cancelled, stock unchanged | cancelled, 200 delete, stock 15→15 | PASS |
 | PUR-VAL-001 | Weighted-average valuation after receipt | 27.50 | card shows 26.00 (product cost) | FAIL → BUG-014 |
 
 
