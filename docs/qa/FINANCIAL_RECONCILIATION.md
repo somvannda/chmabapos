@@ -164,6 +164,18 @@ Product with **5 units**, ten orders of 1 unit fired in parallel.
 | Rejected orders | 5 | 5 × 409 | PASS |
 | On hand after | 0, never negative | 0.0 | PASS |
 
+## Scenario COF-FIN-006 — Multi-currency tender
+
+Order 1.50 + 10% = 1.65 USD, rate 4100 KHR/USD, tender 6765 KHR.
+
+| Figure | Expected | App/DB | Result |
+|---|---|---|---|
+| Converted tender | 1.65 USD | 1.65 | PASS |
+| Stored payment | cash, USD 1.65 | exact | PASS |
+| Overpay 8200 KHR | paid, change in KHR | paid | PASS |
+
+Tax-inclusive run: subtotal 1.50, tax 0.14, total 1.50.
+
 ## Open reconciliation gaps
 
 - Discounts, tips, split/mixed tenders, multi-currency, partial refunds.

@@ -14,7 +14,7 @@ defects remain open.
 | Business categories onboarded through the real UI | 6 / 6 |
 | Vertical-specific surfaces | Floor/Kitchen (restaurant), trade-ins (electronics), batches/FEFO (mart), weight selling (mart), barcode/variants (shop), core (general) |
 | Executed checks recorded | ≈130 (plus 37 guides read and scored) |
-| Findings logged | 33 (1 closed: BUG-003) |
+| Findings logged | 35 (1 closed: BUG-003) |
 | Setup guides audited | 37 / 37 (average accuracy 4.0/5) |
 | Data-volume probe | up to 10,000 products |
 
@@ -54,29 +54,33 @@ defects remain open.
 5. **BUG-010 / GDE-001** — restaurant onboarding never routes the owner to tables;
    the workspace guide names a nav item that does not exist.
 6. **PERF-001 (Medium)** — `/inventory` takes ~5 s at 10,000 products (N+1).
+7. **BUG-022 (Medium)** — a cash sale is not queued when the API is unreachable;
+   the register shows a raw "Failed to fetch"/502 and cannot complete the sale.
 
 ## What is proven working
 
 - Six-tenant isolation: swapped `store_id` never exposes another tenant; foreign
   order ids return 404.
-- Money: subtotal/tax/total, discounts, tips, COGS on normal sales, partial and
-  full refunds (except the net floor), loyalty earn/redeem, trade-in credit.
+- Money: subtotal/tax/total, tax-inclusive pricing, discounts, tips, KHR tender at
+  4100, COGS on normal sales, partial and full refunds (except the net floor),
+  loyalty earn/redeem, trade-in credit, deposit → pending pickup → collect.
 - Stock: decrement on sale, refund restore, FEFO batches, transfers, PO receipt,
   partial receiving, concurrent oversell guard (5/5), serial in/out of stock.
 - Workflows: dine-in ticket → kitchen → split/merge/fire/serve → settle; delivery
   dispatch incl. failure; QR-at-table; storefront online ticket; approvals for
-  refunds, stock write-offs and paid-order cancellation.
+  refunds, stock write-offs and paid-order cancellation; service tickets.
 - Plans: Free 300-transaction cap exact, upgrade lifts it, scheduled downgrade,
-  store limits.
+  store limits, custom role CRUD.
 - Reports: sales, margin, category/product, refunds, trade-in, warranty cost,
   condition, consolidated across stores.
+- Admin: platform pages load and normal tokens are refused 403.
 
 ## Not executed / limitations
 
 - No real load test beyond 10k products; no concurrency beyond 10 parallel orders.
-- Offline mode, receipt printing/QZ, customer display, table QR scanning, paid
-  online checkout, custom roles, service tickets and pack-size variants were read
-  or skipped, not verified.
+- Receipt printing/QZ, customer display, table QR scanning, paid online checkout
+  and pack-size variants were read or skipped, not verified. Offline mode was
+  tested and failed (BUG-022).
 - Android and iOS were built by CI but not exercised on a device.
 - No destructive or production testing was performed; all data is in isolated
   `QA *` tenants with mock payments.

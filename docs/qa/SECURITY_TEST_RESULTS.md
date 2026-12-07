@@ -36,6 +36,7 @@ Suppliers views in the UI.
 | SEC-024 | Manager → change company profile | 403 | 403 | PASS |
 | SEC-025 | Manager → create store | 403 | 403 | PASS |
 | SEC-026 | Manager → invite staff | 403 | 403 | PASS |
+| SEC-027 | Normal user token → `/admin/overview` | 403 | 403 "Platform admin access required" | PASS |
 
 Cross-check: every swapped-store call returned data identical to the caller's own
 store (`coffee/own` == `coffee/foreign`; `elec/own` == `elec/foreign`), so no
