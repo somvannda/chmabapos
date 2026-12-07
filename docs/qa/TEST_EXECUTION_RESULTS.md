@@ -39,6 +39,10 @@ SUSPECT = one observation, needs reproduction. NOT RUN / BLOCKED = never counts 
 | COF-INV-002 | Sale decrements on-hand | 18/19/20 | exact | PASS |
 | COF-INV-003 | Adjust / restock / transfer | movements recorded | adjust via approval, transfer −10/+10 correct | PASS |
 | COF-INV-004 | Concurrent oversell guard | 5 units, 10 parallel orders | 5 paid, 5 × 409, on hand 0 | PASS |
+| COF-PROD-001 | Product validation | reject bad input | negative price/empty name/missing SKU 422; duplicate SKU 409 | PASS |
+| COF-PROD-002 | Duplicate customer | dedupe or warn | duplicate phone+email allowed silently | FAIL (low) → BUG-018 |
+| COF-ORD-005 | Over-refund | rejected with remaining qty | 409 "Only 1.000 … can be refunded" | PASS |
+| COF-ORD-006 | Inactive product order | rejected | 400 "One or more products are not available" | PASS |
 | COF-REP-001 | Gross sales pre-tax | 8.50 | 8.50 | PASS |
 | COF-REP-002 | Margin by product/category | 8.50/3.30/5.20, 61.2% | exact | PASS |
 | COF-REP-003 | Net after refunds after full refund | -6.05 | 0.00 | **FAIL → BUG-001** |

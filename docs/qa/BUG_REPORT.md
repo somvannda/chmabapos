@@ -234,3 +234,16 @@ No application code has been changed by this program.
 - **Impact:** clients cannot confirm points from the order payload; the UI has to
   re-read the customer. Any integration (receipts, analytics) loses the link.
 - **Recommendation:** expose both fields in `OrderRead`.
+
+## BUG-018 — Duplicate customers are accepted silently
+
+- **Severity:** Low (data quality)
+- **Status:** Confirmed
+- **Steps:** create a customer with phone `+855100000011` and email
+  `qa.dup@example.com`; repeat with the same phone and email.
+- **Expected:** 409, or a "possible duplicate" prompt / merge.
+- **Actual:** both return 201 and two separate customer records exist.
+- **Impact:** purchase history, loyalty points and statements split across
+  duplicates; cashiers cannot tell which record to use.
+- **Recommendation:** detect an exact phone/email match and return a duplicate
+  warning with an explicit "create anyway", or provide a merge action.
