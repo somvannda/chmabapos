@@ -44,7 +44,8 @@ SUSPECT = one observation, needs reproduction. NOT RUN / BLOCKED = never counts 
 | COF-REP-004 | CSV export matches screen | identical figures | NOT RUN | NOT RUN |
 | COF-SET-001 | Tax rate change applies to next sale | new rate | NOT RUN | NOT RUN |
 | COF-TEAM-001 | Invite staff + role restriction | restricted views | NOT RUN | NOT RUN |
-| COF-BIL-001 | Plan limits enforced | 300 tx free cap | NOT RUN | NOT RUN |
+| COF-BIL-001 | Plan limits enforced | 300 tx free cap | 300 OK, 301st 403 "Free plan transaction limit reached" | PASS |
+| COF-BIL-002 | Free plan feature set | refunds/roles/purchasing off | effective_plan capabilities correct | PASS |
 
 ## Restaurant (`RES`)
 
