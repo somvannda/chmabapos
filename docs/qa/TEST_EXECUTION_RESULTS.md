@@ -90,6 +90,9 @@ Tenant `QA Restaurant 1207` / store `QA Restaurant Main` / Starter.
 | RES-SHF-002 | Live open-shift totals | sales 3.85 during shift | 0.00 until close | **FAIL → BUG-015** |
 | RES-APP-001 | Manager refund under approval policy | 202 pending, nothing executed | 202 pending, order unchanged | PASS |
 | RES-APP-002 | Owner approves request | refund executes once | refund 3.85, order refunded, queue empty | PASS |
+| RES-RSV-001 | Reservation create/seat/delete | booked → seated → deleted | exact | PASS |
+| RES-NOT-001 | Email receipt with no address | clear refusal | 400 "no customer email" | PASS |
+| RES-NOT-002 | Email receipt to customer | delivered | 200, MailHog "Your receipt for CHM-000008" | PASS |
 | RES-POS-006 | Auto-print default opens blocking dialog | documented kiosk behaviour | native dialog blocks tab | ENV → BUG-003 |
 | RES-DEL-001 | Delivery create → assign → out → delivered | board states + delivered_at | none→assigned→out_for_delivery→delivered, driver set | PASS |
 | RES-DEL-002 | Failed delivery | status failed, no delivered_at | failed, delivered_at null | PASS |
