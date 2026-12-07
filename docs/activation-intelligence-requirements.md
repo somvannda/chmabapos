@@ -1,6 +1,6 @@
 # Activation Intelligence — Requirements & Delivery Plan
 
-Status: Proposed
+Status: Partially shipped — see §0.1
 Owners: Product (accountable), Engineering (delivery), Support/Ops (consumers)
 Companion: `docs/onboarding-activation-analytics-plan.md` (telemetry schema,
 funnel definitions, SDK, privacy). This document is the **requirements and
@@ -23,6 +23,56 @@ redacted evidence to produce a weekly, ranked list of friction points with
 citations, a draft hypothesis, a proposed flow change, and the experiment that
 would prove it. No AI output ships to merchants or to `main` without a human and
 a measured result.
+
+---
+
+## 0.1 Delivery status
+
+Last updated: 2026-12-07. The source of truth for behaviour is the code in
+`app/services/activation.py`, `journey_diagnostics.py`, `activation_ai.py`,
+`step_review*.py` and `apps/admin/src/App.jsx`.
+
+### Shipped (internal admin)
+
+| Area | What exists | PR |
+|---|---|---|
+| Cohort funnel | One **sign-up** cohort, 12 stages, monotonic counts. Platform staff, internal email domains and invited teammates are excluded. | #1114 |
+| Honest counts | `observed` vs `inferred` per stage; `stalled` is previous-stage scoped; `not_reached` is cohort scoped; `second_sale` is timed from the second paid order. | #1114 |
+| Uncertainty | A 95% Wilson interval per cohort share, a below-50 warning, and an explicit denominator on every row. | #1115 |
+| Snapshot trust | The digest and the step review are labelled **stale** when the live evidence hash differs from the stored `input_hash`; rules-based output no longer shows a fake confidence. | #1115, #1120 |
+| Wizard | The three setup screens are their own non-authoritative stages (`setup_company`, `setup_questions`, `setup_plan`). | #1117 |
+| Retention | `second_sale` has routes, a stalled list that excludes companies with two paid orders, and is ranked by the AI. | #1116 |
+| Dwell scope | Dwell is measured only where a merchant fills something in; the selling routes report zero samples. | #1119 |
+| Maturity | Sign-ups younger than 7 days are shown but are not counted as stalled. | #1121 |
+| Rescue list | `GET /admin/journeys/stalled`: workspaces with no paid sale, owner contact, stage and days, read from business rows. | #1118 |
+
+### Deferred
+
+- **Native client telemetry.** Only `apps/web` emits click, dwell and step
+  events. Android/iOS milestones arrive server-side, so their wizard rows are
+  `inferred`. A native collector is needed before "why" is complete.
+- **Breakdown dimensions** (vertical, plan, country, device, source). The funnel
+  is not grouped yet; at current volume every split is noise.
+- **Session Story, Theme Clustering, and the full Experiment Designer** (§4.4
+  B–E). Only the deterministic step review, the cited digest and *draft*
+  experiments exist.
+- **Merchant Rescue messaging.** The stalled list exists; generating and sending
+  stage-appropriate outreach is not wired.
+- **CSV export.** Deferred because the rescue list is PII and the funnel export
+  rule excludes PII.
+
+### Differences from the original spec worth knowing
+
+- The funnel is **12 stages**, not S0–S19. There is no landing/signup-form
+  instrumentation, no cart/checkout/payment stages, and no anonymous-to-user
+  stitching.
+- The minimum-cohort rule is a **warning**, not a hard stop: a small cohort is
+  shown with its interval and an explicit point-estimate note.
+- The friction score in §4.3 is not the literal implementation; ranking uses
+  abandonment, dwell on form routes, and the previous-stage stall rate. The
+  weights live in `activation_ai._rank_stages`.
+- The AI layer is behind `ACTIVATION_AI_ENABLED` and always falls back to
+  deterministic rules; nothing is applied automatically.
 
 ---
 
