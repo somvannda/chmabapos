@@ -22,19 +22,20 @@ cashiers. Those scenarios remain **NOT RUN**.
 Created in bulk through `POST /products` on a Starter tenant (1,000 in ~5.5 s),
 then sampled list endpoints (8–10 sequential reads).
 
-| Endpoint | 1 product | 1,000 products | 2,000 products |
-|---|---|---|---|
-| `GET /products` | 4.6 ms | **40.5 ms** (p95 106) | **109.9 ms** (p95 151.5) |
-| `GET /inventory` | 4.5 ms | **494 ms** (p95 540) | **1,034 ms** (p95 1,158) |
-| `GET /pos/search?q=sku` | — | 7.9 ms | 8.0 ms |
-| `GET /reports/summary` | 6.8 ms | 29 ms | — |
+| Endpoint | 1 product | 1,000 products | 2,000 products | 10,000 products |
+|---|---|---|---|---|
+| `GET /products` | 4.6 ms | **40.5 ms** | **109.9 ms** | **547–646 ms** |
+| `GET /inventory` | 4.5 ms | **494 ms** | **1,034 ms** | **4.9–5.1 s** |
+| `GET /pos/search?q=sku` | — | 7.9 ms | 8.0 ms | 18–21 ms |
+| `GET /reports/summary` | 6.8 ms | 29 ms | — | 28–30 ms |
 
 **PERF-001 (Medium): `/inventory` is O(n) in round-trips.** It doubles with the
-product count (0.49 s → 1.03 s), so a 10k-product catalogue would take roughly
-5 s and make the Inventory page unusable. Cause: `list_inventory` builds
+product count (0.49 s → 1.03 s → **~5 s at 10k**), so the Inventory page is
+effectively unusable at that catalogue size. Cause: `list_inventory` builds
 `[await inventory_for_product(db, ...) for product in products]` — one or more
-queries per product (N+1). Recommendation: load balances, variants and serial
-counts in bulk and paginate the endpoint; the catalogue and search paths are fine.
+queries per product (N+1). Catalogue reads also grow (0.55 s at 10k); search and
+reports stay fast. Recommendation: load balances, variants and serial counts in
+bulk and paginate `/inventory`.
 
 
 ## Lighthouse — POS page (`web`, desktop preset)
