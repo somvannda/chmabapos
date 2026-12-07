@@ -95,9 +95,24 @@ async def resolve_order_item_unit_cost(db: AsyncSession, order: Order, item: Ord
     product catalog cost. ``None`` means "unknown".
     """
     serials = list(item.serials or [])
-    serial_costs = [serial.cost_price for serial in serials if serial.cost_price is not None]
-    if serials and len(serial_costs) == len(serials) and item.quantity:
-        return (sum(serial_costs, Decimal("0")) / Decimal(item.quantity)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    if serials and item.quantity:
+        # A serialized line is costed from the units themselves. A unit without a
+        # receipt cost falls back to its own variant/product cost - never to a
+        # pooled stock layer, which may belong to a different unit (for example a
+        # cheap trade-in) and would overstate the margin on this sale.
+        known_costs = [serial.cost_price for serial in serials if serial.cost_price is not None]
+        missing = len(serials) - len(known_costs)
+        total = sum(known_costs, Decimal("0"))
+        if missing:
+            fallback: Decimal | None = None
+            if item.variant_id:
+                fallback = await db.scalar(select(ProductVariant.cost_price).where(ProductVariant.id == item.variant_id))
+            if fallback is None:
+                fallback = await db.scalar(select(Product.cost_price).where(Product.id == item.product_id))
+            if fallback is None:
+                return None
+            total += Decimal(fallback) * missing
+        return (total / Decimal(item.quantity)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     method = store.costing_method
     if method in ("fifo", "fefo"):
         batch_cost = await _batch_unit_cost(db, store.company_id, order.store_id, item.product_id, item.variant_id, item.quantity, method)

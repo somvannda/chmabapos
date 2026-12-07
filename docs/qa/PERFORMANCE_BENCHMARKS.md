@@ -43,6 +43,17 @@ batches, and paginate the catalogue.
 
 Search and reports remain usable at 50k (88–91 ms).
 
+## After the fix branch (50k products)
+
+| Endpoint | Before | After |
+|---|---|---|
+| `GET /products` | 500 error | **200, 2.1 s, 28 MB** |
+| `GET /inventory` | 24.7 s | **1.64 s, 16.8 MB** |
+
+The hard failure and the N+1 loop are gone. The responses are still whole-table
+payloads (28 MB / 17 MB), so pagination remains a follow-up for a 50k merchant;
+search and reports are unaffected.
+
 
 ## Lighthouse — POS page (`web`, desktop preset)
 
