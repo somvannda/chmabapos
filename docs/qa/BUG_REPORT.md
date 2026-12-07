@@ -261,3 +261,19 @@ No application code has been changed by this program.
   unpaid orders live (0 = immediate expiry) instead of leaving it alone.
 - **Recommendation:** merge the patch into existing settings, or require the
   full object.
+
+## BUG-020 — Refund of a mixed/trade-in sale collapses to one method
+
+- **Severity:** Medium (financial reporting / settlement)
+- **Status:** Confirmed
+- **Steps:** refund an order paid with trade-in 100 + cash 230, using
+  `method: "original"`.
+- **Expected:** the refund split mirrors the sale (100 credit reversal, 230 cash),
+  and the trade-in is reversed or marked refunded.
+- **Actual:** the whole **330.00** refund is stored with `method = "trade_in"`;
+  the trade-in stays `accepted` and still linked to the refunded order.
+  Cash-refund totals and the cash drawer therefore understate the real payout.
+- **Guard verified:** the credit cannot be spent twice (a new sale reusing it
+  returns 400 "Trade-in is not available for this sale").
+- **Recommendation:** resolve `original` per tender, or force cash/card when a
+  split sale is refunded; reverse or flag the linked trade-in.

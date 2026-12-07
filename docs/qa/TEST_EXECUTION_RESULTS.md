@@ -195,6 +195,9 @@ changed.
 | ELE-TRN-003 | Traded unit enters resale stock | in stock, cost 100 | exact | PASS |
 | ELE-TRN-004 | Trade-in linked to settled sale | order_id set | set | PASS |
 | ELE-TRN-005 | Buyback payout | cash 50, unit in stock | exact | PASS |
+| ELE-ORD-001 | Refund a serialized sale | unit back in stock, warranty cleared | QA-IMEI-002 in_stock, sold_at/warranty null | PASS |
+| ELE-ORD-002 | Refund method on mixed sale | split back to cash/credit | whole refund stored as `trade_in` | FAIL → BUG-020 |
+| ELE-TRN-006 | Reuse a refunded trade-in credit | rejected | 400 "Trade-in is not available for this sale" | PASS |
 | ELE-COST-001 | Serial COGS after mixed stock | sold unit's cost | took trade-in unit cost | **FAIL → BUG-013** |
 | PUR-SUP-001 | Create supplier | saved | QA Supplier Co | PASS |
 | PUR-PO-001 | Create PO (2 × 210) | ordered | PO-000001 | PASS |
