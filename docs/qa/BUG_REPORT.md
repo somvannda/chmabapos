@@ -293,3 +293,32 @@ No application code has been changed by this program.
   discount freely; refunds and stock write-offs are gated, discounts are not.
 - **Recommendation:** either implement synchronous manager approval for discounts
   or label the mode "review only" in the policy UI and the guides.
+
+## BUG-022 — A cash sale is not queued when the API is unreachable
+
+- **Severity:** Medium (reliability)
+- **Status:** Confirmed
+- **Steps:** open the POS while the API is up, then stop the API (and in a second
+  run, stop the Vite server so `fetch` fails at the network layer). Add an item
+  and press Complete sale.
+- **Expected:** the existing offline queue stores the cash sale and the cashier can
+  keep serving, with the sale syncing later.
+- **Actual:** the payment modal shows the raw error **"Request failed (502)"** /
+  **"Failed to fetch"**, the cart stays in the modal, no offline entry is written
+  (`localStorage` has no queued order), and the sale cannot complete.
+- **Impact:** a backend outage or flaky connection stops cash sales at the counter,
+  despite the app shipping offline-queue code and a "Connected to Chmaba API"
+  indicator that stays green.
+- **Recommendation:** treat transport failures and 5xx from order creation as
+  offline-queueable for cash tenders, and drive the connectivity badge from the
+  result instead of a static string.
+
+## BUG-023 — Connectivity indicator stays "Connected" during an outage
+
+- **Severity:** Low (UX)
+- **Status:** Confirmed (seen during BUG-022)
+- **Actual:** with the API stopped, the register header still read "Connected to
+  Chmaba API" while the sale failed with 502. The indicator does not reflect the
+  failed request.
+- **Recommendation:** set the badge from the last request outcome and show a clear
+  "Working offline" state.
