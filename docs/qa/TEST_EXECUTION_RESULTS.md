@@ -63,10 +63,13 @@ Tenant `QA Restaurant 1207` / store `QA Restaurant Main` / Starter.
 | RES-KIT-001 | Kitchen board shows ticket | T1, lines, quantities | exact | PASS |
 | RES-KIT-002 | Course badge when unassigned | "No course" | "OTHER" | FAIL → BUG-009 |
 | RES-TKT-001 | Ticket drawer actions | split/merge/move/serve/seat/course | present | PASS |
-| RES-TKT-002 | Split / merge / move execution | correct tickets | NOT RUN | NOT RUN |
-| RES-TKT-003 | Fire by course / mark served | status transitions | NOT RUN | NOT RUN |
+| RES-TKT-002 | Split ticket (1 of 2 Spring Rolls to no table) | two tickets, correct totals | original 6.05, new 2.20 | PASS |
+| RES-TKT-003 | Merge split ticket back | one ticket, original lines | LL×1 + SR×2 | PASS |
+| RES-TKT-004 | Fire by course / mark served | status transitions | fire 200, served 200 | PASS |
 | RES-POS-004 | Resume held table ticket | cart restored, table kept | restored, T1 retained | PASS |
 | RES-ORD-001 | Settle dine-in ticket | paid, dine_in, table set, table freed | paid / dine_in / table_id / available | PASS |
+| RES-ORD-002 | Partial refund (1 of 2 Spring Rolls) | refund 2.20, stock +1 | 2.20, 18→19 | PASS |
+| RES-ORD-003 | Reports after partial refund | gross 10.50, net 11.55, refunds 2.20, net after 9.35 | exact | PASS |
 | RES-INV-001 | Ticket stock decrement | 14 / 18 / 28 | exact | PASS |
 | RES-ORD-002 | Held row consumed on settle | 0 held | 0 | PASS |
 | RES-POS-005 | Post-sale responsiveness with auto-print off | responsive | responsive | PASS |
