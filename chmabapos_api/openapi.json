@@ -17397,7 +17397,7 @@
           "platform-admin"
         ],
         "summary": "Journey Latest Digest",
-        "description": "The latest stored digest for this window, or ``null`` before the first run.",
+        "description": "The latest stored digest for this window, or ``null`` before the first run.\n\n``stale`` is computed against the live evidence, so a narrative generated\nbefore the data moved is labelled instead of being read as current.",
         "operationId": "journey_latest_digest_api_v1_admin_journeys_digest_get",
         "security": [
           {
@@ -26166,6 +26166,11 @@
             "type": "string",
             "title": "Validator"
           },
+          "stale": {
+            "type": "boolean",
+            "title": "Stale",
+            "default": false
+          },
           "decision": {
             "anyOf": [
               {
@@ -26229,7 +26234,7 @@
           "validator"
         ],
         "title": "AdminJourneyDigestRead",
-        "description": "One stored AI digest, with the evidence it cited and the human decision.\n\n``validator`` is the trust label the UI shows: ``fallback`` means the model\nwas unavailable or unsupported, so the text came from deterministic rules."
+        "description": "One stored AI digest, with the evidence it cited and the human decision.\n\n``validator`` is the trust label the UI shows: ``fallback`` means the model\nwas unavailable or unsupported, so the text came from deterministic rules.\n``stale`` means the live evidence no longer hashes to ``input_hash``, so the\nnarrative predates the data under it."
       },
       "AdminJourneyDwellRead": {
         "properties": {
@@ -26280,6 +26285,16 @@
             "type": "integer",
             "title": "Total",
             "default": 0
+          },
+          "sample_too_small": {
+            "type": "boolean",
+            "title": "Sample Too Small",
+            "default": false
+          },
+          "min_cohort": {
+            "type": "integer",
+            "title": "Min Cohort",
+            "default": 50
           },
           "stages": {
             "items": {
@@ -26621,6 +26636,33 @@
             "type": "integer",
             "title": "Inferred",
             "default": 0
+          },
+          "ci_low": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ci Low"
+          },
+          "ci_high": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ci High"
+          },
+          "sample_too_small": {
+            "type": "boolean",
+            "title": "Sample Too Small",
+            "default": false
           }
         },
         "type": "object",

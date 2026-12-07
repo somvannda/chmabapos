@@ -29,6 +29,7 @@ identified as a non-owner member of a company created before their own account
 """
 from __future__ import annotations
 
+import math
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -36,6 +37,10 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.analytics import internal_domains
+
+# A rate over a handful of merchants is a point estimate, not a finding. Below
+# this many workspaces the panel says so instead of ranking noise.
+MIN_COHORT = 50
 
 _STAGES: tuple[tuple[str, str, bool], ...] = (
     ("account_created", "Account created", True),
@@ -146,6 +151,22 @@ def _seconds_between(start: datetime, end: datetime) -> float:
     return round(max(delta, 0.0), 2)
 
 
+def _wilson(count: int, total: int, z: float = 1.96) -> tuple[float | None, float | None]:
+    """95% Wilson score interval for ``count / total``.
+
+    A naive ``count / total`` on a tiny cohort reads as certainty. The interval
+    makes the uncertainty explicit: 1 of 14 is about 7% but could be anywhere
+    from ~1% to ~31%, which is the honest way to show it.
+    """
+    if total <= 0:
+        return None, None
+    p = count / total
+    denominator = 1.0 + (z * z) / total
+    centre = (p + (z * z) / (2 * total)) / denominator
+    half = (z / denominator) * math.sqrt(p * (1 - p) / total + (z * z) / (4 * total * total))
+    return round(max(0.0, centre - half), 4), round(min(1.0, centre + half), 4)
+
+
 def _row_timestamps(row: Any) -> dict[str, datetime | None]:
     """First time the owner reached each stage, made monotonic.
 
@@ -227,6 +248,11 @@ async def build_funnel(db: AsyncSession, *, days: int = 30) -> dict[str, Any]:
     previous: int | None = None
     for key, label, authoritative in _STAGES:
         count = totals[key]
+        # The interval describes the share of the whole cohort that reached the
+        # stage. The previous-stage denominator decides whether even that share
+        # is worth ranking.
+        ci_low, ci_high = _wilson(count, total)
+        denominator = previous if previous is not None else total
         stages.append(
             {
                 "key": key,
@@ -243,6 +269,9 @@ async def build_funnel(db: AsyncSession, *, days: int = 30) -> dict[str, Any]:
                 "not_reached": max(total - count, 0),
                 "observed": observed[key],
                 "inferred": max(count - observed[key], 0),
+                "ci_low": ci_low,
+                "ci_high": ci_high,
+                "sample_too_small": denominator < MIN_COHORT,
             }
         )
         previous = count
@@ -251,6 +280,8 @@ async def build_funnel(db: AsyncSession, *, days: int = 30) -> dict[str, Any]:
         "window_days": days,
         "cohort": "signups",
         "total": total,
+        "sample_too_small": total < MIN_COHORT,
+        "min_cohort": MIN_COHORT,
         "stages": stages,
     }
 

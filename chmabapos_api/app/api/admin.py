@@ -24,13 +24,19 @@ from app.email import html_to_text, send_email
 from app.services.billing_emails import queue_plan_price_change_notices
 from app.services.billing_lifecycle import enforce_plan_capacity, pause_stores_over_capacity, record_capacity_actions, restore_capacity, revoke_staff_over_capacity
 from app.services.email_layout import data_table, transactional_email
-from app.models import AuditLog, AuthSession, BillingPayment, BillingRefund, Company, Contact, ContactCategory, Customer, EmailSend, EmailSuppression, EmailTemplate, Guide, GuideCategory, HelpArticle, InventoryBalance, MailingCampaign, MailingDripDelivery, Membership, MembershipStore, Order, OrderItem, OrderTender, Plan, PlatformActivity, Product, ProductVariant, Refund, Store, Subscription, SupportChatConversation, SupportChatMessage, SupportTicket, SupportTicketAttachment, SupportTicketMessage, User, VariantInventoryBalance, utcnow
+from app.models import AIInsight, AuditLog, AuthSession, BillingPayment, BillingRefund, Company, Contact, ContactCategory, Customer, EmailSend, EmailSuppression, EmailTemplate, Guide, GuideCategory, HelpArticle, InventoryBalance, MailingCampaign, MailingDripDelivery, Membership, MembershipStore, Order, OrderItem, OrderTender, Plan, PlatformActivity, Product, ProductVariant, Refund, Store, Subscription, SupportChatConversation, SupportChatMessage, SupportTicket, SupportTicketAttachment, SupportTicketMessage, User, VariantInventoryBalance, utcnow
 from app.services.pricing import CYCLE_META, period_end
 from app.services.orders import transaction_usage
 from app.services import health as health_service
 from app.services.activation import build_funnel as build_activation_funnel
 from app.services.activation import build_health as build_activation_health
-from app.services.activation_ai import ActivationAIDisabled, decide_digest, generate_digest, latest_digest
+from app.services.activation_ai import (
+    ActivationAIDisabled,
+    build_activation_evidence,
+    decide_digest,
+    generate_digest,
+    latest_digest,
+)
 from app.services.step_review_ai import (
     StepReviewExperimentExists,
     StepReviewNotAccepted,
@@ -550,6 +556,19 @@ async def journey_session_timeline(
     return AdminJourneyTimelineRead(**payload)
 
 
+async def _digest_read(db: AsyncSession, insight: AIInsight) -> AdminJourneyDigestRead:
+    """Bake a stored digest into its read model, flagged against live evidence.
+
+    ``stale`` compares the evidence the digest was generated from with the
+    evidence now, so a narrative that predates the data is labelled rather than
+    read as current. The rebuild is the same deterministic path generation uses.
+    """
+    read = AdminJourneyDigestRead.model_validate(insight)
+    evidence = await build_activation_evidence(db, days=insight.window_days)
+    read.stale = evidence["input_hash"] != insight.input_hash
+    return read
+
+
 @router.post("/journeys/digest/run", response_model=AdminJourneyDigestRead)
 async def run_journey_digest(
     _: User = Depends(get_platform_admin),
@@ -583,9 +602,15 @@ async def journey_latest_digest(
     db: AsyncSession = Depends(get_db),
     days: int = Query(default=30, ge=1, le=3650),
 ) -> AdminJourneyDigestRead | None:
-    """The latest stored digest for this window, or ``null`` before the first run."""
+    """The latest stored digest for this window, or ``null`` before the first run.
+
+    ``stale`` is computed against the live evidence, so a narrative generated
+    before the data moved is labelled instead of being read as current.
+    """
     insight = await latest_digest(db, days=days)
-    return AdminJourneyDigestRead.model_validate(insight) if insight is not None else None
+    if insight is None:
+        return None
+    return await _digest_read(db, insight)
 
 
 @router.patch("/journeys/digest/{insight_id}/decision", response_model=AdminJourneyDigestRead)
@@ -605,7 +630,7 @@ async def decide_journey_digest(
     )
     if insight is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Digest not found")
-    return AdminJourneyDigestRead.model_validate(insight)
+    return await _digest_read(db, insight)
 
 
 @router.post("/journeys/step-review/run", response_model=AdminJourneyStepReviewRead)
