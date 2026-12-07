@@ -46,6 +46,10 @@ SUSPECT = one observation, needs reproduction. NOT RUN / BLOCKED = never counts 
 | COF-TEAM-001 | Invite staff + role restriction | restricted views | NOT RUN | NOT RUN |
 | COF-BIL-001 | Plan limits enforced | 300 tx free cap | 300 OK, 301st 403 "Free plan transaction limit reached" | PASS |
 | COF-BIL-002 | Free plan feature set | refunds/roles/purchasing off | effective_plan capabilities correct | PASS |
+| COF-BIL-003 | Upgrade free → Starter | mock payment activates | checkout 201 → complete 204 → starter active, limit 5000 | PASS |
+| COF-BIL-004 | Order after upgrade | #301 succeeds | CHM-000301 paid | PASS |
+| COF-BIL-005 | Schedule downgrade | scheduled, current unchanged | scheduled free, current starter, paid_through +1 month | PASS |
+| COF-BIL-006 | Usage endpoint | 300/300 then reset on upgrade | 300/300, remaining 0 before upgrade | PASS |
 
 ## Restaurant (`RES`)
 
