@@ -4715,6 +4715,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/journeys/stalled": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Journey Stalled Merchants
+         * @description Workspaces created in the window that never recorded a paid sale.
+         *
+         *     Business rows, not telemetry, so a merchant with no client events is still
+         *     reachable. Oldest first, with the stage that says which nudge to send.
+         */
+        get: operations["journey_stalled_merchants_api_v1_admin_journeys_stalled_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/journeys/health": {
         parameters: {
             query?: never;
@@ -8099,6 +8122,54 @@ export interface components {
              * @default false
              */
             sample_too_small: boolean;
+        };
+        /**
+         * AdminJourneyStalledMerchantRead
+         * @description One workspace that has not recorded a paid sale.
+         *
+         *     ``stage_key`` is the furthest step reached: ``workspace_created`` (no real
+         *     product), ``first_product`` (no shift) or ``shift_opened`` (no sale).
+         */
+        AdminJourneyStalledMerchantRead: {
+            /**
+             * Company Id
+             * Format: uuid
+             */
+            company_id: string;
+            /** Company Name */
+            company_name: string;
+            /** Owner Name */
+            owner_name?: string | null;
+            /** Owner Email */
+            owner_email: string;
+            /**
+             * Workspace At
+             * Format: date-time
+             */
+            workspace_at: string;
+            /** Product At */
+            product_at?: string | null;
+            /** Shift At */
+            shift_at?: string | null;
+            /** Stage Key */
+            stage_key: string;
+            /**
+             * Days Stalled
+             * @default 0
+             */
+            days_stalled: number;
+        };
+        /**
+         * AdminJourneyStalledRead
+         * @description The rescue list: workspaces created in the window with no paid sale.
+         */
+        AdminJourneyStalledRead: {
+            /** Window Days */
+            window_days: number;
+            /** Limit */
+            limit: number;
+            /** Merchants */
+            merchants?: components["schemas"]["AdminJourneyStalledMerchantRead"][];
         };
         /**
          * AdminJourneyStepReviewDecisionRequest
@@ -27536,6 +27607,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminJourneyFunnelRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    journey_stalled_merchants_api_v1_admin_journeys_stalled_get: {
+        parameters: {
+            query?: {
+                days?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminJourneyStalledRead"];
                 };
             };
             /** @description Validation Error */

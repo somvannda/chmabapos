@@ -6050,6 +6050,55 @@ function JourneyDigestCard({ digest, digestError, days, running, deciding, note,
   </section>;
 }
 
+const STALLED_STAGE_COPY = {
+  workspace_created: { label: "No product", tone: "red" },
+  first_product: { label: "No shift", tone: "yellow" },
+  shift_opened: { label: "No sale", tone: "violet" },
+};
+
+function JourneyStalledCard({ stalled, days }) {
+  const merchants = stalled?.merchants || [];
+  return <section className="mt-5 overflow-hidden rounded-2xl border border-[#e9e9ef] bg-white">
+    <div className="flex flex-wrap items-start justify-between gap-3 p-5">
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-sm font-extrabold text-[#3d3e47]">Stalled merchants</h2>
+          <Badge tone="neutral">{merchants.length}</Badge>
+        </div>
+        <p className="mt-1 max-w-[720px] text-[11px] leading-5 text-[#92939d]">Workspaces created in the last {days} days that never recorded a paid sale, oldest first. Read from business rows, not telemetry, so a merchant with no events still appears. This is a rescue list, not a funnel count.</p>
+      </div>
+    </div>
+    {merchants.length === 0
+      ? <p className="border-t border-[#f0f0f3] px-5 py-6 text-center text-xs text-[#92939d]">No stalled merchants in this window.</p>
+      : <div className="overflow-x-auto border-t border-[#f0f0f3]">
+        <table className="w-full min-w-[640px] text-left text-[11px]">
+          <thead className="bg-[#fafafd] text-[10px] uppercase tracking-[.08em] text-[#a0a1aa]">
+            <tr>
+              <th className="px-5 py-2 font-bold">Workspace</th>
+              <th className="px-3 py-2 font-bold">Owner</th>
+              <th className="px-3 py-2 font-bold">Stalled at</th>
+              <th className="px-3 py-2 font-bold">Days</th>
+            </tr>
+          </thead>
+          <tbody>
+            {merchants.map((merchant) => {
+              const copy = STALLED_STAGE_COPY[merchant.stage_key] || { label: merchant.stage_key, tone: "neutral" };
+              return <tr key={merchant.company_id} className="border-t border-[#f5f5f8]">
+                <td className="px-5 py-2.5 font-bold text-[#3d3e47]">{merchant.company_name}</td>
+                <td className="px-3 py-2.5">
+                  <a href={`mailto:${merchant.owner_email}`} className="text-[#6957f5] hover:underline">{merchant.owner_email}</a>
+                  {merchant.owner_name ? <span className="ml-1 text-[#a0a1aa]">({merchant.owner_name})</span> : null}
+                </td>
+                <td className="px-3 py-2.5"><Badge tone={copy.tone}>{copy.label}</Badge></td>
+                <td className="px-3 py-2.5 text-[#777883]">{merchant.days_stalled}d</td>
+              </tr>;
+            })}
+          </tbody>
+        </table>
+      </div>}
+  </section>;
+}
+
 function AdminJourneys({ token }) {
   const [data, setData] = useState(null);
   const [health, setHealth] = useState(null);
@@ -6064,6 +6113,7 @@ function AdminJourneys({ token }) {
   const [stepReviewDeciding, setStepReviewDeciding] = useState(false);
   const [stepReviewNote, setStepReviewNote] = useState("");
   const [experiments, setExperiments] = useState([]);
+  const [stalled, setStalled] = useState(null);
   const [creatingExperiment, setCreatingExperiment] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -6075,7 +6125,7 @@ function AdminJourneys({ token }) {
     setDigestError("");
     setStepReviewError("");
     try {
-      const [funnel, ingest, latestDigest, latestStepReview, experimentRows] = await Promise.all([
+      const [funnel, ingest, latestDigest, latestStepReview, experimentRows, stalledRows] = await Promise.all([
         api.adminJourneyFunnel(token, days || undefined),
         api.adminJourneyHealth(token, 24).catch(() => null),
         api.adminJourneyDigest(token, Number(days) || 30).catch((requestError) => {
@@ -6087,12 +6137,14 @@ function AdminJourneys({ token }) {
           return null;
         }),
         api.adminJourneyExperiments(token).catch(() => []),
+        api.adminJourneyStalled(token, Number(days) || 30).catch(() => null),
       ]);
       setData(funnel);
       setHealth(ingest);
       setDigest(latestDigest);
       setStepReview(latestStepReview);
       setExperiments(experimentRows || []);
+      setStalled(stalledRows);
     } catch (requestError) {
       setError(requestError.message || "Could not load the activation journey");
     } finally {
@@ -6222,6 +6274,7 @@ function AdminJourneys({ token }) {
         onDecide={decideDigest}
         stageLabel={stageLabel}
       />
+      <JourneyStalledCard stalled={stalled} days={days} />
       <div className="mt-5 overflow-hidden rounded-2xl border border-[#e9e9ef] bg-white">
         {data.stages.map((stage) => {
           const explainable = Boolean(JOURNEY_STAGE_ROUTES[stage.key]);

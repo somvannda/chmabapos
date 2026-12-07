@@ -134,6 +134,7 @@ export const api = {
   adminOverview: (token) => request("/admin/overview", { token }),
   adminFunnel: (token, days) => request(`/admin/funnel${days ? `?days=${days}` : ""}`, { token }),
   adminJourneyFunnel: (token, days) => request(`/admin/journeys/funnel${days ? `?days=${days}` : ""}`, { token }),
+  adminJourneyStalled: (token, days = 30, limit = 100) => request(`/admin/journeys/stalled?days=${days}&limit=${limit}`, { token }),
   adminJourneyHealth: (token, hours = 24) => request(`/admin/journeys/health?hours=${hours}`, { token }),
   adminJourneyWhy: (token, stage, days = 30) => request(`/admin/journeys/why?stage=${encodeURIComponent(stage)}&days=${days}`, { token }),
   adminJourneySessions: (token, stage, days = 30, limit = 50) => request(`/admin/journeys/sessions?stage=${encodeURIComponent(stage)}&days=${days}&limit=${limit}`, { token }),
