@@ -247,3 +247,17 @@ No application code has been changed by this program.
   duplicates; cashiers cannot tell which record to use.
 - **Recommendation:** detect an exact phone/email match and return a duplicate
   warning with an explicit "create anyway", or provide a merge action.
+
+## BUG-019 — Partial public-order settings PATCH resets unspecified fields
+
+- **Severity:** Low (API semantics)
+- **Status:** Confirmed
+- **Steps:** `PATCH /stores/{id}/public-order` with only
+  `{"enabled": true, "require_online_payment": true}`.
+- **Expected:** `unpaid_order_expiry_minutes` and `chat_enabled` keep their values.
+- **Actual:** the response shows `unpaid_order_expiry_minutes: 0` and
+  `chat_enabled: true` — fields not sent were replaced with defaults.
+- **Impact:** an integration doing a partial update can silently change how long
+  unpaid orders live (0 = immediate expiry) instead of leaving it alone.
+- **Recommendation:** merge the patch into existing settings, or require the
+  full object.

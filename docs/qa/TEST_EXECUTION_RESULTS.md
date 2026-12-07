@@ -44,6 +44,8 @@ SUSPECT = one observation, needs reproduction. NOT RUN / BLOCKED = never counts 
 | COF-ORD-005 | Over-refund | rejected with remaining qty | 409 "Only 1.000 … can be refunded" | PASS |
 | COF-ORD-006 | Inactive product order | rejected | 400 "One or more products are not available" | PASS |
 | COF-ONL-001 | Public storefront order | held ticket source online | label "Online order", source online, open | PASS |
+| COF-ONL-002 | Online payment without provider | clear refusal | 409 "Online payment is unavailable right now" | PASS (guard) |
+| COF-ONL-003 | Partial settings PATCH | keep unspecified fields | expiry reset to 0, chat true | FAIL (low) → BUG-019 |
 | COF-REP-001 | Gross sales pre-tax | 8.50 | 8.50 | PASS |
 | COF-REP-002 | Margin by product/category | 8.50/3.30/5.20, 61.2% | exact | PASS |
 | COF-REP-003 | Net after refunds after full refund | -6.05 | 0.00 | **FAIL → BUG-001** |
