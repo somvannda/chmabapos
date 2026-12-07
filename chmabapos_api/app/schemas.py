@@ -3436,6 +3436,7 @@ class AdminJourneyStageRead(APIModel):
     ci_low: float | None = None
     ci_high: float | None = None
     sample_too_small: bool = False
+    not_reached_mature: int = 0
 
 
 class AdminJourneyFunnelRead(APIModel):
@@ -3444,6 +3445,10 @@ class AdminJourneyFunnelRead(APIModel):
     window_days: int
     cohort: str = "signups"
     total: int = 0
+    # Sign-ups at least ``maturity_days`` old. The rest have not had a fair
+    # chance, so the page shows them but does not call them stalled yet.
+    mature_total: int = 0
+    maturity_days: int = 7
     # Below ``min_cohort`` every rate is a point estimate; the page says so.
     sample_too_small: bool = False
     min_cohort: int = 50

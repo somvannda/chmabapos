@@ -42,6 +42,10 @@ from app.analytics import internal_domains
 # this many workspaces the panel says so instead of ranking noise.
 MIN_COHORT = 50
 
+# Activation is judged over a week. A sign-up younger than this has not had a
+# fair chance, so the panel must not call it stalled yet.
+MATURITY_DAYS = 7
+
 _STAGES: tuple[tuple[str, str, bool], ...] = (
     ("account_created", "Account created", True),
     ("email_verified", "Email verified", True),
@@ -245,7 +249,9 @@ def _row_observations(row: Any) -> dict[str, bool]:
 
 async def build_funnel(db: AsyncSession, *, days: int = 30) -> dict[str, Any]:
     """Signup funnel for accounts created in the last ``days`` days."""
-    since = datetime.now(timezone.utc) - timedelta(days=days)
+    now = datetime.now(timezone.utc)
+    since = now - timedelta(days=days)
+    mature_cutoff = now - timedelta(days=MATURITY_DAYS)
     rows = (await db.execute(text(_SQL), {"since": since})).mappings().all()
 
     excluded = internal_domains()
@@ -258,16 +264,24 @@ async def build_funnel(db: AsyncSession, *, days: int = 30) -> dict[str, Any]:
     totals: dict[str, int] = {key: 0 for key, _, _ in _STAGES}
     observed: dict[str, int] = {key: 0 for key, _, _ in _STAGES}
     durations: dict[str, list[float]] = {key: [] for key, _, _ in _STAGES}
+    mature_missing: dict[str, int] = {key: 0 for key, _, _ in _STAGES}
+    mature_total = 0
     for row in cohort:
         signup_at = row["signup_at"]
         events = _row_observations(row)
-        for key, timestamp in _row_timestamps(row).items():
+        timestamps = _row_timestamps(row)
+        for key, timestamp in timestamps.items():
             if timestamp is None:
                 continue
             totals[key] += 1
             durations[key].append(_seconds_between(signup_at, timestamp))
             if events.get(key, True):
                 observed[key] += 1
+        if signup_at <= mature_cutoff:
+            mature_total += 1
+            for key, timestamp in timestamps.items():
+                if timestamp is None:
+                    mature_missing[key] += 1
 
     total = len(cohort)
     stages: list[dict[str, Any]] = []
@@ -293,6 +307,8 @@ async def build_funnel(db: AsyncSession, *, days: int = 30) -> dict[str, Any]:
                 # reported as if the whole cohort stopped there.
                 "stalled": max(previous - count, 0) if previous is not None else 0,
                 "not_reached": max(total - count, 0),
+                # Of the members old enough to judge, how many never got here.
+                "not_reached_mature": mature_missing[key],
                 "observed": observed[key],
                 "inferred": max(count - observed[key], 0),
                 "ci_low": ci_low,
@@ -306,6 +322,8 @@ async def build_funnel(db: AsyncSession, *, days: int = 30) -> dict[str, Any]:
         "window_days": days,
         "cohort": "signups",
         "total": total,
+        "mature_total": mature_total,
+        "maturity_days": MATURITY_DAYS,
         "sample_too_small": total < MIN_COHORT,
         "min_cohort": MIN_COHORT,
         "stages": stages,

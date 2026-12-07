@@ -7927,6 +7927,16 @@ export interface components {
              */
             total: number;
             /**
+             * Mature Total
+             * @default 0
+             */
+            mature_total: number;
+            /**
+             * Maturity Days
+             * @default 7
+             */
+            maturity_days: number;
+            /**
              * Sample Too Small
              * @default false
              */
@@ -8125,6 +8135,11 @@ export interface components {
              * @default false
              */
             sample_too_small: boolean;
+            /**
+             * Not Reached Mature
+             * @default 0
+             */
+            not_reached_mature: number;
         };
         /**
          * AdminJourneyStalledMerchantRead
