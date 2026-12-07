@@ -150,3 +150,27 @@ No application code has been changed by this program.
   and claim eligibility can disagree at the boundary.
 - **Recommendation:** use calendar month arithmetic (`relativedelta`/`dateutil`)
   or state "360 days" in the UI.
+
+## BUG-013 — Serialized sale can take COGS from an unrelated unit (margin overstated)
+
+- **Severity:** **High** (financial correctness)
+- **Status:** Confirmed
+- **Preconditions:** QA Phone X with one unit costed 200; a trade-in unit accepted
+  at 100 joined stock; both units sellable.
+- **Steps:** sell the original unit (cost froze at 200, correct). Accept a $100
+  trade-in of the same model. Sell another unit, selecting serial `QA-IMEI-002`
+  (its `cost_price` is null).
+- **Expected:** the sold unit's cost (200, or 210 after the PO receipt).
+- **Actual:** `order_items.cost_price = 100.00` for the second sale — the cost of
+  the **trade-in unit**, not the unit sold. Reports then showed revenue 600,
+  cost 300, margin 300 / 50.0%. Correct cost is at least 400 → margin 200 / 33.3%.
+- **Evidence:** `order_items` rows 200.00 then 100.00; serials `QA-IMEI-001/002`
+  have `cost_price = NULL`; `TRADE-IN-001` has 100.00.
+- **Root cause (suspected):** costing falls back to store cost layers when the
+  sold serial has no frozen cost, so an older/cheaper trade-in layer is consumed
+  by an unrelated unit.
+- **Impact:** gross profit and margin are overstated on every serialized sale
+  whose unit lacks a cost, exactly the electronics workflow.
+- **Recommendation:** require/derive a cost for each serial (purchase receipt or
+  trade-in assessment), and at sale time consume that unit's cost, not a shared
+  layer. Add a regression test mixing new stock and trade-in stock.

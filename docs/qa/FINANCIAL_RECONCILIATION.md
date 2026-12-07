@@ -99,6 +99,31 @@ Inputs: 2×2.50 + 1×2.00 = 7.00; tax 10% = 0.70.
 | On hand | 1 | 1 | PASS |
 | Customer warranty 12 months | 2027-12-07 | 2027-12-02 (360-day year) | FAIL → BUG-012 |
 
+## Scenario ELE-FIN-002 — Trade-in credit and buyback
+
+| Figure | Expected | App/DB | Result |
+|---|---|---|---|
+| Trade-in assessed | 100.00 | 100.00, grade good, 85% | PASS |
+| Amount due (330 − 100) | 230.00 | 230.00 | PASS |
+| Trade-in linked to sale | order_id set | set | PASS |
+| Traded unit in stock | 1 @ cost 100 | TRADE-IN-001 in_stock | PASS |
+| Buyback payout | 50.00 cash | 50.00, cash | PASS |
+| Buyback unit in stock | +1 | BB-001, Power Bank 8→9 | PASS |
+
+## Scenario ELE-FIN-003 — Purchase receipt and serial COGS (FAIL)
+
+Inputs: on hand 1 @ 200; PO for 2 @ 210, received as PO-RECV-001/002.
+
+| Figure | Expected | App/DB | Result |
+|---|---|---|---|
+| On hand after receipt | 3 | 3 | PASS |
+| Purchase movement | +2 @ 210 | exact | PASS |
+| Unit costs on received serials | 210 each | 210 each | PASS |
+| Second sale COGS | 200 or 210 | **100** | **FAIL → BUG-013** |
+| Report cost (two sales) | 400–410 | 300 | **FAIL** |
+| Report margin | 200–190 | 300 | **FAIL** |
+| Report margin % | 33.3–31.7% | 50.0% | **FAIL** |
+
 ## Scenario SHP-FIN-001 — Two T-shirts at 5.00
 
 | Figure | Expected | App/DB | Result |

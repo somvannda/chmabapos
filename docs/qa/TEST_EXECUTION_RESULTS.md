@@ -132,10 +132,33 @@ Tenant `QA Shop 1207` / store `QA Shop Main` / Starter.
 
 ## General (`GEN`)
 
-**BLOCKED — not executed.** The fifth registration in the hour hit the public
-`/auth/register` limit (`AUTH_REGISTER_RATE_LIMIT_PER_HOUR=5`, HTTP 429 with
-`Retry-After: 60`). That is the abuse control working as designed; the General
-tenant was not created. General is the core-only engine already exercised by
-the Shop tenant, so no unique surface is left untested, but the category itself
-remains NOT RUN and must not be counted as passing.
+Tenant `QA General 1207` / store `QA General Main` / Starter. The register limit
+was cleared by restarting the API; the configured 5/hour limit was **not**
+changed.
+
+| ID | Scenario | Expected | Actual | Status |
+|---|---|---|---|---|
+| GEN-ONB-001 | Onboarding + Other/general | core only | done | PASS |
+| GEN-ONB-002 | Capability-driven nav | no Floor/Kitchen/Deliveries/Trade-ins | exactly absent | PASS |
+| GEN-INV-001 | Seed valuation | 66.00 | 66.00 | PASS |
+| GEN-POS-001 | Sell 1 T-shirt | 5.00 / 0.50 / 5.50 | exact | PASS |
+
+## Cross-module: trade-in, buyback, purchasing
+
+| ID | Scenario | Expected | Actual | Status |
+|---|---|---|---|---|
+| ELE-TRN-001 | Accept trade-in with grade/battery | record + credit | $100, good, 85% | PASS |
+| ELE-TRN-002 | Credit applied at checkout | due 330 → 230 | 230 | PASS |
+| ELE-TRN-003 | Traded unit enters resale stock | in stock, cost 100 | exact | PASS |
+| ELE-TRN-004 | Trade-in linked to settled sale | order_id set | set | PASS |
+| ELE-TRN-005 | Buyback payout | cash 50, unit in stock | exact | PASS |
+| ELE-COST-001 | Serial COGS after mixed stock | sold unit's cost | took trade-in unit cost | **FAIL → BUG-013** |
+| PUR-SUP-001 | Create supplier | saved | QA Supplier Co | PASS |
+| PUR-PO-001 | Create PO (2 × 210) | ordered | PO-000001 | PASS |
+| PUR-PO-002 | Receive with serials | stock +2, serials in stock | 1 → 3, both serials | PASS |
+| PUR-PO-003 | Purchase movement cost | 2 @ 210 | exact | PASS |
+| PUR-PO-004 | Partial receive | remaining open | NOT RUN | NOT RUN |
+| PUR-PO-005 | Cancel / delete PO | guarded | NOT RUN | NOT RUN |
+| PUR-VAL-001 | Weighted-average valuation after receipt | 206.67/unit | NOT RUN | NOT RUN |
+
 
