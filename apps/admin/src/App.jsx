@@ -5694,9 +5694,9 @@ function healthFix(check) {
   return visible ? link : null;
 }
 
-// Stages the diagnostics endpoints can explain. `second_sale` is a funnel row
-// but has no dedicated diagnostic pass yet, so it stays a plain, non-clickable
-// row instead of opening a drawer that would always read "nothing recorded".
+// Stages the diagnostics endpoints can explain. A repeat sale is rung up on
+// the same selling routes as the first, so it opens the POS errors and dwell
+// the cashier actually met.
 const JOURNEY_STAGE_ROUTES = {
   account_created: ["signup", "login"],
   email_verified: ["signup", "login"],
@@ -5706,6 +5706,7 @@ const JOURNEY_STAGE_ROUTES = {
   first_product: ["products"],
   shift_opened: ["pos", "dashboard", "orders"],
   first_sale: ["pos", "dashboard", "orders"],
+  second_sale: ["pos", "dashboard", "orders"],
 };
 
 function journeyDwell(ms) {

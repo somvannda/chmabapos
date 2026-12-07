@@ -92,6 +92,18 @@ def _why() -> dict:
             "sample_events": 12,
             "sample_sessions": 2,
         },
+        # Repeat purchase is now a ranked stage, so it carries the same kind of
+        # evidence the selling routes already produce.
+        "second_sale": {
+            "validation_failures": [],
+            "network_failures": [],
+            "dead_clicks": [],
+            "rage_clicks": [],
+            "survey": [],
+            "dwell": {"median_ms": 900000.0, "p90_ms": 2841500.0, "samples": 6},
+            "sample_events": 12,
+            "sample_sessions": 2,
+        },
     }
 
 
@@ -132,8 +144,9 @@ def test_evidence_ids_are_deterministic_and_registry_shaped() -> None:
     assert "why:workspace_created:survey:expensive" in ids
     assert "why:workspace_created:survey:other" in ids
     assert "why:workspace_created:dwell:p90" in ids
-    # A stage with no diagnostic routes is never cited.
-    assert not any("second_sale" in evidence_id for evidence_id in ids)
+    # Repeat purchase now has diagnostics, so it is cited like any other stage.
+    assert "stage:second_sale:count" in ids
+    assert "why:second_sale:dwell:p90" in ids
 
 
 def test_free_text_and_user_ids_never_enter_the_evidence() -> None:
@@ -278,9 +291,9 @@ def test_golden_clear_friction_case() -> None:
     result = validate_digest(json.dumps(payload), evidence)
     assert result.ok is True, result.error
     assert payload["findings"], "a clear drop must produce a finding"
-    assert payload["recommended_focus"] == "workspace_created"
+    assert payload["recommended_focus"] == "second_sale"
     assert payload["findings"][0]["severity"] in {"medium", "high"}
-    assert payload["findings"][0]["stage"] == "workspace_created"
+    assert payload["findings"][0]["stage"] == "second_sale"
     cited = {item for finding in payload["findings"] for item in finding["evidence"]}
     assert cited <= _ids(evidence)
     # Durations are narrated in minutes, never as scientific-notation ms.

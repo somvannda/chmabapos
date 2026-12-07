@@ -43,11 +43,16 @@ STAGE_ROUTES: dict[str, tuple[str, ...]] = {
     "first_product": ("products",),
     "shift_opened": ("pos", "dashboard", "orders"),
     "first_sale": ("pos", "dashboard", "orders"),
+    # A repeat sale is rung up on the same routes as the first one. The why
+    # panel is still the errors and dwell the cashier actually met; it is not
+    # specific to the second ticket, because nothing in the route says "second".
+    "second_sale": ("pos", "dashboard", "orders"),
 }
 
 # Funnel order, with the server milestone that proves a merchant got past the
 # stage. ``setup_opened`` is client-only: the proof of progress is the workspace
-# that follows it.
+# that follows it. ``second_sale`` has no distinct later event -- the repeat
+# purchase is the second ``order.paid`` -- so it ends the list with ``None``.
 _STAGE_MILESTONES: tuple[tuple[str, str | None], ...] = (
     ("account_created", "user.registered"),
     ("email_verified", "user.email_verified"),
@@ -57,6 +62,7 @@ _STAGE_MILESTONES: tuple[tuple[str, str | None], ...] = (
     ("first_product", "product.created"),
     ("shift_opened", "shift.opened"),
     ("first_sale", "order.paid"),
+    ("second_sale", None),
 )
 
 _TOP_GROUPS = 10
@@ -328,6 +334,20 @@ async def build_stage_sessions(
                     OR m.user_id = s.user_id
                 )
           )
+          -- A repeat purchase has no later event name to prove progress: the
+          -- proof is a second paid order on the company. Without this clause a
+          -- company that already sold twice still looks stuck on the last stage.
+          AND NOT (
+              :stage = 'second_sale'
+              AND s.company_id IS NOT NULL
+              AND (
+                  SELECT count(*)
+                  FROM orders o
+                  JOIN stores st ON st.id = o.store_id
+                  WHERE st.company_id = s.company_id
+                    AND o.status = 'paid'
+              ) >= 2
+          )
         ORDER BY s.last_seen_at DESC, s.id
         LIMIT :limit
         """,
@@ -335,6 +355,7 @@ async def build_stage_sessions(
             "since": _window(days),
             "routes": list(routes),
             "later": list(later),
+            "stage": stage,
             "limit": limit,
         },
     )
