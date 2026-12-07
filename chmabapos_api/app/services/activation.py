@@ -72,7 +72,7 @@ WITH signups AS (
       AND u.platform_role IS NULL
 ),
 owned_companies AS (
-    SELECT DISTINCT m.user_id, co.id AS company_id, co.created_at
+    SELECT DISTINCT m.user_id, co.id AS company_id, co.created_at, co.vertical, co.country
     FROM memberships m
     JOIN companies co ON co.id = m.company_id
     JOIN signups s ON s.user_id = m.user_id
@@ -98,7 +98,21 @@ cohort AS (
                SELECT min(oc.created_at)
                FROM owned_companies oc
                WHERE oc.user_id = s.user_id
-           ) AS workspace_at
+           ) AS workspace_at,
+           (
+               SELECT oc.vertical
+               FROM owned_companies oc
+               WHERE oc.user_id = s.user_id
+               ORDER BY oc.created_at ASC
+               LIMIT 1
+           ) AS vertical,
+           (
+               SELECT oc.country
+               FROM owned_companies oc
+               WHERE oc.user_id = s.user_id
+               ORDER BY oc.created_at ASC
+               LIMIT 1
+           ) AS country
     FROM signups s
     WHERE s.user_id NOT IN (SELECT user_id FROM invited)
 ),
@@ -144,6 +158,7 @@ sales AS (
     GROUP BY c.user_id
 )
 SELECT c.user_id, c.signup_at, c.workspace_at, c.is_email_verified, c.email,
+       c.vertical, c.country,
        ue.verified_at, ue.login_at, ue.setup_at,
        ue.setup_company_at, ue.setup_questions_at, ue.setup_plan_at,
        ce.product_at, ce.shift_at,
@@ -247,19 +262,10 @@ def _row_observations(row: Any) -> dict[str, bool]:
     }
 
 
-async def build_funnel(db: AsyncSession, *, days: int = 30) -> dict[str, Any]:
-    """Signup funnel for accounts created in the last ``days`` days."""
+def _aggregate_cohort(cohort: list[Any], *, days: int) -> dict[str, Any]:
+    """Aggregate one cohort slice. Pure, so the breakdown reuses the same math."""
     now = datetime.now(timezone.utc)
-    since = now - timedelta(days=days)
     mature_cutoff = now - timedelta(days=MATURITY_DAYS)
-    rows = (await db.execute(text(_SQL), {"since": since})).mappings().all()
-
-    excluded = internal_domains()
-    cohort = [
-        row
-        for row in rows
-        if (row["email"] or "").rsplit("@", 1)[-1].lower() not in excluded
-    ]
 
     totals: dict[str, int] = {key: 0 for key, _, _ in _STAGES}
     observed: dict[str, int] = {key: 0 for key, _, _ in _STAGES}
@@ -328,6 +334,58 @@ async def build_funnel(db: AsyncSession, *, days: int = 30) -> dict[str, Any]:
         "min_cohort": MIN_COHORT,
         "stages": stages,
     }
+
+
+async def build_funnel(db: AsyncSession, *, days: int = 30) -> dict[str, Any]:
+    """Signup funnel for accounts created in the last ``days`` days."""
+    since = datetime.now(timezone.utc) - timedelta(days=days)
+    rows = (await db.execute(text(_SQL), {"since": since})).mappings().all()
+    excluded = internal_domains()
+    cohort = [
+        row
+        for row in rows
+        if (row["email"] or "").rsplit("@", 1)[-1].lower() not in excluded
+    ]
+    return _aggregate_cohort(cohort, days=days)
+
+
+BREAKDOWN_DIMENSIONS = ("vertical", "country")
+
+
+async def build_funnel_breakdown(
+    db: AsyncSession, *, by: str, days: int = 30
+) -> dict[str, Any]:
+    """The same funnel split by a company dimension.
+
+    A group is counted with the same sample guard as the whole funnel: below
+    ``MIN_COHORT`` it is a place to watch, not a finding to act on.
+    """
+    if by not in BREAKDOWN_DIMENSIONS:
+        raise ValueError(
+            f"Unknown breakdown '{by}'. Valid: {', '.join(BREAKDOWN_DIMENSIONS)}."
+        )
+    since = datetime.now(timezone.utc) - timedelta(days=days)
+    rows = (await db.execute(text(_SQL), {"since": since})).mappings().all()
+    excluded = internal_domains()
+    grouped: dict[str, list[Any]] = {}
+    for row in rows:
+        if (row["email"] or "").rsplit("@", 1)[-1].lower() in excluded:
+            continue
+        key = str(row[by] or "unknown").strip() or "unknown"
+        grouped.setdefault(key, []).append(row)
+
+    groups: list[dict[str, Any]] = []
+    for key in sorted(grouped, key=lambda value: (-len(grouped[value]), value)):
+        funnel = _aggregate_cohort(grouped[key], days=days)
+        groups.append(
+            {
+                "key": key,
+                "total": funnel["total"],
+                "sample_too_small": funnel["sample_too_small"],
+                "stages": funnel["stages"],
+            }
+        )
+    return {"by": by, "window_days": days, "min_cohort": MIN_COHORT, "groups": groups}
 
 
 _STALLED_SQL = """

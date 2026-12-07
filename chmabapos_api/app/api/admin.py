@@ -28,6 +28,7 @@ from app.services.pricing import CYCLE_META, period_end
 from app.services.orders import transaction_usage
 from app.services import health as health_service
 from app.services.activation import build_funnel as build_activation_funnel
+from app.services.activation import build_funnel_breakdown as build_activation_breakdown
 from app.services.activation import build_health as build_activation_health
 from app.services.activation import build_stalled_merchants as build_activation_stalled
 from app.services.activation_ai import (
@@ -71,6 +72,7 @@ from app.schemas import (
     AdminFunnelEmailRead,
     AdminFunnelRead,
     AdminFunnelStageRead,
+    AdminJourneyBreakdownRead,
     AdminJourneyDigestDecisionRequest,
     AdminJourneyDigestRead,
     AdminJourneyFunnelRead,
@@ -562,6 +564,18 @@ async def export_journey_funnel(
             "Content-Disposition": f'attachment; filename="activation-funnel-{days}d.csv"'
         },
     )
+
+
+@router.get("/journeys/funnel/breakdown", response_model=AdminJourneyBreakdownRead)
+async def journey_funnel_breakdown(
+    _: User = Depends(get_platform_admin),
+    db: AsyncSession = Depends(get_db),
+    by: str = Query(default="vertical", pattern="^(vertical|country)$"),
+    days: int = Query(default=30, ge=1, le=3650),
+) -> AdminJourneyBreakdownRead:
+    """The same cohort split by a company dimension, with the same sample guard."""
+    payload = await build_activation_breakdown(db, by=by, days=days)
+    return AdminJourneyBreakdownRead(**payload)
 
 
 @router.get("/journeys/stalled", response_model=AdminJourneyStalledRead)

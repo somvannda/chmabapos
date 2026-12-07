@@ -4738,6 +4738,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/journeys/funnel/breakdown": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Journey Funnel Breakdown
+         * @description The same cohort split by a company dimension, with the same sample guard.
+         */
+        get: operations["journey_funnel_breakdown_api_v1_admin_journeys_funnel_breakdown_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/journeys/stalled": {
         parameters: {
             query?: never;
@@ -7815,6 +7835,43 @@ export interface components {
              * @default 0
              */
             active_products: number;
+        };
+        /**
+         * AdminJourneyBreakdownGroupRead
+         * @description One dimension value with the same funnel computed inside it.
+         */
+        AdminJourneyBreakdownGroupRead: {
+            /** Key */
+            key: string;
+            /**
+             * Total
+             * @default 0
+             */
+            total: number;
+            /**
+             * Sample Too Small
+             * @default false
+             */
+            sample_too_small: boolean;
+            /** Stages */
+            stages?: components["schemas"]["AdminJourneyStageRead"][];
+        };
+        /**
+         * AdminJourneyBreakdownRead
+         * @description The cohort funnel split by a company dimension.
+         */
+        AdminJourneyBreakdownRead: {
+            /** By */
+            by: string;
+            /** Window Days */
+            window_days: number;
+            /**
+             * Min Cohort
+             * @default 50
+             */
+            min_cohort: number;
+            /** Groups */
+            groups?: components["schemas"]["AdminJourneyBreakdownGroupRead"][];
         };
         /**
          * AdminJourneyClickRead
@@ -27685,6 +27742,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    journey_funnel_breakdown_api_v1_admin_journeys_funnel_breakdown_get: {
+        parameters: {
+            query?: {
+                by?: string;
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminJourneyBreakdownRead"];
                 };
             };
             /** @description Validation Error */
