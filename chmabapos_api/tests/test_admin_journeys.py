@@ -96,6 +96,9 @@ async def test_journey_funnel_is_monotonic_and_uses_one_cohort() -> None:
         assert data["total"] >= 1
         assert isinstance(data["sample_too_small"], bool)
         assert isinstance(data["min_cohort"], int) and data["min_cohort"] > 0
+        assert isinstance(data["mature_total"], int)
+        assert 0 <= data["mature_total"] <= data["total"]
+        assert data["maturity_days"] == 7
         assert [stage["key"] for stage in data["stages"]] == STAGE_KEYS
 
         counts = [stage["count"] for stage in data["stages"]]
@@ -125,6 +128,7 @@ async def test_journey_funnel_is_monotonic_and_uses_one_cohort() -> None:
         for stage in data["stages"]:
             assert stage["observed"] + stage["inferred"] == stage["count"]
             assert stage["not_reached"] == data["total"] - stage["count"]
+            assert 0 <= stage["not_reached_mature"] <= stage["not_reached"]
             assert isinstance(stage["sample_too_small"], bool)
             if stage["from_start"] is not None:
                 assert stage["ci_low"] is not None and stage["ci_high"] is not None
@@ -181,6 +185,57 @@ async def test_journey_funnel_counts_a_signup_without_a_workspace() -> None:
         assert after_by_key["workspace_created"]["count"] == before_by_key["workspace_created"]["count"]
         assert after_by_key["workspace_created"]["not_reached"] >= 1
     finally:
+        await cleanup(email, None)
+
+
+async def test_journey_funnel_does_not_call_a_fresh_signup_stalled() -> None:
+    """A sign-up younger than the maturity window is not a failure yet."""
+    email = f"journey-mature-{uuid.uuid4().hex[:10]}@example.com"
+    try:
+        async with SessionLocal() as db:
+            before = await build_funnel(db, days=30)
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            register = await client.post(
+                "/api/v1/auth/register",
+                json={"email": email, "full_name": "Young Shop", "password": "strong-password"},
+            )
+            assert register.status_code == 201
+            verified = await client.post(
+                "/api/v1/auth/verify-email",
+                json={"token": register.json()["dev_verification_token"]},
+            )
+            assert verified.status_code == 200
+            login = await client.post(
+                "/api/v1/auth/login",
+                json={"email": email, "password": "strong-password"},
+            )
+            assert login.status_code == 200
+        async with SessionLocal() as db:
+            young = await build_funnel(db, days=30)
+            # Cross the maturity line; the same account becomes judgeable.
+            await db.execute(
+                text("UPDATE users SET created_at = now() - interval '8 days' WHERE email = :email"),
+                {"email": email},
+            )
+            await db.commit()
+            mature = await build_funnel(db, days=30)
+
+        before_by_key = {stage["key"]: stage for stage in before["stages"]}
+        young_by_key = {stage["key"]: stage for stage in young["stages"]}
+        mature_by_key = {stage["key"]: stage for stage in mature["stages"]}
+        # A new sign-up enters the cohort but not the mature count.
+        assert young["total"] == before["total"] + 1
+        assert young["mature_total"] == before["mature_total"]
+        assert mature["mature_total"] == before["mature_total"] + 1
+        assert mature["maturity_days"] == 7
+        # Once mature, the account is a real "never reached a workspace".
+        assert young_by_key["workspace_created"]["count"] == before_by_key["workspace_created"]["count"]
+        assert (
+            mature_by_key["workspace_created"]["not_reached_mature"]
+            == before_by_key["workspace_created"]["not_reached_mature"] + 1
+        )
+    finally:
+        await _purge_analytics(email, None)
         await cleanup(email, None)
 
 

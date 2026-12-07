@@ -26349,6 +26349,16 @@
             "title": "Total",
             "default": 0
           },
+          "mature_total": {
+            "type": "integer",
+            "title": "Mature Total",
+            "default": 0
+          },
+          "maturity_days": {
+            "type": "integer",
+            "title": "Maturity Days",
+            "default": 7
+          },
           "sample_too_small": {
             "type": "boolean",
             "title": "Sample Too Small",
@@ -26726,6 +26736,11 @@
             "type": "boolean",
             "title": "Sample Too Small",
             "default": false
+          },
+          "not_reached_mature": {
+            "type": "integer",
+            "title": "Not Reached Mature",
+            "default": 0
           }
         },
         "type": "object",
