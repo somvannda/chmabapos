@@ -518,6 +518,117 @@ async def test_journey_why_groups_abandon_survey_answers() -> None:
                 await cleanup(email, company_id)
 
 
+async def test_second_sale_stage_has_diagnostics() -> None:
+    """The repeat-purchase row must open, not 500 on a missing milestone."""
+    merchant_email = ""
+    merchant_company_id = None
+    operator_email = ""
+    operator_company_id = None
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            merchant_email, workspace, _ = await _new_workspace(client, "journey-second")
+            merchant_company_id = workspace["company"]["id"]
+            operator_email, operator_workspace, _ = await _new_workspace(
+                client, "journey-second-operator"
+            )
+            operator_company_id = operator_workspace["company"]["id"]
+            await promote_to_admin(operator_email)
+            admin_headers = await login_headers(client, operator_email)
+            why = await client.get(
+                "/api/v1/admin/journeys/why",
+                headers=admin_headers,
+                params={"stage": "second_sale", "days": 30},
+            )
+            sessions = await client.get(
+                "/api/v1/admin/journeys/sessions",
+                headers=admin_headers,
+                params={"stage": "second_sale", "days": 30},
+            )
+        assert why.status_code == 200, why.text
+        assert why.json()["route_keys"] == ["pos", "dashboard", "orders"]
+        assert sessions.status_code == 200, sessions.text
+        assert sessions.json()["route_keys"] == ["pos", "dashboard", "orders"]
+    finally:
+        for email, company_id in (
+            (merchant_email, merchant_company_id),
+            (operator_email, operator_company_id),
+        ):
+            if email:
+                await _purge_analytics(email, company_id)
+                await cleanup(email, company_id)
+
+
+async def _merchant_with_sales_and_pos_session(
+    client: AsyncClient, prefix: str, sales: int
+) -> tuple[str, str | None, str]:
+    """A workspace with ``sales`` paid orders and a session that ends on POS."""
+    email, workspace, headers = await _new_workspace(client, prefix)
+    company_id = workspace["company"]["id"]
+    store_id = workspace["store"]["id"]
+    product = await client.post(
+        "/api/v1/products",
+        headers={**headers, "X-Store-ID": store_id},
+        json={
+            "name": f"{prefix} item",
+            "sku": f"{prefix[:8]}-{uuid.uuid4().hex[:8]}",
+            "price": "5.00",
+            "opening_stock": sales + 1,
+        },
+    )
+    assert product.status_code == 201, product.text
+    for _ in range(sales):
+        order = await client.post(
+            "/api/v1/orders",
+            headers={**headers, "X-Store-ID": store_id},
+            json={
+                "items": [{"product_id": product.json()["id"], "quantity": 1}],
+                "payment_method": "cash",
+            },
+        )
+        assert order.status_code == 201, order.text
+    session_id = await _seed_session(
+        client,
+        headers,
+        [_event("page.viewed", {"title_key": "pos.title"}, route_key="pos")],
+    )
+    return email, company_id, session_id
+
+
+async def test_second_sale_sessions_exclude_companies_with_two_sales() -> None:
+    """A company that already sold twice is not stalled at repeat purchase."""
+    rich: tuple[str, str | None, str] = ("", None, "")
+    stuck: tuple[str, str | None, str] = ("", None, "")
+    operator_email = ""
+    operator_company_id = None
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            rich = await _merchant_with_sales_and_pos_session(client, "journey-2nd-rich", 2)
+            stuck = await _merchant_with_sales_and_pos_session(client, "journey-2nd-stuck", 1)
+            operator_email, operator_workspace, _ = await _new_workspace(
+                client, "journey-2nd-operator"
+            )
+            operator_company_id = operator_workspace["company"]["id"]
+            await promote_to_admin(operator_email)
+            admin_headers = await login_headers(client, operator_email)
+            response = await client.get(
+                "/api/v1/admin/journeys/sessions",
+                headers=admin_headers,
+                params={"stage": "second_sale", "days": 30, "limit": 200},
+            )
+        assert response.status_code == 200, response.text
+        ids = {row["id"] for row in response.json()["sessions"]}
+        assert rich[2] not in ids
+        assert stuck[2] in ids
+    finally:
+        for email, company_id, _ in (rich, stuck):
+            if email:
+                await _purge_analytics(email, company_id)
+                await cleanup(email, company_id)
+        if operator_email:
+            await _purge_analytics(operator_email, operator_company_id)
+            await cleanup(operator_email, operator_company_id)
+
+
 async def test_journey_sessions_list_stalled_and_hide_internal() -> None:
     merchant_email = ""
     merchant_company_id = None
