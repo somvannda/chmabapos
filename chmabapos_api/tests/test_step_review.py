@@ -455,6 +455,18 @@ async def test_step_review_run_stores_cited_proposals_and_creates_a_draft(
             )
             assert latest.status_code == 200, latest.text
             assert latest.json()["id"] == body["id"]
+            assert latest.json()["stale"] is False
+
+            # Changing the route data under a stored review must label it stale.
+            async with SessionLocal() as db:
+                stored_review = await db.get(AIInsight, uuid.UUID(body["id"]))
+                stored_review.input_hash = "0" * 64
+                await db.commit()
+            stale = await client.get(
+                "/api/v1/admin/journeys/step-review", headers=admin_headers, params={"days": days}
+            )
+            assert stale.status_code == 200, stale.text
+            assert stale.json()["stale"] is True
 
             # A draft cannot be created before a human accepts.
             too_early = await client.post(

@@ -5908,6 +5908,7 @@ function StepReviewCard({ review, reviewError, days, running, deciding, note, on
           <h2 className="text-sm font-extrabold text-[#3d3e47]">Step review</h2>
           {review ? validatorBadge : null}
           {review?.decision ? <Badge tone={review.decision === "accepted" ? "green" : "red"} dot>{review.decision}</Badge> : null}
+          {review?.stale ? <Badge tone="yellow" dot>data changed since this ran</Badge> : null}
         </div>
         <p className="mt-1 max-w-[720px] text-[11px] leading-5 text-[#92939d]">Route transitions and step metrics are computed from telemetry, by session. The model may only rank and explain them, and every proposal cites evidence. An accepted proposal can open a draft experiment; nothing here changes the product.</p>
       </div>

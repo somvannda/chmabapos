@@ -544,6 +544,18 @@ async def latest_step_review(db: AsyncSession, *, days: int = 30) -> AIInsight |
     )
 
 
+async def is_stale(db: AsyncSession, insight: AIInsight) -> bool:
+    """Whether the live analysis still hashes to the stored evidence.
+
+    The review is a snapshot of route transitions; a merchant who moved through
+    the wizard after it was generated makes the prose describe a different
+    journey. Recomputing the deterministic document is cheap next to a provider
+    call and is the only honest way to know.
+    """
+    analysis = await build_step_review(db, days=insight.window_days)
+    return _hash(prompt_document(analysis)) != insight.input_hash
+
+
 async def decide_step_review(
     db: AsyncSession,
     *,
