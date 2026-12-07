@@ -26331,7 +26331,7 @@
         },
         "type": "object",
         "title": "AdminJourneyDwellRead",
-        "description": "Time spent on the stage's routes before leaving (from ``page.left``)."
+        "description": "Time spent on the stage's routes before leaving (from ``page.left``).\n\nThe selling routes report zero samples: a register left open is not\nfriction, so dwell is only measured where the merchant is filling something."
       },
       "AdminJourneyFunnelRead": {
         "properties": {

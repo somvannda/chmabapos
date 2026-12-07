@@ -70,39 +70,17 @@ def _why() -> dict:
             "sample_events": 84,
             "sample_sessions": 9,
         },
+        # A form dwell is where minutes really are friction. The prose must read
+        # "47 min", never "2.8415e+06 ms".
         "first_product": {
             "validation_failures": [{"form": "product", "field": "price", "rule": "required", "count": 14}],
             "network_failures": [],
             "dead_clicks": [],
             "rage_clicks": [],
             "survey": [],
-            "dwell": {"median_ms": 1000.0, "p90_ms": 4000.0, "samples": 5},
+            "dwell": {"median_ms": 900000.0, "p90_ms": 2841500.0, "samples": 6},
             "sample_events": 20,
             "sample_sessions": 3,
-        },
-        # A long POS dwell, cited by the third-ranked finding. The prose must
-        # read "47 min", never "2.8415e+06 ms".
-        "first_sale": {
-            "validation_failures": [],
-            "network_failures": [],
-            "dead_clicks": [],
-            "rage_clicks": [],
-            "survey": [],
-            "dwell": {"median_ms": 900000.0, "p90_ms": 2841500.0, "samples": 6},
-            "sample_events": 12,
-            "sample_sessions": 2,
-        },
-        # Repeat purchase is now a ranked stage, so it carries the same kind of
-        # evidence the selling routes already produce.
-        "second_sale": {
-            "validation_failures": [],
-            "network_failures": [],
-            "dead_clicks": [],
-            "rage_clicks": [],
-            "survey": [],
-            "dwell": {"median_ms": 900000.0, "p90_ms": 2841500.0, "samples": 6},
-            "sample_events": 12,
-            "sample_sessions": 2,
         },
     }
 
@@ -146,7 +124,7 @@ def test_evidence_ids_are_deterministic_and_registry_shaped() -> None:
     assert "why:workspace_created:dwell:p90" in ids
     # Repeat purchase now has diagnostics, so it is cited like any other stage.
     assert "stage:second_sale:count" in ids
-    assert "why:second_sale:dwell:p90" in ids
+    assert "why:first_product:dwell:p90" in ids
 
 
 def test_free_text_and_user_ids_never_enter_the_evidence() -> None:
