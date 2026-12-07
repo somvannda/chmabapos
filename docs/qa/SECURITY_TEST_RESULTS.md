@@ -32,6 +32,10 @@ Suppliers views in the UI.
 | SEC-020 | Manager → approval policy | 200 | 200 | PASS |
 | SEC-021 | IDOR: coffee token reads an electronics order by id | 404/403 | 404 with own store ctx and with foreign store_id | PASS |
 | SEC-022 | Same order with its owner token | 200 | 200 | PASS |
+| SEC-023 | Manager → change store settings | 403 | 403 | PASS |
+| SEC-024 | Manager → change company profile | 403 | 403 | PASS |
+| SEC-025 | Manager → create store | 403 | 403 | PASS |
+| SEC-026 | Manager → invite staff | 403 | 403 | PASS |
 
 Cross-check: every swapped-store call returned data identical to the caller's own
 store (`coffee/own` == `coffee/foreign`; `elec/own` == `elec/foreign`), so no
