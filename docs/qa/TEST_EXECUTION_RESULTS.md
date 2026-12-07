@@ -212,6 +212,8 @@ changed.
 | ELE-TRN-006 | Reuse a refunded trade-in credit | rejected | 400 "Trade-in is not available for this sale" | PASS |
 | ELE-SRV-001 | Service ticket lifecycle | open → resolved, cost stored | repair 30.00, resolved | PASS |
 | ADM-004 | Custom role CRUD (Pro) | create/list/delete | role_qa_auditor, 204 delete | PASS |
+| CDS-001 | Customer display cart sync | item + total shown | Latte 2.50, tax 0.25, total 2.75 | PASS |
+| CDS-002 | Customer display QR at payment | QR appears for KHQR | cash tender: no QR (expected); KHQR untested | PARTIAL |
 | ELE-COST-001 | Serial COGS after mixed stock | sold unit's cost | took trade-in unit cost | **FAIL → BUG-013** |
 | PUR-SUP-001 | Create supplier | saved | QA Supplier Co | PASS |
 | PUR-PO-001 | Create PO (2 × 210) | ordered | PO-000001 | PASS |
