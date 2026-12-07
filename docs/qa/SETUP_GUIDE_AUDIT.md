@@ -9,6 +9,42 @@ guide leave the business operable), Clarity, Sequence. 1–5 each.
 
 ## Audited
 
+### Coffee → `ring-up-your-first-sale`
+
+| Criterion | Score | Notes |
+|---|---|---|
+| Accuracy | 2/5 | Step 1 offers "Takeaway, Dine-in or Delivery", but a coffee workspace has no tables pack, so Dine-in is not offered. Step 2 names **Iced Latte - 16 oz**, **Hot Latte - 12 oz** and **Butter Croissant**; a new coffee workspace seeds *Sample Iced Latte / Sample Cappuccino / Sample Iced Tea* with no sizes or oat milk. A reader cannot follow the steps literally. |
+| Completeness | 4/5 | Payment, split tender, receipt and Orders check are all present. |
+| Clarity | 5/5 | Excellent step granularity. |
+| Sequence | 5/5 | Register → cart → pay → verify is right. |
+
+**GDE-004 (Medium):** the guide is written against the demo workspace, not the
+seeded new workspace. Fix: either name the seeded samples, or state "your menu
+will differ; the same steps apply", and drop Dine-in for coffee (or say it
+appears only when the Tables pack is on).
+
+### Electronics → `sell-service-and-trade-in`
+
+| Criterion | Score | Notes |
+|---|---|---|
+| Accuracy | 4/5 | Serial pick at checkout, Find a serial, trade-in before payment all match verified behaviour. Service ticket creation and "refund only the exact serialized unit" were read, not executed. |
+| Completeness | 4/5 | Covers the full unit lifecycle including returned/defective stock. |
+| Clarity | 5/5 | Clear and ordered. |
+| Sequence | 5/5 | Sell → look up → service/trade-in is the real flow. |
+
+No new defect; mark the service-ticket and serial-refund steps UNVERIFIED.
+
+### Mart → `sell-and-reconcile-your-mart`
+
+| Criterion | Score | Notes |
+|---|---|---|
+| Accuracy | 4/5 | Scan/search/weight and split payment match. "Record waste" has no dedicated flow verified; stock adjustment with a reason is the closest. |
+| Completeness | 4/5 | Adds expiry and low-stock habits. |
+| Clarity | 5/5 | Good. |
+| Sequence | 5/5 | Sell → refund → close counter. |
+
+No new defect; waste/stock-write-off remains UNVERIFIED.
+
 ### Electronics → `build-a-serial-tracked-catalogue`
 
 Walked the product/serial creation path on the live electronics tenant.
