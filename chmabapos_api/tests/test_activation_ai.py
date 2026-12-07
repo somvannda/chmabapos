@@ -80,6 +80,18 @@ def _why() -> dict:
             "sample_events": 20,
             "sample_sessions": 3,
         },
+        # A long POS dwell, cited by the third-ranked finding. The prose must
+        # read "47 min", never "2.8415e+06 ms".
+        "first_sale": {
+            "validation_failures": [],
+            "network_failures": [],
+            "dead_clicks": [],
+            "rage_clicks": [],
+            "survey": [],
+            "dwell": {"median_ms": 900000.0, "p90_ms": 2841500.0, "samples": 6},
+            "sample_events": 12,
+            "sample_sessions": 2,
+        },
     }
 
 
@@ -271,6 +283,10 @@ def test_golden_clear_friction_case() -> None:
     assert payload["findings"][0]["stage"] == "workspace_created"
     cited = {item for finding in payload["findings"] for item in finding["evidence"]}
     assert cited <= _ids(evidence)
+    # Durations are narrated in minutes, never as scientific-notation ms.
+    serialized = json.dumps(payload)
+    assert "e+" not in serialized
+    assert "47 min." in serialized
 
 
 def test_golden_no_signal_case() -> None:
@@ -525,6 +541,18 @@ async def test_digest_run_stores_a_cited_insight_and_accepts_a_decision(
             )
             assert latest.status_code == 200, latest.text
             assert latest.json()["id"] == body["id"]
+            assert latest.json()["stale"] is False
+
+            # Changing the evidence under a stored digest must label it stale.
+            async with SessionLocal() as db:
+                stored = await db.get(AIInsight, uuid.UUID(body["id"]))
+                stored.input_hash = "0" * 64
+                await db.commit()
+            stale = await client.get(
+                "/api/v1/admin/journeys/digest", headers=admin_headers, params={"days": days}
+            )
+            assert stale.status_code == 200, stale.text
+            assert stale.json()["stale"] is True
 
             decided = await client.patch(
                 f"/api/v1/admin/journeys/digest/{body['id']}/decision",

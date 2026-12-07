@@ -71,6 +71,9 @@ _SEVERITY_RANK = {"low": 1, "medium": 2, "high": 3}
 # addresses do not match, so they are dropped before they can become evidence.
 _SAFE_KEY = re.compile(r"^[a-z0-9][a-z0-9._-]{0,79}$")
 _NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
+# "p90" is a metric name, not a figure. Strip percentile labels before the
+# lexical number check so a correct sentence is not rejected for saying "p90".
+_PERCENTILE_TOKEN = re.compile(r"\bp(?:50|90|95|99)\b", re.IGNORECASE)
 
 SYSTEM_PROMPT = """\
 You are the activation analyst for Chmaba, a cloud point-of-sale platform for \
@@ -341,12 +344,22 @@ def _stage_document(stage: dict[str, Any], why: dict[str, Any] | None, collector
         dwell = why.get("dwell") or {}
         if dwell.get("p90_ms") is not None:
             p90_ms = round(float(dwell["p90_ms"]), 2)
+            # The claim narrates minutes, not raw milliseconds, so the same
+            # value is exposed in the form the prose uses. Without this the
+            # validator would reject "47 min" for a 2,841,500 ms citation.
+            if p90_ms >= 60_000:
+                dwell_context = [round(p90_ms / 60_000)]
+            elif p90_ms >= 1_000:
+                dwell_context = [round(p90_ms / 1_000)]
+            else:
+                dwell_context = [round(p90_ms)]
             metrics_row = collector.add(
                 f"why:{key}:dwell:p90",
                 stage=key,
                 metric="dwell_p90",
                 value=p90_ms,
                 unit="ms",
+                context=dwell_context,
             )
             section["dwell_p90_ms"] = {"id": metrics_row["id"], "value": p90_ms}
 
@@ -496,6 +509,7 @@ def _unsupported_number(claim: str, cited: list[str], by_id: dict[str, dict[str,
         allowed |= _number_forms(item.get("value"))
         for extra in item.get("context") or []:
             allowed |= _number_forms(extra)
+    claim = _PERCENTILE_TOKEN.sub("percentile", claim)
     for token in _NUMBER.findall(claim):
         try:
             number = float(token.replace(",", ""))
@@ -631,10 +645,11 @@ def _strongest_signal(stage: dict[str, Any]) -> tuple[str, list[str]] | None:
         )
     dwell = why.get("dwell_p90_ms") or {}
     if dwell.get("value") is not None and float(dwell["value"]) >= 60_000:
+        minutes = round(float(dwell["value"]) / 60_000)
         candidates.append(
             (
                 int(float(dwell["value"]) // 1000),
-                f"The p90 dwell on this stage's routes is {float(dwell['value']):g} ms.",
+                f"The p90 dwell on this stage's routes is {minutes} min.",
                 [str(dwell["id"])],
             )
         )

@@ -15,7 +15,7 @@ from sqlalchemy import select, text
 from app.db import SessionLocal
 from app.main import app
 from app.models import AnalyticsEvent
-from app.services.activation import build_funnel
+from app.services.activation import build_funnel, _wilson
 from tests.test_admin_funnel import cleanup, create_free_workspace, login_headers, promote_to_admin
 from tests.test_telemetry import _batch, _event
 
@@ -91,6 +91,8 @@ async def test_journey_funnel_is_monotonic_and_uses_one_cohort() -> None:
         data = response.json()
         assert data["cohort"] == "signups"
         assert data["total"] >= 1
+        assert isinstance(data["sample_too_small"], bool)
+        assert isinstance(data["min_cohort"], int) and data["min_cohort"] > 0
         assert [stage["key"] for stage in data["stages"]] == STAGE_KEYS
 
         counts = [stage["count"] for stage in data["stages"]]
@@ -120,6 +122,10 @@ async def test_journey_funnel_is_monotonic_and_uses_one_cohort() -> None:
         for stage in data["stages"]:
             assert stage["observed"] + stage["inferred"] == stage["count"]
             assert stage["not_reached"] == data["total"] - stage["count"]
+            assert isinstance(stage["sample_too_small"], bool)
+            if stage["from_start"] is not None:
+                assert stage["ci_low"] is not None and stage["ci_high"] is not None
+                assert 0.0 <= stage["ci_low"] <= stage["from_start"] <= stage["ci_high"] <= 1.0
             expected = max(previous - stage["count"], 0) if previous is not None else 0
             assert stage["stalled"] == expected, (stage["key"], stage["stalled"], expected)
             assert stage["median_seconds"] is None or stage["median_seconds"] >= 0
@@ -173,6 +179,18 @@ async def test_journey_funnel_counts_a_signup_without_a_workspace() -> None:
         assert after_by_key["workspace_created"]["not_reached"] >= 1
     finally:
         await cleanup(email, None)
+
+
+def test_wilson_interval_makes_a_small_cohort_honest() -> None:
+    """1 of 14 is ~7%, but the interval runs from ~1% to ~31%."""
+    low, high = _wilson(1, 14)
+    assert low is not None and high is not None
+    assert 0.0 <= low < (1 / 14) < high <= 1.0
+    assert low < 0.05
+    assert high > 0.25
+    assert _wilson(0, 0) == (None, None)
+    full_low, full_high = _wilson(5, 5)
+    assert full_low is not None and full_high == 1.0
 
 
 async def test_paid_order_emits_an_authoritative_milestone() -> None:

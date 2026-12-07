@@ -3431,6 +3431,11 @@ class AdminJourneyStageRead(APIModel):
     not_reached: int = 0
     observed: int = 0
     inferred: int = 0
+    # 95% Wilson interval for ``from_start``. A point rate on a few merchants is
+    # not a result, and the UI shows the range beside it.
+    ci_low: float | None = None
+    ci_high: float | None = None
+    sample_too_small: bool = False
 
 
 class AdminJourneyFunnelRead(APIModel):
@@ -3439,6 +3444,9 @@ class AdminJourneyFunnelRead(APIModel):
     window_days: int
     cohort: str = "signups"
     total: int = 0
+    # Below ``min_cohort`` every rate is a point estimate; the page says so.
+    sample_too_small: bool = False
+    min_cohort: int = 50
     stages: list[AdminJourneyStageRead] = Field(default_factory=list)
 
 
@@ -3579,6 +3587,8 @@ class AdminJourneyDigestRead(APIModel):
 
     ``validator`` is the trust label the UI shows: ``fallback`` means the model
     was unavailable or unsupported, so the text came from deterministic rules.
+    ``stale`` means the live evidence no longer hashes to ``input_hash``, so the
+    narrative predates the data under it.
     """
 
     id: UUID
@@ -3597,6 +3607,7 @@ class AdminJourneyDigestRead(APIModel):
     model: str | None = None
     input_hash: str
     validator: str
+    stale: bool = False
     decision: Literal["accepted", "rejected"] | None = None
     decided_by: UUID | None = None
     decided_at: datetime | None = None

@@ -4834,6 +4834,9 @@ export interface paths {
         /**
          * Journey Latest Digest
          * @description The latest stored digest for this window, or ``null`` before the first run.
+         *
+         *     ``stale`` is computed against the live evidence, so a narrative generated
+         *     before the data moved is labelled instead of being read as current.
          */
         get: operations["journey_latest_digest_api_v1_admin_journeys_digest_get"];
         put?: never;
@@ -7799,6 +7802,8 @@ export interface components {
          *
          *     ``validator`` is the trust label the UI shows: ``fallback`` means the model
          *     was unavailable or unsupported, so the text came from deterministic rules.
+         *     ``stale`` means the live evidence no longer hashes to ``input_hash``, so the
+         *     narrative predates the data under it.
          */
         AdminJourneyDigestRead: {
             /**
@@ -7849,6 +7854,11 @@ export interface components {
             input_hash: string;
             /** Validator */
             validator: string;
+            /**
+             * Stale
+             * @default false
+             */
+            stale: boolean;
             /** Decision */
             decision?: ("accepted" | "rejected") | null;
             /** Decided By */
@@ -7890,6 +7900,16 @@ export interface components {
              * @default 0
              */
             total: number;
+            /**
+             * Sample Too Small
+             * @default false
+             */
+            sample_too_small: boolean;
+            /**
+             * Min Cohort
+             * @default 50
+             */
+            min_cohort: number;
             /** Stages */
             stages?: components["schemas"]["AdminJourneyStageRead"][];
         };
@@ -8070,6 +8090,15 @@ export interface components {
              * @default 0
              */
             inferred: number;
+            /** Ci Low */
+            ci_low?: number | null;
+            /** Ci High */
+            ci_high?: number | null;
+            /**
+             * Sample Too Small
+             * @default false
+             */
+            sample_too_small: boolean;
         };
         /**
          * AdminJourneyStepReviewDecisionRequest
