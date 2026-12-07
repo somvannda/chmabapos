@@ -61,24 +61,26 @@ defects remain open.
 
 - Six-tenant isolation: swapped `store_id` never exposes another tenant; foreign
   order ids return 404.
-- Money: subtotal/tax/total, discounts, tips, COGS on normal sales, partial and
-  full refunds (except the net floor), loyalty earn/redeem, trade-in credit.
+- Money: subtotal/tax/total, tax-inclusive pricing, discounts, tips, KHR tender at
+  4100, COGS on normal sales, partial and full refunds (except the net floor),
+  loyalty earn/redeem, trade-in credit, deposit → pending pickup → collect.
 - Stock: decrement on sale, refund restore, FEFO batches, transfers, PO receipt,
   partial receiving, concurrent oversell guard (5/5), serial in/out of stock.
 - Workflows: dine-in ticket → kitchen → split/merge/fire/serve → settle; delivery
   dispatch incl. failure; QR-at-table; storefront online ticket; approvals for
-  refunds, stock write-offs and paid-order cancellation.
+  refunds, stock write-offs and paid-order cancellation; service tickets.
 - Plans: Free 300-transaction cap exact, upgrade lifts it, scheduled downgrade,
-  store limits.
+  store limits, custom role CRUD.
 - Reports: sales, margin, category/product, refunds, trade-in, warranty cost,
   condition, consolidated across stores.
+- Admin: platform pages load and normal tokens are refused 403.
 
 ## Not executed / limitations
 
 - No real load test beyond 10k products; no concurrency beyond 10 parallel orders.
-- Receipt printing/QZ, customer display, table QR scanning, paid online checkout,
-  custom roles, service tickets and pack-size variants were read or skipped, not
-  verified. Offline mode was tested and failed (BUG-022).
+- Receipt printing/QZ, customer display, table QR scanning, paid online checkout
+  and pack-size variants were read or skipped, not verified. Offline mode was
+  tested and failed (BUG-022).
 - Android and iOS were built by CI but not exercised on a device.
 - No destructive or production testing was performed; all data is in isolated
   `QA *` tenants with mock payments.
