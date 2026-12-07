@@ -184,6 +184,7 @@ Tenant `QA Shop 1207` / store `QA Shop Main` / Starter.
 | SHP-VAR-001 | Create variants with stock | S/M with 3/2 | exact | PASS |
 | SHP-VAR-002 | Sell 2 Medium at 12.00 | 24.00 + 2.40 tax | 26.40, line shows Medium | PASS |
 | SHP-VAR-003 | Oversell empty variant | rejected | 409 "Insufficient stock … Medium" | PASS |
+| SHP-RCP-001 | Receipt preview | item, variant, tax, total | Tee · Medium, 2×12, tax 2.40, total 26.40 | PASS |
 
 ## General (`GEN`)
 
