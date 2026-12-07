@@ -189,3 +189,22 @@ No application code has been changed by this program.
   value does not; the two surfaces disagree by the receipt uplift.
 - **Recommendation:** value stock from the same cost layers used for COGS, or
   rename the card to "At product cost" and link a true valuation report.
+
+## BUG-015 — Open-shift summary reports zero sales until the shift is closed
+
+- **Severity:** Medium (live financial summary wrong)
+- **Status:** Confirmed
+- **Steps:** open a shift with float 100, take a cash sale of 3.85, then call
+  `GET /shifts/open` before closing.
+- **Expected:** `sales_total 3.85`, `expected_cash 103.85`, `orders_count 1`.
+- **Actual:** `sales_total 0.00`, `cash_received 0.00`, `expected_cash 0.00`,
+  `orders_count 0`. The correct figures appear only after `POST /shifts/{id}/close`
+  (3.85 / 103.85 / difference 0.00).
+- **Cause:** `GET /shifts/open` returns the stored row as-is; totals are only
+  computed by `apply_shift_totals` during close.
+- **Impact:** any live shift view, cashier display or manager dashboard reading
+  the open shift sees zero sales and a zero expected drawer for the whole
+  session. Closing still reconciles correctly.
+- **Recommendation:** compute totals for the open shift on read (same function
+  used at close), or update them on each order/refund. Add a regression test
+  that reads `/shifts/open` after a sale.
