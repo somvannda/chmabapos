@@ -5932,7 +5932,7 @@ function StepReviewCard({ review, reviewError, days, running, deciding, note, on
               <Badge tone={STEP_ACTION_TONE[proposal.action] || "neutral"} dot>{proposal.action}</Badge>
               <span className="text-xs font-extrabold text-[#3d3e47]">{STEP_LABELS[proposal.step_key] || proposal.step_key}</span>
               <span className="font-mono text-[10px] text-[#a0a1aa]">{proposal.step_key}</span>
-              {proposal.confidence != null ? <span className="text-[10px] text-[#a0a1aa]">confidence {Math.round(proposal.confidence * 100)}%</span> : null}
+              {(validator === "passed" || validator === "repaired") && proposal.confidence != null ? <span className="text-[10px] text-[#a0a1aa]">confidence {Math.round(proposal.confidence * 100)}%</span> : null}
               {draft ? <Badge tone="green" dot>draft created</Badge> : null}
             </div>
             <p className="mt-1.5 text-[11px] leading-5 text-[#4f5059]">{proposal.rationale}</p>
@@ -5992,6 +5992,7 @@ function JourneyDigestCard({ digest, digestError, days, running, deciding, note,
           <h2 className="text-sm font-extrabold text-[#3d3e47]">AI digest</h2>
           {digest ? validatorBadge : null}
           {digest && digest.severity ? <Badge tone={JOURNEY_SEVERITY_TONE[digest.severity] || "neutral"}>{digest.severity} severity</Badge> : null}
+          {digest?.stale ? <Badge tone="yellow" dot>data changed since this ran</Badge> : null}
         </div>
         <p className="mt-1 text-[11px] text-[#92939d]">Numbers are computed by the funnel and the stage drilldown. The model only ranks and explains them, and every finding cites evidence. Nothing is applied automatically.</p>
       </div>
@@ -6018,7 +6019,7 @@ function JourneyDigestCard({ digest, digestError, days, running, deciding, note,
             <Badge tone={JOURNEY_SEVERITY_TONE[finding.severity] || "neutral"}>{finding.severity}</Badge>
             <span className="text-xs font-extrabold text-[#3d3e47]">{stageLabel(finding.stage)}</span>
             <span className="font-mono text-[10px] text-[#a0a1aa]">{finding.stage}</span>
-            {finding.confidence != null ? <span className="ml-auto text-[10px] text-[#a0a1aa]">confidence {Math.round(finding.confidence * 100)}%</span> : null}
+            {(validator === "passed" || validator === "repaired") && finding.confidence != null ? <span className="ml-auto text-[10px] text-[#a0a1aa]">confidence {Math.round(finding.confidence * 100)}%</span> : null}
           </div>
           <p className="mt-1.5 text-[11px] leading-5 text-[#4f5059]">{finding.claim}</p>
           <div className="mt-2 flex flex-wrap gap-1.5">{(finding.evidence || []).map((id) => {
@@ -6182,8 +6183,11 @@ function AdminJourneys({ token }) {
         <p className="mt-2 text-2xl font-extrabold tracking-[-.04em]">{data.total} {data.cohort === "signups" ? (data.total === 1 ? "sign-up" : "sign-ups") : (data.total === 1 ? "workspace" : "workspaces")}</p>
         <p className="mt-1 text-[11px] text-[#92939d]">{data.cohort === "signups" ? "Signed up" : "Created"} in the last {data.window_days} days. Platform staff, internal addresses and invited teammates are excluded.</p>
       </div>
+      {data.sample_too_small && <p className="mt-3 rounded-xl border border-[#f0e0b8] bg-[#fffdf5] px-3 py-2.5 text-[11px] leading-5 text-[#8a6a1f]">
+        Only {data.total} {data.cohort === "signups" ? "sign-up" : "workspace"}{data.total === 1 ? "" : "s"} in this window. Below {data.min_cohort}, every rate is a point estimate — the interval on each row shows how wide it really is.
+      </p>}
       {health && <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-[#e9e9ef] bg-white px-4 py-3 text-[11px] text-[#777883]">
-        <Badge tone={health.lag_seconds != null && health.lag_seconds > 3600 ? "yellow" : "green"} dot>{health.lag_seconds != null && health.lag_seconds > 3600 ? "Ingest lagging" : "Ingest current"}</Badge>
+        <Badge tone={health.lag_seconds != null && health.lag_seconds > 3600 ? "yellow" : "green"} dot>{health.lag_seconds != null && health.lag_seconds > 3600 ? "Ingest lagging" : "Ingest current"} · last {health.window_hours}h</Badge>
         <span><strong className="text-[#202128]">{health.events}</strong> events · {health.sessions} sessions · {health.users} users</span>
         <span>{health.partitions} partition{health.partitions === 1 ? "" : "s"}</span>
         <span>{health.lag_seconds == null ? "No events yet" : `newest event ${asDuration(health.lag_seconds)} ago`}</span>
@@ -6229,7 +6233,7 @@ function AdminJourneys({ token }) {
                 {!stage.authoritative && <Badge tone="neutral">explains, not counted</Badge>}
                 {stage.inferred > 0 && <Badge tone="neutral">{stage.inferred} inferred</Badge>}
               </span>
-              <span className="text-[#777883]"><strong className="text-[#202128]">{stage.count}</strong> · {pct(stage.from_previous)} from previous · {pct(stage.from_start)} of cohort</span>
+              <span className="text-[#777883]"><strong className="text-[#202128]">{stage.count}</strong> · {pct(stage.from_previous)} from previous · {pct(stage.from_start)} of cohort{stage.ci_low != null && stage.ci_high != null ? <span className="ml-1 text-[#a0a1aa]" title="95% Wilson interval for the share of the cohort that reached this stage">({pct(stage.ci_low)}–{pct(stage.ci_high)})</span> : null}</span>
             </div>
             <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[#f1f1f5]"><div className="h-full rounded-full bg-[#6957f5]" style={{ width: `${Math.max(2, Math.round((stage.count / max) * 100))}%` }} /></div>
             <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[10px] text-[#a0a1aa]">
