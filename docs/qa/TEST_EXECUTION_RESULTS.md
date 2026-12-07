@@ -31,6 +31,11 @@ SUSPECT = one observation, needs reproduction. NOT RUN / BLOCKED = never counts 
 | COF-POS-013 | Discount approval policy | cashier discount held | applied immediately, no approval | FAIL → BUG-021 |
 | COF-POS-014 | Offline cash sale when API unreachable | queued, cashier continues | raw 502 / "Failed to fetch", not queued | FAIL → BUG-022 |
 | COF-POS-015 | Connectivity badge during outage | offline state | still "Connected to Chmaba API" | FAIL → BUG-023 |
+| COF-POS-016 | KHR tender at 4100 | 6765 KHR pays 1.65 | paid, payment normalised to USD 1.65 | PASS |
+| COF-POS-017 | Tax-inclusive pricing | total unchanged, tax extracted | subtotal 1.50, tax 0.14, total 1.50 | PASS |
+| ADM-001 | Admin API with super_admin | 200 on overview/companies/plans/users | 200 | PASS |
+| ADM-002 | Admin API with normal token | 403 | 403 "Platform admin access required" | PASS |
+| ADM-003 | Admin UI pages | load without error | overview, companies, users, subscriptions, plans, activity, payments | PASS |
 | COF-POS-010 | KHQR without payment link | clear refusal | 400 "KHQR checkout is unavailable…" | PASS (guard) |
 | COF-POS-011 | Underpayment | rejected | 400 "short by 0.65 USD" | PASS |
 | COF-POS-012 | Zero quantity | rejected | 422 greater_than 0 | PASS |
