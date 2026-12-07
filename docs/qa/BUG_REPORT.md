@@ -208,3 +208,18 @@ No application code has been changed by this program.
 - **Recommendation:** compute totals for the open shift on read (same function
   used at close), or update them on each order/refund. Add a regression test
   that reads `/shifts/open` after a sale.
+
+## BUG-016 — Split tenders are collapsed to "mixed" with no breakdown
+
+- **Severity:** Low (reporting granularity)
+- **Status:** Confirmed
+- **Steps:** pay a 1.65 order with two cash tenders (1.00 + 0.65).
+- **Expected:** two payment rows (or one row with the tender breakdown).
+- **Actual:** a single `payments` row `provider=mixed, amount=1.65`, no metadata.
+  A trade-in+cash sale behaves the same (`mixed 330` although 100 was credit and
+  230 cash).
+- **Impact:** reports can show that an order was "Mixed" but cannot say how much
+  was cash, KHQR or store credit; cash-drawer and payment-method analysis lose
+  the split.
+- **Recommendation:** persist each tender (or a JSON breakdown in `metadata`) and
+  aggregate from it.
