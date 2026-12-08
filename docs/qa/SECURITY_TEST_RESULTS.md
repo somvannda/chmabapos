@@ -49,6 +49,7 @@ Suppliers views in the UI.
 | SEC-037 | Inventory manager → approve a refund request | 403 | 403 (not an approver) | PASS |
 | SEC-038 | Reports-only custom role → reports | allowed | 200 | PASS |
 | SEC-039 | Reports-only custom role → catalog/inventory/orders/customers | 403 | 403 | PASS (fixed) |
+| SEC-040 | Reports-only custom role in the UI | only Overview/Reports; report loads | sidebar Overview/Reports, gross 301.00 | PASS |
 
 Cross-check: every swapped-store call returned data identical to the caller's own
 store (`coffee/own` == `coffee/foreign`; `elec/own` == `elec/foreign`), so no
