@@ -13885,6 +13885,16 @@ export interface components {
              */
             tip: string;
             /**
+             * Loyalty Awarded
+             * @default 0
+             */
+            loyalty_awarded: number;
+            /**
+             * Redeemed Points
+             * @default 0
+             */
+            redeemed_points: number;
+            /**
              * Order Type
              * @default takeaway
              */
