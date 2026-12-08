@@ -63,6 +63,16 @@ Live paginated probes on the 50k tenant:
 | `/inventory?limit=200&offset=0` | 535 ms | 67 KB |
 | `/inventory?limit=200&offset=49800` | 545 ms | 67 KB |
 
+### Client adoption (implemented)
+
+- Workspace initial load requests **1,000** products and inventory rows.
+- Products and Inventory pages show **Load more** and page on demand.
+- POS search resolves a product outside the loaded page by fetching it by SKU/name
+  before adding it to the cart; held-order resume does the same.
+- Verified at 50k: initial request `limit=1000`, searching `QA-BULK-49999` added a
+  $2.00 item to the cart, and the Products page moved 1,000 → 2,000 with the
+  button still available.
+
 
 ## Lighthouse — POS page (`web`, desktop preset)
 
