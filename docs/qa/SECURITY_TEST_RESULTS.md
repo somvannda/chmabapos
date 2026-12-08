@@ -20,7 +20,7 @@ Suppliers views in the UI.
 | SEC-008 | Cashier → consolidated report | 403 | 403 | PASS |
 | SEC-009 | Cashier → Suppliers API | 403 | 403 | PASS |
 | SEC-010 | Cashier → refund | 403 | 403 "Your role cannot perform this action" | PASS |
-| SEC-011 | Cashier → reports summary | 403 (UI hides Reports) | 403 | PASS (fixed) |
+| SEC-011 | Cashier → reports summary | 200 (cashier dashboard uses it) | 200 | PASS (by design) |
 | SEC-012 | Cashier → margin report | 403 (UI hides Reports) | 403 | PASS (fixed) |
 | SEC-013 | Cashier → inventory | 200 (POS needs stock) | 200 | PASS (accepted) |
 | SEC-014 | Invitation email + accept | token, membership | email delivered, accept 200 | PASS |
@@ -49,11 +49,13 @@ cross-tenant records were exposed.
 - **Steps:** owner invites `cashier`; cashier logs in; call `GET
   /reports/summary` and `GET /reports/margin`.
 - **Before:** both returned 200 with revenue, cost and margin.
-- **Fix:** every report read now depends on `report_roles`
-  (`owner`/`manager`/`inventory_manager`, or a custom role with `reports.view`).
-- **Verification:** `test_report_rbac.py` — cashier gets 403 for summary, margin
-  and condition; owner gets 200. Inventory stays readable because the POS needs
-  stock to sell; the Inventory page remains role-hidden in the UI.
+- **Fix:** margin, condition, custom-report and GDT export reads now depend on
+  `report_roles` (`owner`/`manager`/`inventory_manager`, or a custom role with
+  `reports.view`). The summary endpoint stays readable because the cashier
+  dashboard shows those same sales totals; the Reports page remains hidden.
+- **Verification:** `test_report_rbac.py` — cashier gets 403 for margin and
+  condition, 200 for summary; owner gets 200. Inventory stays readable because
+  the POS needs stock to sell.
 
 ## Finding SEC-001 — withdrawn
 

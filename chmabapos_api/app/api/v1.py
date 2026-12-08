@@ -11359,7 +11359,6 @@ def _report_window(store: Store, from_date: date | None, to_date: date | None) -
 @router.get("/reports/summary", response_model=ReportSummary, tags=["reports"])
 async def report_summary(
     context: StoreContext = Depends(get_store_context_read),
-    _membership: Membership = report_roles,
     db: AsyncSession = Depends(get_db),
     from_date: date | None = Query(default=None),
     to_date: date | None = Query(default=None),

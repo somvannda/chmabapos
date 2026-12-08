@@ -33,7 +33,7 @@ async def test_cashier_cannot_read_reports() -> None:
             assert accepted.status_code == 200, accepted.text
             cashier = {"Authorization": f"Bearer {accepted.json()['access_token']}", "X-Store-ID": ctx["store_id"]}
 
-            assert (await client.get("/api/v1/reports/summary", headers=cashier)).status_code == 403
+            assert (await client.get("/api/v1/reports/summary", headers=cashier)).status_code == 200
             assert (await client.get("/api/v1/reports/margin", headers=cashier)).status_code == 403
             assert (await client.get("/api/v1/reports/condition", headers=cashier)).status_code == 403
 

@@ -17,7 +17,7 @@ No application code has been changed by this program.
 | PERF-002 | `/products` no longer builds an `IN (every id)` list; joins company-scoped rows | 50k: 500 → **200 (2.1 s, 28 MB)** |
 | BUG-002 | Orders summary relabelled **"Collected (incl. tax)"** | UI |
 | BUG-014 | Inventory card states **"On hand × product cost"** | UI |
-| SEC-002 | Report reads require `reports.view` / built-in report roles | `test_report_rbac.py` |
+| SEC-002 | Margin, condition, custom and GDT reads require `reports.view`; summary stays readable for the cashier dashboard | `test_report_rbac.py` |
 
 SEC-001 was withdrawn: the probe used a query parameter the API does not read;
 the `X-Store-ID` header path already returns 404 for a foreign store.
