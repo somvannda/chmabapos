@@ -34,12 +34,32 @@ async def test_inventory_manager_cannot_create_a_sale() -> None:
             )
             assert sale.status_code == 403, sale.text
 
+            assert (await client.post("/api/v1/shifts/open", headers=inv_headers, json={"opening_float": "0.00"})).status_code == 403
+            assert (
+                await client.post(
+                    "/api/v1/held-orders",
+                    headers=inv_headers,
+                    json={"items": [{"product_id": product["id"], "quantity": 1}], "order_type": "takeaway"},
+                )
+            ).status_code == 403
+
             owner_sale = await client.post(
                 "/api/v1/orders",
                 headers=owner,
                 json={"items": [{"product_id": product["id"], "quantity": 1}], "payment_method": "cash"},
             )
             assert owner_sale.status_code == 201, owner_sale.text
+            order_id = owner_sale.json()["id"]
+            detail = (await client.get(f"/api/v1/orders/{order_id}", headers=owner)).json()
+            item = detail["items"][0]
+
+            refund = await client.post(
+                f"/api/v1/orders/{order_id}/refund",
+                headers=inv_headers,
+                json={"method": "cash", "items": [{"product_id": item["product_id"], "order_item_id": item["id"], "quantity": 1}]},
+            )
+            assert refund.status_code == 403, refund.text
+            assert (await client.post(f"/api/v1/orders/{order_id}/cancel", headers=inv_headers)).status_code == 403
     finally:
         if company_id:
             await cleanup_company(company_id, [email, inv_email])
