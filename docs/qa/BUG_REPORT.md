@@ -18,6 +18,7 @@ No application code has been changed by this program.
 | BUG-002 | Orders summary relabelled **"Collected (incl. tax)"** | UI |
 | BUG-014 | Inventory card states **"On hand × product cost"** | UI |
 | SEC-002 | Margin, condition, custom and GDT reads require `reports.view`; summary stays readable for the cashier dashboard | `test_report_rbac.py` |
+| SEC-003 | Order creation requires `sales.create` (owner/manager/cashier or a custom role) | `test_sales_role_guard.py` |
 | BUG-004 | Refund steppers have `aria-label` increase/decrease | UI |
 | BUG-005 | Tender seed is rounded to cents before it reaches the input | UI |
 | BUG-008 | Dashboard greeting uses the signed-in person's first name | UI |

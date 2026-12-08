@@ -37,6 +37,8 @@ Suppliers views in the UI.
 | SEC-025 | Manager → create store | 403 | 403 | PASS |
 | SEC-026 | Manager → invite staff | 403 | 403 | PASS |
 | SEC-027 | Normal user token → `/admin/overview` | 403 | 403 "Platform admin access required" | PASS |
+| SEC-028 | Inventory manager → create a sale | 403 | 403 | PASS (fixed) |
+| SEC-029 | Inventory manager → inventory/purchasing/reports | allowed | 200 | PASS |
 
 Cross-check: every swapped-store call returned data identical to the caller's own
 store (`coffee/own` == `coffee/foreign`; `elec/own` == `elec/foreign`), so no
@@ -57,8 +59,19 @@ cross-tenant records were exposed.
   condition, 200 for summary; owner gets 200. Inventory stays readable because
   the POS needs stock to sell.
 
-## Finding SEC-001 — withdrawn
+## Finding SEC-003 — inventory manager could create a sale
 
+- **Severity:** Medium (role boundary)
+- **Status:** **Fixed**
+- **Actual before fix:** `POST /orders` returned 201 for an inventory manager, even
+  though the UI does not offer that role the Point of sale view.
+- **Fix:** order creation now depends on `sales_roles` — owner/manager/cashier, or
+  a custom role with `sales.create`. Inventory staff keep stock, purchasing and
+  report access.
+- **Verification:** `test_sales_role_guard.py` — inventory manager gets 403, owner
+  gets 201.
+
+## Finding SEC-001 — withdrawn
 The original probe passed `?store_id=` as a query parameter. The API selects the
 store from the **`X-Store-ID` header**, so that parameter was simply ignored and
 the caller's own store was returned. Re-tested with the header: a foreign store
