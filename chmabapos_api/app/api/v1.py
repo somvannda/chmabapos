@@ -2363,6 +2363,7 @@ async def _build_setup_steps(db: AsyncSession, company: Company, store: Store) -
     members = await db.scalar(select(func.count(Membership.id)).where(Membership.company_id == company.id, Membership.status == "active")) or 0
     payment_ready = bool(company.aba_payway_link)
     store_count = await db.scalar(select(func.count(Store.id)).where(Store.company_id == company.id)) or 0
+    table_count = await db.scalar(select(func.count(DiningTable.id)).where(DiningTable.store_id == store.id)) or 0
     profile = store.preferences.get("onboarding_profile") if isinstance(store.preferences, dict) else None
     store_band = str(profile.get("store_count_band") or "") if isinstance(profile, dict) else ""
     team_band = str(profile.get("team_size_band") or "") if isinstance(profile, dict) else ""
@@ -2403,6 +2404,23 @@ async def _build_setup_steps(db: AsyncSession, company: Company, store: Store) -
             anchor="settings-khqr",
         ),
     ]
+    # A restaurant's floor is part of setup, not only the onboarding seed: the
+    # journey points at it while the plan actually offers tables.
+    if company.vertical == "restaurant":
+        entitlement = await load_entitlement(db, company.id)
+        if entitlement.plan.capabilities.get("table_management"):
+            steps.insert(
+                2,
+                SetupChecklistStepRead(
+                    id="add-tables",
+                    title="Set up your tables",
+                    description="Name your floor and tables so dine-in orders have a seat.",
+                    done=table_count > 0,
+                    href="settings",
+                    anchor="settings-tables",
+                    article_id="restaurant.tables",
+                ),
+            )
     # Branch on the onboarding answers: only a merchant who told us they run more
     # than one store sees the multi-store step.
     if store_band in _MULTI_STORE_BANDS:
