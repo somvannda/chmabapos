@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState, useCallback } from "react";
+import { PRODUCT_COLORS } from "./lib/catalogMap";
 import { useNavigate, useLocation } from "react-router-dom";
 import {  AlignCenter,  AlignLeft,  AlignRight,  AlertTriangle,  ArrowDownRight,  ArrowLeft,  ArrowRight,  ArrowRightLeft,  ArrowUpRight,  Archive,  Banknote,  BarChart3,  Bell,  Boxes,  Building2,  CalendarDays,  Check,  CheckCircle2,  ChevronDown,  ChevronLeft,  ChevronRight,  CircleHelp,  CircleDollarSign,  Clock3,  Copy,  Download,  Edit3,  ExternalLink,  Eye,  EyeOff,  Filter,  Grid2X2,  GripVertical,  Landmark,  LayoutDashboard,  List,  LockKeyhole,  LogOut,  Mail,  MapPin,  Menu,  Minus,  MoreHorizontal,  Package,  Percent,  Plus,  QrCode,  Receipt,  RefreshCw,  RotateCcw,  Search,  ScanLine,  Settings2,  ShieldCheck,  ShoppingCart,  Smartphone,  SunMedium,  Moon,  Sparkles,  Store,  Tag,  ToggleLeft,  ToggleRight,  Trash2,  TrendingUp,  Truck,  UserPlus,  UserRound,  Users,  WalletCards,  X,} from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
@@ -11,7 +12,7 @@ import { LiveSettingsView } from "./features/settings";
 import { ReceiptModal } from "./features/receipts";
 import { LiveBillingView, LiveDashboardView, LiveAuditView, LiveTeamView } from "./features/team";
 import { PaymentBreakdown, HourlySales, LiveReportsView } from "./features/reports";
-import { PRODUCT_COLORS, LivePOSView, PaymentModal, LiveOrdersWithReceipt, LiveCustomersView, RefundModal } from "./features/sales";
+import { LivePOSView, PaymentModal, LiveOrdersWithReceipt, LiveCustomersView, RefundModal } from "./features/sales";
 import { LiveCatalogView, LiveInventoryView, LiveCategoriesView } from "./features/catalog";
 import { LiveSuppliersView, LivePurchasingView, SuppliersModal, PurchaseOrderModal } from "./features/purchasing";
 import { MetricCard, SmallStat, ConfirmDialog } from "./features/widgets";

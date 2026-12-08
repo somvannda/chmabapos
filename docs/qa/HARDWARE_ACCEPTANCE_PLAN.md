@@ -60,16 +60,19 @@ Same journeys as Android, deployed with xtool from WSL per `apps/ios/README.md`.
 The CI job only checks icon parsing and a back path, so the sale, serial,
 offline, shift and print journeys must be walked by hand.
 
-## 6. Scale pagination adoption
+## 6. Scale pagination (implemented — verify)
 
-`GET /products` and `GET /inventory` now accept `limit` (≤5000) and `offset`.
-Client adoption is a follow-up:
+`GET /products` and `GET /inventory` accept `limit` (≤5000) and `offset`.
+Workspace loads the first 1,000, the Products/Inventory pages page on demand, and
+POS resolves an unloaded product through search.
 
-1. Products and Inventory pages request pages of ~200 and append on "Load more".
-2. POS keeps a bounded first page and relies on `/pos/search` for the rest, so a
-   50k catalogue never downloads a 28 MB payload.
-3. Acceptance: 50k products, first page under 1 s, search under 100 ms, and no
-   full-table request in the network panel.
+1. At 50k products, confirm the initial network request is `limit=1000`, not a
+   whole-table read.
+2. Products → Load more must append the next 1,000 without duplicates.
+3. POS search for a SKU beyond the loaded page must add it to the cart with the
+   right price/stock.
+4. Resume a held order whose product is outside the loaded page; it must restore.
+5. Acceptance: first page under 1 s, search under 100 ms.
 
 ## Acceptance gate
 

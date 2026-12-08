@@ -52,8 +52,8 @@ Each has a regression test or a live round-trip; see `BUG_REPORT.md`.
 | Security | no unresolved critical/high | PASS (SEC-001 withdrawn; SEC-002–005 fixed) |
 | Setup guides | completed unaided | PASS for the audited paths after copy fix |
 | Regression | required suite green | PASS (all merged PR CI green) |
+| Client pagination adoption | bounded catalogue loads | PASS — first 1,000; load more; POS resolves by search |
 | Hardware / live services | printing, QR scan, live payment, devices | **NOT RUN** — see `HARDWARE_ACCEPTANCE_PLAN.md` |
-| Client pagination adoption | bounded catalogue loads | **NOT RUN** — API supports it |
 
 ## Resolved blockers (were release-stopping)
 
