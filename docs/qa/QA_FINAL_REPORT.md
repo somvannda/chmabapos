@@ -19,15 +19,19 @@ PERF-001 and PERF-002, each with a regression test or a live round-trip:
 - an unreachable API queues a cash sale and syncs it on reconnect;
 - `/inventory` at 50k drops from 24.7 s to 1.64 s, and `/products` returns 200
   instead of 500;
-- cashiers now get 403 from report reads (`test_report_rbac.py`);
+- cashiers now get 403 from margin/condition/custom report reads
+  (`test_report_rbac.py`);
 - the Orders summary is relabelled "Collected (incl. tax)" and the inventory card
-  says "On hand × product cost", so the two screens no longer disagree.
+  says "On hand × product cost";
+- mixed tenders now keep their breakdown and reports split cash/KHQR/credit;
+- a new restaurant starts with Main floor / T1, the kitchen says "No course",
+  warranty uses calendar months, and duplicate phone+email customers are refused.
 
-After those fixes the remaining blockers are **BUG-021 (discount approval not
-enforced)**, the onboarding/guide defects (BUG-010, GDE-001/004/007/009), tender
-breakdown reporting (BUG-016) and the unverified printing/QR/online-payment
-surfaces. The verdict stays "not ready" until those are resolved and the
-reconciliation suite is re-run.
+After those fixes the remaining blockers are **BUG-021 (discount approval is
+review-only; the coffee guide must say so)** and the onboarding/guide content
+(GDE-001/004/007/008/009), plus the unverified printing/QR/online-payment
+surfaces. The verdict stays "not ready" until the guide copy is corrected and
+the reconciliation suite is re-run.
 
 ## Coverage executed
 

@@ -2156,6 +2156,8 @@ class OrderRead(APIModel):
     tax: Decimal
     total: Decimal
     tip: Decimal = Decimal("0.00")
+    loyalty_awarded: int = 0
+    redeemed_points: int = 0
     order_type: str = "takeaway"
     table_id: UUID | None = None
     # Reservation / deposit state. ``amount_paid`` is the sum of settled

@@ -457,7 +457,7 @@ function LiveBillingView({ subscription, plans, stores, members, billingPayments
 const OVERVIEW_METRIC_ICONS = { net: CircleDollarSign, transactions: Receipt, average: TrendingUp, items: Package };
 const OVERVIEW_ATTENTION_TONES = { red: "bg-[#fff0ee] text-[#c2564b]", yellow: "bg-[#fff6df] text-[#ad7d1c]", violet: "bg-[#f0efff] text-[#6555df]", blue: "bg-[#eaf4ff] text-[#3579b8]", neutral: "bg-[#f1f1f5] text-[#686974]" };
 
-function LiveDashboardView({ workspace, products, inventory, report, onNavigate, token, storeId, orders = [], heldOrders = [], unreadNotifications = 0, onOpenNotifications }) {
+function LiveDashboardView({ workspace, user, products, inventory, report, onNavigate, token, storeId, orders = [], heldOrders = [], unreadNotifications = 0, onOpenNotifications }) {
   const currency = workspace?.store?.currency_code || "USD";
 
   const periods = dashboardPeriods(new Date(), workspace?.store?.timezone);
@@ -522,7 +522,7 @@ function LiveDashboardView({ workspace, products, inventory, report, onNavigate,
     <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
       <div>
         <div className="flex items-center gap-2 text-xs text-[#92939d]"><span className="h-2 w-2 rounded-full bg-[#76bc4b]" /> Live workspace · {workspace?.store?.name}</div>
-        <h2 className="mt-2 text-2xl font-extrabold tracking-[-.05em] dark:text-[#e4e4e8]">{timeGreeting()}, {workspace?.company?.name || "there"}</h2>
+        <h2 className="mt-2 text-2xl font-extrabold tracking-[-.05em] dark:text-[#e4e4e8]">{timeGreeting()}, {String(user?.full_name || "").trim().split(/\s+/)[0] || workspace?.company?.name || "there"}</h2>
         <p className="mt-1 text-sm text-[#898a95]">Here is what is happening at your store — {periodLabel}.</p>
       </div>
       <div className="flex items-center gap-2">

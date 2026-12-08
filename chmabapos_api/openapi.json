@@ -41331,6 +41331,16 @@
             "title": "Tip",
             "default": "0.00"
           },
+          "loyalty_awarded": {
+            "type": "integer",
+            "title": "Loyalty Awarded",
+            "default": 0
+          },
+          "redeemed_points": {
+            "type": "integer",
+            "title": "Redeemed Points",
+            "default": 0
+          },
           "order_type": {
             "type": "string",
             "title": "Order Type",

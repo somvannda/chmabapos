@@ -18,9 +18,25 @@ No application code has been changed by this program.
 | BUG-002 | Orders summary relabelled **"Collected (incl. tax)"** | UI |
 | BUG-014 | Inventory card states **"On hand × product cost"** | UI |
 | SEC-002 | Margin, condition, custom and GDT reads require `reports.view`; summary stays readable for the cashier dashboard | `test_report_rbac.py` |
+| BUG-004 | Refund steppers have `aria-label` increase/decrease | UI |
+| BUG-005 | Tender seed is rounded to cents before it reaches the input | UI |
+| BUG-008 | Dashboard greeting uses the signed-in person's first name | UI |
+| BUG-009 | Kitchen board shows "No course" instead of "OTHER" | UI |
+| BUG-010 | Restaurant setup seeds **Main floor / T1 (4 seats)** | `test_restaurant_setup_floor.py` |
+| BUG-012 | Warranty uses calendar months (Jan 31 + 1 = Feb 28) | `test_timeutil.py` |
+| BUG-016 | Mixed tenders store their breakdown; reports split cash/KHQR/credit | `test_report_split_tender.py` |
+| BUG-017 | `OrderRead` exposes `loyalty_awarded` and `redeemed_points` | `test_order_loyalty_response.py` |
+| BUG-018 | Same phone **and** email returns 409 | `test_customer_duplicate.py` |
 
-SEC-001 was withdrawn: the probe used a query parameter the API does not read;
-the `X-Store-ID` header path already returns 404 for a foreign store.
+Withdrawn after retest:
+
+- **BUG-011** — the backend already refuses opening stock on a serial product
+  (`400 "Serial-tracked products start at 0..."`) and the form hides the field
+  with that instruction. The earlier observation was the form doing the right
+  thing; no defect.
+- **BUG-019** — a partial `PATCH` preserves values; set expiry 30 then patched
+  only `enabled` and it stayed 30. The original 0 was simply the previous default.
+- **SEC-001** — the query parameter was never read; the header path returns 404.
 
 Still open after these branches: BUG-004–012, BUG-016–021, GDE-001–009 and the
 remaining guide/content work.
@@ -312,6 +328,11 @@ remaining guide/content work.
   guide both describe it as a blocker.
 - **Impact:** a merchant who turns on discount approval still lets cashiers
   discount freely; refunds and stock write-offs are gated, discounts are not.
+- **Note (retest):** the Settings → Approval policy card itself says
+  "Enforcement for refunds and discounts is coming next; for now this stores your
+  policy." So the control is honest; the mismatch is the coffee margin **guide**,
+  which tells the owner to turn it on as if it blocks. Fix the guide copy (GDE-006)
+  rather than the policy engine, or build the synchronous manager override.
 - **Recommendation:** either implement synchronous manager approval for discounts
   or label the mode "review only" in the policy UI and the guides.
 
