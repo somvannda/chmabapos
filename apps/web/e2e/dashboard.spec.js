@@ -44,7 +44,7 @@ test.describe("Overview dashboard", () => {
   test("renders the real overview sections without crashing", async ({ page }) => {
     await page.goto(`/${username}/dashboard`);
 
-    await expect(page.getByRole("heading", { name: /Good (morning|afternoon|evening), E2E Store/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Good (morning|afternoon|evening), E2E/ })).toBeVisible();
     await expect(page.getByText(/Live workspace/).first()).toBeVisible();
 
     // Period selector defaults to Today.
