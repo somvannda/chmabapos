@@ -451,6 +451,7 @@ serials_roles = Depends(require_roles_or_permission(("owner", "manager", "invent
 warranty_roles = Depends(require_roles_or_permission(("owner", "manager", "inventory_manager"), "warranty.manage"))
 tradein_roles = Depends(require_roles_or_permission(("owner", "manager", "inventory_manager"), "trade_ins.manage"))
 purchasing_roles = Depends(require_roles_or_permission(("owner", "manager", "inventory_manager"), "purchasing.manage"))
+purchasing_view_roles = Depends(require_roles_or_permission(("owner", "manager", "inventory_manager"), "purchasing.view"))
 orders_roles = Depends(require_roles_or_permission(("owner", "manager", "inventory_manager"), "orders.cancel"))
 refund_roles = Depends(require_roles_or_permission(("owner", "manager"), "sales.refund"))
 order_cancel_roles = Depends(require_roles_or_permission(("owner", "manager"), "orders.cancel"))
@@ -463,8 +464,10 @@ catalog_view_roles = Depends(require_roles_or_permission(("owner", "manager", "i
 inventory_view_roles = Depends(require_roles_or_permission(("owner", "manager", "inventory_manager", "cashier"), "inventory.view"))
 orders_view_roles = Depends(require_roles_or_permission(("owner", "manager", "inventory_manager", "cashier"), "orders.view"))
 dining_config_roles = Depends(require_roles_or_permission(("owner", "manager"), "dining.config"))
+dining_operate_roles = Depends(require_roles_or_permission(("owner", "manager", "cashier"), "dining.operate"))
 notifications_roles = Depends(require_roles_or_permission(("owner", "manager"), "notifications.send"))
 loyalty_roles = Depends(require_roles_or_permission(("owner", "manager"), "loyalty.adjust"))
+loyalty_redeem_roles = Depends(require_roles_or_permission(("owner", "manager", "cashier"), "loyalty.redeem"))
 team_manage_roles = Depends(require_roles_or_permission(("owner",), "team.manage"))
 billing_manage_roles = Depends(require_roles_or_permission(("owner",), "billing.manage"))
 settings_manage_roles = Depends(require_roles_or_permission(("owner",), "settings.manage"))
@@ -4594,7 +4597,7 @@ async def list_reservations(context: StoreContext = Depends(get_store_context_re
 
 
 @router.post("/dining/reservations", response_model=ReservationRead, status_code=status.HTTP_201_CREATED, tags=["dining"])
-async def create_reservation(payload: ReservationCreateRequest, context: StoreContext = Depends(get_store_context), db: AsyncSession = Depends(get_db)) -> ReservationRead:
+async def create_reservation(payload: ReservationCreateRequest, context: StoreContext = Depends(get_store_context), _membership: Membership = dining_operate_roles, db: AsyncSession = Depends(get_db)) -> ReservationRead:
     await require_plan_feature(db, context.membership.company_id, "table_management")
     await _require_store_table(db, context.store.id, payload.table_id)
     reservation = Reservation(
@@ -4618,7 +4621,7 @@ async def create_reservation(payload: ReservationCreateRequest, context: StoreCo
 
 
 @router.patch("/dining/reservations/{reservation_id}", response_model=ReservationRead, tags=["dining"])
-async def update_reservation(reservation_id: UUID, payload: ReservationUpdateRequest, context: StoreContext = Depends(get_store_context), db: AsyncSession = Depends(get_db)) -> ReservationRead:
+async def update_reservation(reservation_id: UUID, payload: ReservationUpdateRequest, context: StoreContext = Depends(get_store_context), _membership: Membership = dining_operate_roles, db: AsyncSession = Depends(get_db)) -> ReservationRead:
     await require_plan_feature(db, context.membership.company_id, "table_management")
     reservation = (await db.execute(select(Reservation).where(Reservation.id == reservation_id, Reservation.store_id == context.store.id))).scalar_one_or_none()
     if not reservation:
@@ -4652,7 +4655,7 @@ async def update_reservation(reservation_id: UUID, payload: ReservationUpdateReq
 
 
 @router.delete("/dining/reservations/{reservation_id}", tags=["dining"])
-async def delete_reservation(reservation_id: UUID, context: StoreContext = Depends(get_store_context), db: AsyncSession = Depends(get_db)) -> dict:
+async def delete_reservation(reservation_id: UUID, context: StoreContext = Depends(get_store_context), _membership: Membership = dining_operate_roles, db: AsyncSession = Depends(get_db)) -> dict:
     await require_plan_feature(db, context.membership.company_id, "table_management")
     reservation = (await db.execute(select(Reservation).where(Reservation.id == reservation_id, Reservation.store_id == context.store.id))).scalar_one_or_none()
     if not reservation:
@@ -9266,7 +9269,7 @@ async def collect_order(order_id: UUID, payload: OrderCollectRequest, context: S
 
 
 @router.patch("/orders/{order_id}/pickup", response_model=OrderRead, tags=["orders"])
-async def update_order_pickup(order_id: UUID, payload: OrderPickupUpdateRequest, context: StoreContext = Depends(get_store_context), db: AsyncSession = Depends(get_db)) -> OrderRead:
+async def update_order_pickup(order_id: UUID, payload: OrderPickupUpdateRequest, context: StoreContext = Depends(get_store_context), _sales: Membership = sales_roles, db: AsyncSession = Depends(get_db)) -> OrderRead:
     """Reschedule a pending reservation's pickup window."""
     order = await order_by_id(db, order_id)
     if order.store_id != context.store.id:
@@ -12194,14 +12197,12 @@ async def report_condition(
 
 @router.get("/reports/consolidated", response_model=ConsolidatedReportRead, tags=["reports"])
 async def consolidated_report(
-    membership: Membership = Depends(get_current_membership),
+    membership: Membership = manager_roles,
     db: AsyncSession = Depends(get_db),
     from_date: date | None = Query(default=None),
     to_date: date | None = Query(default=None),
     store_ids: list[UUID] | None = Query(default=None),
 ) -> ConsolidatedReportRead:
-    if membership.role not in {"owner", "manager"}:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only owners and managers can view consolidated reports")
     await require_plan_feature(db, membership.company_id, "consolidated_reports")
     end_date = to_date or now_utc().date()
     start_date = from_date or end_date.replace(day=1)
@@ -12478,7 +12479,7 @@ async def get_customer_detail(customer_id: UUID, membership: Membership = Depend
 
 
 @router.post("/orders/{order_id}/email-receipt", tags=["orders"])
-async def email_order_receipt(order_id: UUID, context: StoreContext = Depends(get_store_context), db: AsyncSession = Depends(get_db)) -> dict:
+async def email_order_receipt(order_id: UUID, context: StoreContext = Depends(get_store_context), _sales: Membership = sales_roles, db: AsyncSession = Depends(get_db)) -> dict:
     await require_plan_feature(db, context.membership.company_id, "email_receipts")
     order = await order_by_id(db, order_id)
     if order.store_id != context.store.id:
@@ -12695,7 +12696,7 @@ async def list_audit_logs(membership: Membership = Depends(require_roles("owner"
 
 
 @router.post("/customers/{customer_id}/redeem", tags=["customers"], deprecated=True)
-async def redeem_customer_points(customer_id: UUID, points: int, context: StoreContext = Depends(get_store_context), db: AsyncSession = Depends(get_db)) -> dict:
+async def redeem_customer_points(customer_id: UUID, points: int, context: StoreContext = Depends(get_store_context), _membership: Membership = loyalty_redeem_roles, db: AsyncSession = Depends(get_db)) -> dict:
     """Deprecated — redeem points as part of an order instead.
 
     Deducting points here is not tied to an order, so the value may never be
@@ -12777,7 +12778,7 @@ async def load_supplier_prices(db: AsyncSession, company_id: UUID, product_id: U
 
 
 @router.get("/products/{product_id}/supplier-prices", response_model=list[SupplierPriceRead], tags=["purchases"])
-async def list_product_supplier_prices(product_id: UUID, membership: Membership = Depends(get_current_membership), db: AsyncSession = Depends(get_db)) -> list[SupplierPriceRead]:
+async def list_product_supplier_prices(product_id: UUID, membership: Membership = purchasing_view_roles, db: AsyncSession = Depends(get_db)) -> list[SupplierPriceRead]:
     """Supplier cost quotes for one product, one row per variant/supplier."""
     product = (await db.execute(select(Product).where(Product.id == product_id, Product.company_id == membership.company_id))).scalar_one_or_none()
     if not product:

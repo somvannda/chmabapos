@@ -9,7 +9,8 @@ No application code has been changed by this program.
 | ID | Fix | Verification |
 |---|---|---|
 | BUG-001 | Add fully refunded orders back to the revenue base before subtracting refunds once; allow a negative net | `test_report_refund_net.py` |
-| BUG-013 | A serial line is costed from its own units; a unit without cost falls back to variant/product cost, never a pooled batch layer | `test_serial_sale_cost_fallback.py` || BUG-015 | `GET /shifts/open` computes live totals with `apply_shift_totals` | `test_shift_open_totals.py` |
+| BUG-013 | A serial line is costed from its own units; a unit without cost falls back to variant/product cost, never a pooled batch layer | `test_serial_sale_cost_fallback.py` |
+| BUG-015 | `GET /shifts/open` computes live totals with `apply_shift_totals` | `test_shift_open_totals.py` |
 | BUG-022 | `createOrder` rethrows so the POS can queue a retryable cash sale offline | live outage → queue → reconnect → order `CHM-000003` |
 | BUG-023 | Queueing sets the offline counter, so the header shows "sale(s) queued offline" | same live run |
 | PERF-001 | `/inventory` loads balances, variants and serial counts in batches | 50k: 24.7 s → **1.64 s** |
@@ -20,6 +21,10 @@ No application code has been changed by this program.
 | SEC-003 | Order creation requires `sales.create` (owner/manager/cashier or a custom role) | `test_sales_role_guard.py` |
 | SEC-004 | Refunds/cancels, shifts, held tickets, customers and deliveries require the matching sales roles | `test_sales_role_guard.py` |
 | SEC-005 | Catalog/inventory/order lists require their view permissions; workspace loader tolerates 403 | `test_custom_role_reads.py` |
+| PM-001 | Supplier cost quotes (`GET /products/{id}/supplier-prices`) require `purchasing.view`; cashiers no longer see purchase cost | `test_permission_gaps.py` |
+| PM-002 | Reservations create/update/delete require `dining.operate` (owner/manager/cashier) | `test_permission_gaps.py` |
+| PM-003 | The deprecated `POST /customers/{id}/redeem` requires `loyalty.redeem` | `test_permission_matrix.py` |
+| PM-004 | Emailing a receipt and rescheduling a pickup require `sales.create`; an inventory manager cannot touch a sale | `test_permission_gaps.py` |
 | BUG-004 | Refund steppers have `aria-label` increase/decrease | UI |
 | BUG-005 | Tender seed is rounded to cents before it reaches the input | UI |
 | BUG-008 | Dashboard greeting uses the signed-in person's first name | UI |
@@ -43,6 +48,14 @@ Withdrawn after retest:
 - **SEC-001** — the query parameter was never read; the header path returns 404.
 
 No open code or guide defect remains from this audit.
+
+**Permission matrix gate:** `tests/test_permission_matrix.py` now pins the guard
+for all 166 routes under a business prefix. Adding a route without a decision in
+`EXPECTED` fails CI, and a mutating route without a role/permission guard fails
+outright. Building that matrix is what surfaced PM-001-PM-004: four
+sales-adjacent routes and one supplier-cost read had no role decision.
+`GET /reports/consolidated` already checked owner/manager inline; it now uses the
+shared `manager_roles` guard so the matrix can see it.
 
 **Historical serial costs:** the sale-time fix does not rewrite old rows. Run
 `chmabapos_api/scripts/audit_serial_sale_costs.py` against a staging copy of
