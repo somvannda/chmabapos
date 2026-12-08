@@ -1174,6 +1174,9 @@ class Refund(Base):
     tax: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0.00"))
     total: Mapped[Decimal] = mapped_column(Numeric(12, 2))
     items: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    # Per-tender split for a refund of a mixed sale: [{"method": "cash",
+    # "amount": "230.00"}, {"method": "trade_in", "amount": "100.00"}].
+    breakdown: Mapped[list | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     order: Mapped[Order] = relationship(back_populates="refunds")

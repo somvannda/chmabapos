@@ -2797,6 +2797,7 @@ class RefundRead(APIModel):
     total: Decimal
     item_count: float
     items: list[RefundItemRead]
+    breakdown: list[dict] | None = None
     created_at: datetime
 
 

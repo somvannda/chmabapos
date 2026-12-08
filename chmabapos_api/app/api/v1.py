@@ -7388,6 +7388,52 @@ def stock_state(on_hand: Decimal, reorder_point: Decimal | int) -> str:
     return "out" if on_hand == 0 else "low" if on_hand <= reorder_point else "healthy"
 
 
+def refund_cash_amount(refund: Refund) -> Decimal:
+    """Cash part of a refund, including a split tender's recorded breakdown."""
+    if isinstance(refund.breakdown, list) and refund.breakdown:
+        total = Decimal("0")
+        for row in refund.breakdown:
+            if str(row.get("method") or "") == "cash":
+                total += Decimal(str(row.get("amount") or "0"))
+        return total
+    return Decimal(str(refund.total)) if refund.method == "cash" else Decimal("0")
+
+
+def refund_breakdown_from_payments(payments: list[Payment], total: Decimal) -> tuple[list[dict] | None, str | None]:
+    """Split a refund across the tenders that actually paid the sale.
+
+    Returns ``(breakdown, method)`` or ``(None, None)`` for a single-method sale,
+    where the caller keeps the existing behaviour. For a mixed sale the refund is
+    apportioned by each tender's base amount so cash refunds stay visible to the
+    drawer and shift report.
+    """
+    paid = [payment for payment in payments if payment.status == "paid"]
+    if not paid or (len(paid) == 1 and paid[0].provider != "mixed"):
+        return None, None
+    parts: list[tuple[str, Decimal]] = []
+    for payment in paid:
+        meta = payment_breakdown(payment)
+        if meta:
+            parts.extend(meta)
+        else:
+            parts.append((payment.provider, Decimal(str(payment.amount))))
+    base = sum((amount for _, amount in parts), Decimal("0"))
+    if base <= 0 or total <= 0:
+        return None, None
+    rows: list[dict] = []
+    remaining = total
+    for index, (method_name, amount) in enumerate(parts):
+        if index == len(parts) - 1:
+            share = remaining
+        else:
+            share = (total * amount / base).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            remaining -= share
+        rows.append({"method": method_name, "amount": str(share)})
+    methods = {row["method"] for row in rows if Decimal(row["amount"]) > 0}
+    method = next(iter(methods)) if len(methods) == 1 else "mixed"
+    return rows, method
+
+
 def payment_breakdown(payment: Payment) -> list[tuple[str, Decimal]] | None:
     """Tender parts of a mixed payment, in store-base amounts, when recorded."""
     metadata = payment.provider_metadata if isinstance(payment.provider_metadata, dict) else None
@@ -9522,6 +9568,7 @@ def refund_read(refund: Refund, order: Order | None = None, cashier_name: str | 
         total=refund.total,
         item_count=float(item_count),
         items=items,
+        breakdown=refund.breakdown,
         created_at=refund.created_at,
     )
 
@@ -9690,7 +9737,10 @@ async def _refund_order(db: AsyncSession, context: StoreContext, membership: Mem
                 if customer:
                     # Claw back the points the sale earned and return any that were redeemed.
                     customer.points = max(0, customer.points - award) + redeemed
-    refund = Refund(store_id=context.store.id, order_id=order.id, created_by=context.user.id, method=method, reason=(payload.reason or "").strip()[:255] or None, currency_code=order.currency_code, subtotal=subtotal, tax=tax, total=total, items=snapshot)
+    refund_breakdown, split_method = refund_breakdown_from_payments(order.payments, total)
+    if split_method:
+        method = split_method
+    refund = Refund(store_id=context.store.id, order_id=order.id, created_by=context.user.id, method=method, reason=(payload.reason or "").strip()[:255] or None, currency_code=order.currency_code, subtotal=subtotal, tax=tax, total=total, items=snapshot, breakdown=refund_breakdown)
     db.add(refund)
     if is_full:
         order.status = "refunded"
@@ -12405,8 +12455,8 @@ async def apply_shift_totals(db: AsyncSession, shift: Shift, end_at: datetime) -
     orders = (await db.execute(select(Order).where(Order.store_id == shift.store_id, Order.created_by == shift.user_id, Order.status.in_(["paid", "refunded"]), Order.paid_at >= shift.opened_at, Order.paid_at < end_at).options(selectinload(Order.tenders)))).scalars().unique().all()
     sales_total = sum((order.total for order in orders), Decimal("0.00"))
     cash_received = sum((tender.base_amount for order in orders for tender in order.tenders if tender.kind == "payment" and tender.method == "cash"), Decimal("0.00"))
-    refund_agg = await db.execute(select(func.coalesce(func.sum(Refund.total), 0)).where(Refund.store_id == shift.store_id, Refund.created_by == shift.user_id, Refund.method == "cash", Refund.created_at >= shift.opened_at, Refund.created_at < end_at))
-    cash_refunds = Decimal(str(refund_agg.scalar_one()))
+    refund_rows = (await db.execute(select(Refund).where(Refund.store_id == shift.store_id, Refund.created_by == shift.user_id, Refund.created_at >= shift.opened_at, Refund.created_at < end_at))).scalars().all()
+    cash_refunds = sum((refund_cash_amount(refund) for refund in refund_rows), Decimal("0.00"))
     expected = shift.opening_float + cash_received - cash_refunds
     # The drawer holds the store's currency, so a KHR Z-report is whole riel. A
     # 3666.00 expectation is a figure the cashier cannot count out.
