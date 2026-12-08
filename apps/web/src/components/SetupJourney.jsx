@@ -10,6 +10,12 @@ import { getStoredLanguage, stepText, translate } from "../lib/i18n";
 //
 // Dismissal is per user (User.preferences.setup_journey_dismissed), so a
 // cashier can hide their own coach without affecting the owner.
+// A step whose anchor lives in Settings opens that section directly.
+const SETTINGS_SECTION_FOR_ANCHOR = {
+  "settings-khqr": "Bank & KHQR",
+  "settings-tables": "Tables",
+};
+
 function SetupJourney({ checklist, dismissed, onDismiss, onNavigate, vertical = "general" }) {
   const [lang] = useState(() => getStoredLanguage());
   const steps = checklist?.steps || [];
@@ -70,7 +76,7 @@ function SetupJourney({ checklist, dismissed, onDismiss, onNavigate, vertical = 
       </div>
       <div className="mt-3 flex items-center gap-2">
         {current?.href && (
-          <Button size="sm" onClick={() => { if (current?.anchor === "settings-khqr") { try { sessionStorage.setItem("chmaba.settings.openSection", "Bank & KHQR"); } catch { /* ignore storage failures */ } } onNavigate?.(current.href); }}>{current?.id === "first-sale" ? translate("coach.openRegister", lang) : translate("coach.showMe", lang)} <ArrowRight size={13} /></Button>
+          <Button size="sm" onClick={() => { const section = SETTINGS_SECTION_FOR_ANCHOR[current?.anchor]; if (section) { try { sessionStorage.setItem("chmaba.settings.openSection", section); } catch { /* ignore storage failures */ } } onNavigate?.(current.href); }}>{current?.id === "first-sale" ? translate("coach.openRegister", lang) : translate("coach.showMe", lang)} <ArrowRight size={13} /></Button>
         )}
         {current?.article_id && (
           <Button size="sm" variant="outline" onClick={() => onNavigate?.("help")}>{translate("coach.readGuide", lang)}</Button>
