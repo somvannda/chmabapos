@@ -117,9 +117,27 @@ the caller's own store was returned. Re-tested with the header: a foreign store
 returns **404 "Store not found or not accessible"**, and the caller's own store
 returns 200. Not a defect; no change needed.
 
+## Permission matrix gate — findings PM-001…PM-004
+
+Building `tests/test_permission_matrix.py` (a pinned guard for every route under a
+business prefix) surfaced four routes with no role decision:
+
+| ID | Route | Was | Now |
+|---|---|---|---|
+| PM-001 | `GET /products/{id}/supplier-prices` | any member, including cashier | `purchasing.view` |
+| PM-002 | `POST/PATCH/DELETE /dining/reservations` | any member | `dining.operate` (owner/manager/cashier) |
+| PM-003 | `POST /customers/{id}/redeem` (deprecated) | any member | `loyalty.redeem` |
+| PM-004 | `POST /orders/{id}/email-receipt`, `PATCH /orders/{id}/pickup` | any member, including inventory manager | `sales.create` |
+
+`GET /reports/consolidated` already checked owner/manager inline; it now uses the
+shared `manager_roles` guard so the matrix sees it.
+
+The matrix is the durable control: a new route under a business prefix fails CI
+until its guard is added to `EXPECTED`, and any mutating route without a guard
+fails regardless.
+
 ## Not executed
 
-- Role-based access control per endpoint (owner/manager/cashier).
 - Session expiry, refresh rotation, revoked tokens.
 - IDOR on order/payment/customer IDs without `store_id`.
 - Rate limits on authenticated endpoints.
