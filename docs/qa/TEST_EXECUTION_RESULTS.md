@@ -166,6 +166,8 @@ Tenant `QA Electronics 1207` / store `QA Electronics Main` / Starter.
 | ELE-SER-002 | Unit marked sold + linked | sold, order item set | exact | PASS |
 | ELE-SER-003 | Customer warranty starts at sale | 12 months from sale | 360-day year | FAIL → BUG-012 |
 | ELE-SER-004 | Remaining unit untouched | 1 in stock | 1 | PASS |
+| ELE-SER-005 | Add a serial without typing a cost | defaults to product cost | 200.00 | PASS |
+| ELE-AUD-001 | Historical serial-cost audit | read-only, lists mismatches | AIS-000005 frozen null vs 452.57 | PASS |
 | ELE-WAR-001 | Warranty claim lifecycle | open → approved → closed | WC-000001 open→approved→closed, cost 25 | PASS |
 | ELE-WAR-002 | Warranty cost in reports | 25.00 / 1 claim | exact | PASS |
 | ELE-CON-001 | Condition grading + report | grade saved, report lists sold units | graded good/80%; report groups sold units | PASS |
