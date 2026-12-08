@@ -7,6 +7,7 @@ import {
   dismissFailedOrder,
   enqueueOfflineOrder,
   flushOfflineOrders,
+  hasStaleOfflineOrder,
   isOfflineQueuable,
   isRetryable,
   loadFailedOrders,
@@ -96,6 +97,14 @@ test("offlineQueue: retryFailedOrder moves a failed sale back onto the queue", a
   assert.equal(queued[0].body.client_order_id, "bad");
   assert.equal(queued[0].error, undefined);
   assert.equal(queued[0].failedAt, undefined);
+});
+
+test("offlineQueue: flags a sale queued longer than the stale window", () => {
+  const now = Date.now();
+  assert.equal(hasStaleOfflineOrder([{ queuedAt: now }]), false);
+  assert.equal(hasStaleOfflineOrder([{ queuedAt: now - 16 * 60 * 1000 }]), true);
+  assert.equal(hasStaleOfflineOrder([], 1000), false);
+  assert.equal(hasStaleOfflineOrder(undefined), false);
 });
 
 test("offlineQueue: classifies retryable errors", () => {
