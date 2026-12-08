@@ -42,6 +42,9 @@ async def test_inventory_manager_cannot_create_a_sale() -> None:
                     json={"items": [{"product_id": product["id"], "quantity": 1}], "order_type": "takeaway"},
                 )
             ).status_code == 403
+            assert (await client.post("/api/v1/customers", headers=inv_headers, json={"name": "Nope", "phone": "+855100000199"})).status_code == 403
+            assert (await client.get("/api/v1/customers", headers=inv_headers)).status_code == 403
+            assert (await client.get("/api/v1/deliveries", headers=inv_headers)).status_code == 403
 
             owner_sale = await client.post(
                 "/api/v1/orders",

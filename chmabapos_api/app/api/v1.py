@@ -457,6 +457,8 @@ order_cancel_roles = Depends(require_roles_or_permission(("owner", "manager"), "
 held_order_roles = Depends(require_roles_or_permission(("owner", "manager", "cashier"), "held_orders.use"))
 shift_roles = Depends(require_roles_or_permission(("owner", "manager", "cashier"), "shifts.manage"))
 collect_roles = Depends(require_roles_or_permission(("owner", "manager", "cashier"), "sales.collect_balance"))
+customer_roles = Depends(require_roles_or_permission(("owner", "manager", "cashier"), "customers.manage"))
+delivery_roles = Depends(require_roles_or_permission(("owner", "manager", "cashier"), "deliveries.manage"))
 dining_config_roles = Depends(require_roles_or_permission(("owner", "manager"), "dining.config"))
 notifications_roles = Depends(require_roles_or_permission(("owner", "manager"), "notifications.send"))
 loyalty_roles = Depends(require_roles_or_permission(("owner", "manager"), "loyalty.adjust"))
@@ -8662,7 +8664,7 @@ DELIVERY_BOARD_EXCLUDED_STATUSES = ("cancelled", "refunded", "payment_expired", 
 
 
 @router.get("/deliveries", response_model=list[OrderRead], tags=["orders"])
-async def list_deliveries(context: StoreContext = Depends(get_store_context_read), db: AsyncSession = Depends(get_db), delivery_status: str | None = Query(default=None, alias="status"), limit: int = Query(default=100, ge=1, le=200), _gate: None = Depends(requires_delivery_dispatch)) -> list[OrderRead]:
+async def list_deliveries(context: StoreContext = Depends(get_store_context_read), _delivery: Membership = delivery_roles, db: AsyncSession = Depends(get_db), delivery_status: str | None = Query(default=None, alias="status"), limit: int = Query(default=100, ge=1, le=200), _gate: None = Depends(requires_delivery_dispatch)) -> list[OrderRead]:
     """The delivery dispatch board: live delivery orders, newest first.
 
     A voided or lapsed order is excluded - a cancelled, refunded or expired
@@ -8677,7 +8679,7 @@ async def list_deliveries(context: StoreContext = Depends(get_store_context_read
 
 
 @router.patch("/orders/{order_id}/delivery", response_model=OrderRead, tags=["orders"])
-async def update_order_delivery(order_id: UUID, payload: DeliveryUpdateRequest, context: StoreContext = Depends(get_store_context), db: AsyncSession = Depends(get_db), _gate: None = Depends(requires_delivery_dispatch)) -> OrderRead:
+async def update_order_delivery(order_id: UUID, payload: DeliveryUpdateRequest, context: StoreContext = Depends(get_store_context), _delivery: Membership = delivery_roles, db: AsyncSession = Depends(get_db), _gate: None = Depends(requires_delivery_dispatch)) -> OrderRead:
     await require_plan_feature(db, context.membership.company_id, "table_management")
     order = await order_by_id(db, order_id)
     if order.store_id != context.store.id:
@@ -12349,7 +12351,7 @@ def customer_read(customer: Customer) -> CustomerRead:
 
 
 @router.get("/customers", response_model=list[CustomerRead], tags=["customers"])
-async def list_customers(membership: Membership = Depends(get_current_membership), db: AsyncSession = Depends(get_db), search: str | None = Query(default=None), limit: int = Query(default=50, ge=1, le=200), include_inactive: bool = False) -> list[CustomerRead]:
+async def list_customers(membership: Membership = customer_roles, db: AsyncSession = Depends(get_db), search: str | None = Query(default=None), limit: int = Query(default=50, ge=1, le=200), include_inactive: bool = False) -> list[CustomerRead]:
     query = select(Customer).where(Customer.company_id == membership.company_id)
     if not include_inactive:
         query = query.where(Customer.is_active.is_(True))
@@ -12362,7 +12364,7 @@ async def list_customers(membership: Membership = Depends(get_current_membership
 
 
 @router.post("/customers", response_model=CustomerRead, status_code=status.HTTP_201_CREATED, tags=["customers"])
-async def create_customer(payload: CustomerCreateRequest, membership: Membership = Depends(get_current_membership), db: AsyncSession = Depends(get_db)) -> CustomerRead:
+async def create_customer(payload: CustomerCreateRequest, membership: Membership = customer_roles, db: AsyncSession = Depends(get_db)) -> CustomerRead:
     phone = (payload.phone or "").strip() or None
     email = (payload.email or "").strip().lower() or None
     if phone and email:
@@ -12379,7 +12381,7 @@ async def create_customer(payload: CustomerCreateRequest, membership: Membership
 
 
 @router.patch("/customers/{customer_id}", response_model=CustomerRead, tags=["customers"])
-async def update_customer(customer_id: UUID, payload: CustomerUpdateRequest, membership: Membership = Depends(get_current_membership), db: AsyncSession = Depends(get_db)) -> CustomerRead:
+async def update_customer(customer_id: UUID, payload: CustomerUpdateRequest, membership: Membership = customer_roles, db: AsyncSession = Depends(get_db)) -> CustomerRead:
     customer = (await db.execute(select(Customer).where(Customer.id == customer_id, Customer.company_id == membership.company_id))).scalar_one_or_none()
     if not customer:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Customer not found")
@@ -13287,7 +13289,7 @@ async def clear_sample_products(membership: Membership = catalog_manage_roles, d
 
 
 @router.delete("/customers/{customer_id}", tags=["customers"])
-async def delete_customer(customer_id: UUID, membership: Membership = Depends(get_current_membership), db: AsyncSession = Depends(get_db)) -> dict:
+async def delete_customer(customer_id: UUID, membership: Membership = customer_roles, db: AsyncSession = Depends(get_db)) -> dict:
     customer = (await db.execute(select(Customer).where(Customer.id == customer_id, Customer.company_id == membership.company_id))).scalar_one_or_none()
     if not customer:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Customer not found")

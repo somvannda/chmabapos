@@ -44,6 +44,9 @@ Suppliers views in the UI.
 | SEC-032 | Inventory manager → open/close shift | 403 | 403 | PASS (fixed) |
 | SEC-033 | Inventory manager → held orders/tickets | 403 | 403 | PASS (fixed) |
 | SEC-034 | Cashier → shift and held orders | allowed | 200 | PASS |
+| SEC-035 | Inventory manager → customers | 403 | 403 | PASS (fixed) |
+| SEC-036 | Inventory manager → deliveries | 403 | 403 | PASS (fixed) |
+| SEC-037 | Inventory manager → approve a refund request | 403 | 403 (not an approver) | PASS |
 
 Cross-check: every swapped-store call returned data identical to the caller's own
 store (`coffee/own` == `coffee/foreign`; `elec/own` == `elec/foreign`), so no
@@ -81,11 +84,12 @@ cross-tenant records were exposed.
 - **Severity:** Medium (role boundary, money actions)
 - **Status:** **Fixed**
 - **Actual before fix:** the same role that manages stock could create a refund,
-  cancel a paid order, open a shift and create held tickets through the API, none
-  of which the UI offers it.
+  cancel a paid order, open a shift, create held tickets, and create/edit
+  customers or read deliveries through the API, none of which the UI offers it.
 - **Fix:** refunds and paid-order cancels require owner/manager (or the matching
-  custom permission); shifts and held orders/tickets require cashier-capable
-  roles. Inventory, purchasing and report access are unchanged.
+  custom permission); shifts, held tickets, customers and deliveries require
+  cashier-capable roles. Inventory, purchasing and report access are unchanged.
+  Approval decisions already refuse a role that is not in the rule's approvers.
 - **Verification:** `test_sales_role_guard.py` covers sale, refund, cancel, shift
   and held-order 403s plus the owner path.
 
