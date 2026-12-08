@@ -50,6 +50,7 @@ async def test_serial_without_cost_uses_the_product_cost() -> None:
                 json={"serials": [{"serial_number": serial}]},
             )
             assert added.status_code in (200, 201), added.text
+            assert Decimal(str(added.json()[0]["cost_price"])) == Decimal("200.00")
             sale = await client.post(
                 "/api/v1/orders",
                 headers=store_headers,

@@ -74,7 +74,8 @@ Nothing in this list remains open.
 ## Pending acceptance (not code defects)
 
 - Hardware/live services: `HARDWARE_ACCEPTANCE_PLAN.md`.
-- Client adoption of catalogue pagination (API ready).
+- Historical serial-cost audit on a staging copy, then an owner-approved repair
+  (`scripts/audit_serial_sale_costs.py`).
 
 ## What is proven working
 

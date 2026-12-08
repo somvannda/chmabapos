@@ -9,8 +9,7 @@ No application code has been changed by this program.
 | ID | Fix | Verification |
 |---|---|---|
 | BUG-001 | Add fully refunded orders back to the revenue base before subtracting refunds once; allow a negative net | `test_report_refund_net.py` |
-| BUG-013 | A serial line is costed from its own units; a unit without cost falls back to variant/product cost, never a pooled batch layer | `test_serial_sale_cost_fallback.py` |
-| BUG-015 | `GET /shifts/open` computes live totals with `apply_shift_totals` | `test_shift_open_totals.py` |
+| BUG-013 | A serial line is costed from its own units; a unit without cost falls back to variant/product cost, never a pooled batch layer | `test_serial_sale_cost_fallback.py` || BUG-015 | `GET /shifts/open` computes live totals with `apply_shift_totals` | `test_shift_open_totals.py` |
 | BUG-022 | `createOrder` rethrows so the POS can queue a retryable cash sale offline | live outage → queue → reconnect → order `CHM-000003` |
 | BUG-023 | Queueing sets the offline counter, so the header shows "sale(s) queued offline" | same live run |
 | PERF-001 | `/inventory` loads balances, variants and serial counts in batches | 50k: 24.7 s → **1.64 s** |
@@ -43,8 +42,16 @@ Withdrawn after retest:
   only `enabled` and it stayed 30. The original 0 was simply the previous default.
 - **SEC-001** — the query parameter was never read; the header path returns 404.
 
-Still open after these branches: BUG-004–012, BUG-016–021, GDE-001–009 and the
-remaining guide/content work.
+No open code or guide defect remains from this audit.
+
+**Historical serial costs:** the sale-time fix does not rewrite old rows. Run
+`chmabapos_api/scripts/audit_serial_sale_costs.py` against a staging copy of
+production. The local dev database already reports one historical mismatch
+(`AIS-000005`, frozen `None` vs expected `452.57`), which is exactly the class of
+row to repair only after owner approval.
+
+New serial units now default their cost from the variant/product catalog when the
+operator does not type one, so the mismatch cannot be created going forward.
 
 ---
 
