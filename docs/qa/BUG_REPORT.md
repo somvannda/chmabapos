@@ -19,7 +19,8 @@ No application code has been changed by this program.
 | BUG-014 | Inventory card states **"On hand × product cost"** | UI |
 | SEC-002 | Margin, condition, custom and GDT reads require `reports.view`; summary stays readable for the cashier dashboard | `test_report_rbac.py` |
 | SEC-003 | Order creation requires `sales.create` (owner/manager/cashier or a custom role) | `test_sales_role_guard.py` |
-| SEC-004 | Refunds/cancels, shifts and held tickets require the matching sales roles | `test_sales_role_guard.py` |
+| SEC-004 | Refunds/cancels, shifts, held tickets, customers and deliveries require the matching sales roles | `test_sales_role_guard.py` |
+| SEC-005 | Catalog/inventory/order lists require their view permissions; workspace loader tolerates 403 | `test_custom_role_reads.py` |
 | BUG-004 | Refund steppers have `aria-label` increase/decrease | UI |
 | BUG-005 | Tender seed is rounded to cents before it reaches the input | UI |
 | BUG-008 | Dashboard greeting uses the signed-in person's first name | UI |

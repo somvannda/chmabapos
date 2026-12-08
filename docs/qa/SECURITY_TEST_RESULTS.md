@@ -47,6 +47,8 @@ Suppliers views in the UI.
 | SEC-035 | Inventory manager → customers | 403 | 403 | PASS (fixed) |
 | SEC-036 | Inventory manager → deliveries | 403 | 403 | PASS (fixed) |
 | SEC-037 | Inventory manager → approve a refund request | 403 | 403 (not an approver) | PASS |
+| SEC-038 | Reports-only custom role → reports | allowed | 200 | PASS |
+| SEC-039 | Reports-only custom role → catalog/inventory/orders/customers | 403 | 403 | PASS (fixed) |
 
 Cross-check: every swapped-store call returned data identical to the caller's own
 store (`coffee/own` == `coffee/foreign`; `elec/own` == `elec/foreign`), so no
@@ -92,6 +94,20 @@ cross-tenant records were exposed.
   Approval decisions already refuse a role that is not in the rule's approvers.
 - **Verification:** `test_sales_role_guard.py` covers sale, refund, cancel, shift
   and held-order 403s plus the owner path.
+
+## Finding SEC-005 — custom roles could read ungated operational lists
+
+- **Severity:** Low (over-read; no money action)
+- **Status:** **Fixed**
+- **Actual before fix:** a custom role with only `reports.view` could read
+  `/products`, `/inventory` and `/orders`, although the UI shows it only the
+  Reports page. The workspace loader also called team/billing for every role, so
+  a custom role could fail to load when those returned 403.
+- **Fix:** product, inventory and order list reads require `catalog.view`,
+  `inventory.view` and `orders.view`; the workspace loader tolerates a 403 by
+  falling back to empty data for that surface.
+- **Verification:** `test_custom_role_reads.py` — reports 200; products,
+  inventory, orders and customers 403.
 
 ## Finding SEC-001 — withdrawn
 The original probe passed `?store_id=` as a query parameter. The API selects the
