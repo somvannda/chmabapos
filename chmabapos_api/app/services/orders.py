@@ -13,6 +13,7 @@ from sqlalchemy.orm import selectinload
 
 from app.analytics import emit
 from app.billing import grace_deadline, load_entitlement
+from app.timeutil import add_months
 from app.models import Company, Customer, ExchangeRate, InventoryBalance, Order, OrderItem, Payment, Plan, Product, ProductBatch, ProductSerial, ProductVariant, StockMovement, Store, Subscription, VariantInventoryBalance
 from app.services.activity import record_activity
 from app.services.pricing import cycle_months
@@ -585,7 +586,7 @@ async def complete_order(db: AsyncSession, order_id: UUID, approved_at: datetime
             # the moment the unit was received from the supplier.
             serial.sold_at = completed_at
             if serial.customer_warranty_months:
-                serial.customer_warranty_until = completed_at + timedelta(days=30 * serial.customer_warranty_months)
+                serial.customer_warranty_until = add_months(completed_at, serial.customer_warranty_months)
         # Snapshot the unit grade onto the line when every sold serial agrees on
         # one grade (the usual one-serial-per-line case). Mixed-grade lines keep
         # the per-unit grades on the serials and leave the line grade empty.

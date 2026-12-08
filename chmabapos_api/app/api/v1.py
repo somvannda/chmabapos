@@ -40,6 +40,7 @@ from app.config import settings
 from app.features import FEATURE_CATALOG
 from app.media import delete_by_url, read_chat_upload, read_image_upload, store_image, upsert_media_asset
 from app.money import round_money
+from app.timeutil import add_months
 from app.schemas import held_line_key
 from app.services.shopper_sessions import create_shopper_session, revoke_shopper_session
 from app.slugs import (
@@ -2074,6 +2075,14 @@ async def setup_workspace(payload: WorkspaceSetupRequest, user: User = Depends(g
                 )
             )
     billing_payment = None
+    if payload.vertical == "restaurant":
+        # A restaurant workspace starts with a usable floor: one area and one
+        # table. Without this the Floor is empty until the owner finds
+        # Settings → Tables, which new-owner testing showed they do not.
+        area = DiningArea(store_id=store.id, name="Main floor", position=1)
+        db.add(area)
+        await db.flush()
+        db.add(DiningTable(store_id=store.id, area_id=area.id, name="T1", seats=4, status="available", position=1))
     if plan.code != "free":
         billing_cycle = payload.billing_cycle
         total_amount = period_total(plan.monthly_price, billing_cycle)
@@ -5141,7 +5150,7 @@ async def add_product_serials(product_id: UUID, payload: ProductSerialsSetReques
             variant = (await db.execute(select(ProductVariant).where(ProductVariant.id == item.variant_id, ProductVariant.product_id == product.id))).scalar_one_or_none()
             if not variant:
                 raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Variant not found")
-        supplier_until = utcnow() + timedelta(days=30 * item.supplier_warranty_months) if item.supplier_warranty_months else None
+        supplier_until = add_months(utcnow(), item.supplier_warranty_months) if item.supplier_warranty_months else None
         customer_months = item.customer_warranty_months if item.customer_warranty_months is not None else item.supplier_warranty_months
         if item.supplier_id:
             supplier = (await db.execute(select(Supplier).where(Supplier.id == item.supplier_id, Supplier.company_id == membership.company_id))).scalar_one_or_none()
@@ -6797,11 +6806,11 @@ async def update_product_serial(serial_id: UUID, payload: ProductSerialUpdateReq
         serial.supplier_warranty_months = payload.supplier_warranty_months
         # Anchor to when the unit was received, not to the edit date.
         anchor = serial.created_at or utcnow()
-        serial.supplier_warranty_until = anchor + timedelta(days=30 * payload.supplier_warranty_months) if payload.supplier_warranty_months else None
+        serial.supplier_warranty_until = add_months(anchor, payload.supplier_warranty_months) if payload.supplier_warranty_months else None
     if payload.customer_warranty_months is not None:
         serial.customer_warranty_months = payload.customer_warranty_months
         if serial.sold_at and payload.customer_warranty_months:
-            serial.customer_warranty_until = serial.sold_at + timedelta(days=30 * payload.customer_warranty_months)
+            serial.customer_warranty_until = add_months(serial.sold_at, payload.customer_warranty_months)
         else:
             serial.customer_warranty_until = None
     condition_changed = False
@@ -7379,6 +7388,23 @@ def stock_state(on_hand: Decimal, reorder_point: Decimal | int) -> str:
     return "out" if on_hand == 0 else "low" if on_hand <= reorder_point else "healthy"
 
 
+def payment_breakdown(payment: Payment) -> list[tuple[str, Decimal]] | None:
+    """Tender parts of a mixed payment, in store-base amounts, when recorded."""
+    metadata = payment.provider_metadata if isinstance(payment.provider_metadata, dict) else None
+    rows = metadata.get("tenders") if metadata else None
+    if payment.provider != "mixed" or not isinstance(rows, list) or not rows:
+        return None
+    parts: list[tuple[str, Decimal]] = []
+    for row in rows:
+        try:
+            amount = Decimal(str(row.get("base_amount") or "0"))
+        except (ArithmeticError, ValueError):
+            continue
+        if amount:
+            parts.append((str(row.get("method") or "mixed"), amount))
+    return parts or None
+
+
 async def inventory_for_product(db: AsyncSession, store_id: UUID, product: Product) -> InventoryRead:
     result = await db.execute(select(InventoryBalance).where(InventoryBalance.store_id == store_id, InventoryBalance.product_id == product.id))
     balance = result.scalar_one_or_none()
@@ -7557,7 +7583,7 @@ async def create_received_serial(
     supplier_months = entry.supplier_warranty_months if entry and entry.supplier_warranty_months is not None else default_supplier_months
     customer_months = entry.customer_warranty_months if entry and entry.customer_warranty_months is not None else (default_customer_months if default_customer_months is not None else supplier_months)
     unit_cost = entry.unit_cost if entry and entry.unit_cost is not None else default_unit_cost
-    supplier_until = utcnow() + timedelta(days=30 * supplier_months) if supplier_months else None
+    supplier_until = add_months(utcnow(), supplier_months) if supplier_months else None
     serial = ProductSerial(
         company_id=company_id,
         product_id=product.id,
@@ -7952,6 +7978,8 @@ def order_read(order: Order) -> OrderRead:
         tax=order.tax,
         total=order.total,
         tip=order.tip,
+        loyalty_awarded=int(order.loyalty_awarded or 0),
+        redeemed_points=int(order.redeemed_points or 0),
         order_type=order.order_type,
         table_id=order.table_id,
         deposit=order.deposit,
@@ -8365,6 +8393,13 @@ async def create_order(payload: OrderCreateRequest, context: StoreContext = Depe
                 # of a deposit reservation, so it cannot be sold twice.
                 serial.status = "reserved"
     payment_method = tender_specs[0].method if len(tender_specs) == 1 else "mixed"
+    # A split sale must keep its tender breakdown: "mixed" alone cannot tell the
+    # payment-method report how much was cash, KHQR or store credit.
+    split_breakdown = (
+        {"tenders": [{"method": tender.method, "currency_code": tender.currency_code, "amount": str(tender.amount), "base_amount": str(tender.base_amount)} for tender in payment_tenders if tender.kind == "payment"]}
+        if payment_method == "mixed"
+        else None
+    )
     if is_reservation:
         # Take the deposit and leave the order open as a reservation to be
         # collected later. Held stock is drawn down now so the unit cannot be
@@ -8403,10 +8438,10 @@ async def create_order(payload: OrderCreateRequest, context: StoreContext = Depe
                 raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
             db.add(Payment(order_id=order.id, provider=provider.name, status=provider_payment.status, amount=khqr_base, currency_code=provider_payment.currency, external_id=provider_payment.id, reference_id=provider_payment.reference_id or order.order_number, qr_string=provider_payment.qr_string, checkout_url=provider_payment.checkout_url, provider_metadata=provider_payment.metadata or merchant_meta))
         else:
-            db.add(Payment(order_id=order.id, provider=payment_method, status="paid", amount=tendered_base, currency_code=order.currency_code, reference_id=order.order_number, approved_at=now_utc()))
+            db.add(Payment(order_id=order.id, provider=payment_method, status="paid", amount=tendered_base, currency_code=order.currency_code, reference_id=order.order_number, provider_metadata=split_breakdown, approved_at=now_utc()))
             order.status = "pending_pickup"
     elif not has_khqr:
-        db.add(Payment(order_id=order.id, provider=payment_method, status="paid", amount=total, currency_code=order.currency_code, reference_id=order.order_number, approved_at=now_utc()))
+        db.add(Payment(order_id=order.id, provider=payment_method, status="paid", amount=total, currency_code=order.currency_code, reference_id=order.order_number, provider_metadata=split_breakdown, approved_at=now_utc()))
         await db.flush()
         await complete_order(db, order.id)
     else:
@@ -9120,7 +9155,12 @@ async def collect_order(order_id: UUID, payload: OrderCollectRequest, context: S
     for tender in payment_tenders:
         db.add(tender)
     payment_method = payload.tenders[0].method if len(payload.tenders) == 1 else "mixed"
-    db.add(Payment(order_id=order.id, provider=payment_method, status="paid", amount=balance, currency_code=order.currency_code, reference_id=order.order_number, approved_at=now_utc()))
+    split_breakdown = (
+        {"tenders": [{"method": tender.method, "currency_code": tender.currency_code, "amount": str(tender.amount), "base_amount": str(tender.base_amount)} for tender in payment_tenders if tender.kind == "payment"]}
+        if payment_method == "mixed"
+        else None
+    )
+    db.add(Payment(order_id=order.id, provider=payment_method, status="paid", amount=balance, currency_code=order.currency_code, reference_id=order.order_number, provider_metadata=split_breakdown, approved_at=now_utc()))
     await db.flush()
     await complete_order(db, order.id)
     await db.commit()
@@ -11401,7 +11441,12 @@ async def report_summary(
             items_sold += item.quantity
         for payment in order.payments:
             if payment.status == "paid":
-                methods[payment.provider] += payment.amount
+                parts = payment_breakdown(payment)
+                if parts:
+                    for method_name, part_amount in parts:
+                        methods[method_name] += part_amount
+                else:
+                    methods[payment.provider] += payment.amount
     refund_agg = await db.execute(select(func.coalesce(func.sum(Refund.total), 0), func.count(Refund.id)).where(Refund.store_id == context.store.id, Refund.created_at >= start_at, Refund.created_at < end_at))
     refund_total, refund_count = refund_agg.one()
     refund_total = Decimal(str(refund_total))
@@ -12145,7 +12190,14 @@ async def consolidated_report(
                 # The frozen rate belongs to the order's currency only; a tender in
                 # another currency still needs the table.
                 payment_frozen = order.company_base_rate if (payment.currency_code or "").upper() == (order.currency_code or "").upper() else None
-                methods[payment.provider] += await to_base(payment.amount, payment.currency_code, revenue_at(order), payment_frozen)
+                parts = payment_breakdown(payment)
+                if parts:
+                    store_currency = stores_by_id[order.store_id].currency_code
+                    breakdown_frozen = order.company_base_rate if (store_currency or "").upper() == (order.currency_code or "").upper() else None
+                    for method_name, part_amount in parts:
+                        methods[method_name] += await to_base(part_amount, store_currency, revenue_at(order), breakdown_frozen)
+                else:
+                    methods[payment.provider] += await to_base(payment.amount, payment.currency_code, revenue_at(order), payment_frozen)
         paid_providers = {payment.provider for payment in order.payments if payment.status == "paid"}
         method = paid_providers.pop() if len(paid_providers) == 1 else ("mixed" if paid_providers else None)
         refunded = Decimal("0.00")
@@ -12256,7 +12308,15 @@ async def list_customers(membership: Membership = Depends(get_current_membership
 
 @router.post("/customers", response_model=CustomerRead, status_code=status.HTTP_201_CREATED, tags=["customers"])
 async def create_customer(payload: CustomerCreateRequest, membership: Membership = Depends(get_current_membership), db: AsyncSession = Depends(get_db)) -> CustomerRead:
-    customer = Customer(company_id=membership.company_id, name=payload.name.strip(), phone=(payload.phone or "").strip() or None, email=payload.email, notes=(payload.notes or "").strip() or None)
+    phone = (payload.phone or "").strip() or None
+    email = (payload.email or "").strip().lower() or None
+    if phone and email:
+        # Same phone and same email is a duplicate record, not a second person:
+        # history, points and statements would split across two rows.
+        duplicate = (await db.execute(select(Customer.id).where(Customer.company_id == membership.company_id, Customer.phone == phone, func.lower(Customer.email) == email).limit(1))).scalar_one_or_none()
+        if duplicate:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="A customer with this phone and email already exists")
+    customer = Customer(company_id=membership.company_id, name=payload.name.strip(), phone=phone, email=email, notes=(payload.notes or "").strip() or None)
     db.add(customer)
     await db.commit()
     await db.refresh(customer)

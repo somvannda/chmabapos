@@ -57,7 +57,7 @@ function LiveKitchenView({ token, storeId, notify }) {
     const order = ["starters", "mains", "dessert", "drinks"];
     const groups = new Map();
     for (const item of items || []) {
-      const key = item.course || "Other";
+      const key = item.course || "No course";
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(item);
     }
