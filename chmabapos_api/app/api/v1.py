@@ -4708,6 +4708,8 @@ async def list_products(
     search: str | None = Query(default=None, max_length=100),
     category_id: UUID | None = None,
     active_only: bool = True,
+    limit: int | None = Query(default=None, ge=1, le=5000),
+    offset: int = Query(default=0, ge=0),
 ) -> list[ProductRead]:
     query = select(Product).where(Product.company_id == context.membership.company_id).options(selectinload(Product.category)).order_by(Product.name)
     if active_only:
@@ -4716,6 +4718,10 @@ async def list_products(
         query = query.where(Product.name.ilike(f"%{search}%") | Product.sku.ilike(f"%{search}%") | Product.barcode.ilike(f"%{search}%"))
     if category_id:
         query = query.where(Product.category_id == category_id)
+    if offset:
+        query = query.offset(offset)
+    if limit:
+        query = query.limit(limit)
     products = (await db.execute(query)).scalars().all()
     product_ids = [product.id for product in products]
     # Load balances and variants for the store/company instead of by an
@@ -7495,8 +7501,13 @@ async def inventory_for_product(db: AsyncSession, store_id: UUID, product: Produ
 
 
 @router.get("/inventory", response_model=list[InventoryRead], tags=["inventory"])
-async def list_inventory(context: StoreContext = Depends(get_store_context), _view: Membership = inventory_view_roles, db: AsyncSession = Depends(get_db), low_stock: bool = False) -> list[InventoryRead]:
-    products = (await db.execute(select(Product).where(Product.company_id == context.membership.company_id, Product.is_active.is_(True)).order_by(Product.name))).scalars().all()
+async def list_inventory(context: StoreContext = Depends(get_store_context), _view: Membership = inventory_view_roles, db: AsyncSession = Depends(get_db), low_stock: bool = False, limit: int | None = Query(default=None, ge=1, le=5000), offset: int = Query(default=0, ge=0)) -> list[InventoryRead]:
+    products_query = select(Product).where(Product.company_id == context.membership.company_id, Product.is_active.is_(True)).order_by(Product.name)
+    if offset:
+        products_query = products_query.offset(offset)
+    if limit:
+        products_query = products_query.limit(limit)
+    products = (await db.execute(products_query)).scalars().all()
     # Batch the per-product data instead of one query per row (N+1): at 1k
     # products the loop below took ~0.5s, at 50k ~25s.
     balance_rows = (await db.execute(select(InventoryBalance).where(InventoryBalance.store_id == context.store.id))).scalars().all()

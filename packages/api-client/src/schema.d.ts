@@ -21344,6 +21344,8 @@ export interface operations {
                 search?: string | null;
                 category_id?: string | null;
                 active_only?: boolean;
+                limit?: number | null;
+                offset?: number;
             };
             header?: {
                 "X-Store-ID"?: string | null;
@@ -23564,6 +23566,8 @@ export interface operations {
         parameters: {
             query?: {
                 low_stock?: boolean;
+                limit?: number | null;
+                offset?: number;
             };
             header?: {
                 "X-Store-ID"?: string | null;
