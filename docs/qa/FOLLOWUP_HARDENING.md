@@ -1,0 +1,120 @@
+# Follow-up hardening
+
+Wednesday 2026-12-08. This closes the priority list agreed after the QA programme
+(`QA_FINAL_REPORT.md`). Each item below is a merged pull request with its own
+regression test; nothing here is a plan.
+
+## 1. Money — a serial unit always has a cost (#1147)
+
+- Adding a serial without typing a cost now stores the **variant or product cost**
+  instead of `NULL`, so a later sale can no longer borrow an unrelated batch or
+  trade-in layer (the BUG-013 path).
+- `scripts/audit_serial_sale_costs.py` is a read-only audit of paid serial lines
+  whose frozen cost differs from the units' own cost. `--fail-on-mismatch` makes
+  it a staging gate.
+- The local dev database reports one historical mismatch
+  (`AIS-000005`, frozen `None` vs `452.57`). Rewriting history still needs owner
+  approval; `scripts/repair_serial_sale_cost.py` is the repair tool.
+
+## 2. Access — a route/permission matrix in CI (#1148)
+
+`tests/test_permission_matrix.py` pins the guard for **166 routes** under a
+business prefix. A new route fails CI until its row is added, and any mutating
+route without a role/permission guard fails outright.
+
+Building it found four real gaps, all fixed:
+
+| Route | Was | Now |
+|---|---|---|
+| `GET /products/{id}/supplier-prices` | any member, cashier included | `purchasing.view` |
+| `POST/PATCH/DELETE /dining/reservations` | any member | `dining.operate` |
+| `POST /customers/{id}/redeem` (deprecated) | any member | `loyalty.redeem` |
+| `POST /orders/{id}/email-receipt`, `PATCH /orders/{id}/pickup` | any member, inventory manager included | `sales.create` |
+
+`GET /reports/consolidated` already checked owner/manager inline; it now uses the
+shared guard so the matrix sees it. `tests/test_permission_gaps.py` proves the
+allow/deny behaviour for each role.
+
+## 3. Scale — the 100k run changed the answer (#1150)
+
+The QA tenant was grown to **100,003 products**. A 1,000-row page took ~1.0 s, and
+a 50-row page took 856 ms — so neither page size nor offset was the cost. Both
+`/products` and `/inventory` were reading **every** inventory balance, variant,
+variant balance and serial count for the store on each request.
+
+Scoping those reads to the page ids (≤5,000, well under the bind limit) fixed it:
+
+| Request | Before | After |
+|---|---|---|
+| `/products` 1,000 rows | 1,052 ms | **91 ms** |
+| `/products?offset=99000` | 1,203 ms | **251 ms** |
+| `/inventory` 1,000 rows | 994 ms | **131 ms** |
+| `/inventory?offset=99000` | 1,039 ms | **264 ms** |
+| `/pos/search?q=QA-BULK-99999` | 73 ms | **92 ms** |
+
+An empty page now skips the follow-up reads, and an unbounded legacy call still
+falls back to the company-wide join. `tests/test_pagination.py` asserts simple,
+variant and serial stock survive paging.
+
+**Keyset pagination is not implemented**: a deep page costs ~160 ms more than the
+first, which is acceptable for a "Load more" click. Revisit if a page exceeds ~1 s
+after this fix or the catalogue passes ~200k rows. Full numbers in
+`SCALE_100K.md`.
+
+## 4. POS at scale — the awkward paths (#1149)
+
+- Scanning a serial whose product is outside the loaded page resolves the product
+  first (`QA-SCAN-REMOTE-1`, $3.00, serial bound 1/1).
+- Resuming a held order with three unloaded lines fetches them in parallel and
+  restores all three.
+- Enter in the search box no longer depends on the debounce: with no local match
+  it queries `/pos/search` directly, so a fast scan is not lost.
+- Browser-verified at 100k: initial load `limit=1000` in 238–760 ms, the deepest
+  SKU found and added to the cart, Products 1,000 → 2,000.
+
+## 5. Reliability — the offline queue (#1151, #1152)
+
+- **Last-unit conflict:** two registers sell the same unit offline. The first
+  replay succeeds; the second gets a 409 and is filed in "needs review" with its
+  error — never silently oversold. Covered by a unit test.
+- **Stale sale warning:** once a queued sale has waited 15 minutes the POS header
+  says "oldest over 15 min", so a stuck replay is visible instead of a permanent
+  count. The check is an exported helper with unit coverage.
+
+## 6. Onboarding — the restaurant floor is part of setup (#1153)
+
+Restaurants whose plan includes table management now get a **Set up your tables**
+step in the guided journey, marked done once the store has a table. "Show me"
+opens Settings → Tables directly. Verified against the QA restaurant tenant (3/5,
+step done) and the shop tenant (no step).
+
+## 7. Test quality (#1154)
+
+The guide-screenshot E2E sweep now polls `naturalWidth` instead of reading it
+immediately. The screens are `loading="lazy"`, so the decode can lag visibility;
+this flaked once on a loaded CI runner on a test-only branch.
+
+## Results on merged `main`
+
+| Gate | Result |
+|---|---|
+| Backend suite, clean database | **1050 passed** in 13:58 |
+| Web unit tests | **383 passed** |
+| Web build | success |
+| CI | 10/10 on every PR in this series |
+| PRs | #1147–#1154 |
+
+## Not done, and why
+
+- **Historical serial-cost rewrite** — needs owner approval on real data; the
+  audit and repair scripts are ready.
+- **100k orders** — this run covers the catalogue, not order volume. An orders
+  fixture is a separate, heavier programme.
+- **Guide screenshot recapture** — **outstanding**. At least `orders.jpg`
+  ("Gross sales") and `inventory.jpg` ("Stock at cost") predate the BUG-002 and
+  BUG-014 label fixes; the E2E sweep only proves the images load, not that they
+  match current copy. Recapturing needs the demo dataset ("Chmaba Coffee", six
+  orders), not the QA tenants, so it is left as a documented task rather than
+  replaced with test data.
+- **Session/invitation hardening** — separate scope, not part of this list.
+- **Hardware/live services** — unchanged: `HARDWARE_ACCEPTANCE_PLAN.md`.
