@@ -15215,6 +15215,10 @@ export interface components {
             item_count: number;
             /** Items */
             items: components["schemas"]["RefundItemRead"][];
+            /** Breakdown */
+            breakdown?: {
+                [key: string]: unknown;
+            }[] | null;
             /**
              * Created At
              * Format: date-time

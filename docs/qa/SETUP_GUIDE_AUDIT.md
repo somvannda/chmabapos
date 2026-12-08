@@ -8,6 +8,27 @@ the wording was checked against known UI but the specific flow was not run.
 
 Scores reflect accuracy against the **current** product, not writing quality.
 
+## Remediation
+
+All nine guide defects were corrected in `app/guide_content.py` and pushed to
+existing databases by `20261208_refresh_guide_copy.py`:
+
+- **GDE-001** — restaurant workspace now says Floor/Kitchen and mentions the
+  seeded Main floor / T1.
+- **GDE-002** — electronics no longer claims Add serials has a unit-cost field;
+  cost comes from the receipt.
+- **GDE-003** — mart batches are added under Products → Manage batches after
+  receiving, and the copy says batches split existing stock.
+- **GDE-004** — coffee first sale uses sample drinks and only the order types the
+  coffee pack offers.
+- **GDE-005** — adjust takes the new counted quantity, not a minus delta.
+- **GDE-006** — discount approval is described as a review flag, not a block.
+- **GDE-007** — a table ticket is resumed from Held orders before Charge.
+- **GDE-008** — kitchen copy says Fire all (per-course firing is not available).
+- **GDE-009** — online tickets are settled from Held orders.
+
+`test_guide_copy_qa_fixes.py` keeps the stale phrases out of the seed copy.
+
 ## Score table
 
 | # | Path | Guide | Score | Notes |

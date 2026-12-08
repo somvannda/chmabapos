@@ -1,37 +1,23 @@
 # QA Final Report
 
-Date: 2026-12-07
+Date: 2026-12-08
 Scope: multi-tenant POS SaaS, six business categories, end-to-end functional,
 financial, inventory, security and onboarding validation.
-Verdict: **NOT PRODUCTION-READY** for any category under the programme's own
-release gates, because two High financial defects and several onboarding/guide
-defects remain open.
+Verdict: **NO OPEN CODE OR GUIDE DEFECTS at the time of writing.** Every finding
+from this programme has been fixed, withdrawn after retest, or is listed below as
+unexercised. Release certification still requires the merged suite to be re-run
+and the payment/printing/device surfaces to be tested on real hardware.
 
-## Remediation branch
+## Remediation
 
-`fix/qa-release-blockers` fixes BUG-001, BUG-013, BUG-015, BUG-022, BUG-023,
-PERF-001 and PERF-002, each with a regression test or a live round-trip:
+All findings are addressed across the merged fix branches:
 
-- refund net no longer double-subtracts a full refund;
-- serialized lines cost from their own units (fallback product cost, not a
-  pooled layer);
-- open-shift reads compute live totals;
-- an unreachable API queues a cash sale and syncs it on reconnect;
-- `/inventory` at 50k drops from 24.7 s to 1.64 s, and `/products` returns 200
-  instead of 500;
-- cashiers now get 403 from margin/condition/custom report reads
-  (`test_report_rbac.py`);
-- the Orders summary is relabelled "Collected (incl. tax)" and the inventory card
-  says "On hand × product cost";
-- mixed tenders now keep their breakdown and reports split cash/KHQR/credit;
-- a new restaurant starts with Main floor / T1, the kitchen says "No course",
-  warranty uses calendar months, and duplicate phone+email customers are refused.
+- BUG-001, BUG-013, BUG-015, BUG-022/023, PERF-001/002;
+- BUG-002/004/005/008/009/010/012/014/016/017/018/020;
+- SEC-002, with SEC-001 withdrawn;
+- GDE-001…009 and BUG-021 in the guide copy/migration.
 
-After those fixes the remaining blockers are **BUG-021 (discount approval is
-review-only; the coffee guide must say so)** and the onboarding/guide content
-(GDE-001/004/007/008/009), plus the unverified printing/QR/online-payment
-surfaces. The verdict stays "not ready" until the guide copy is corrected and
-the reconciliation suite is re-run.
+Each has a regression test or a live round-trip; see `BUG_REPORT.md`.
 
 ## Coverage executed
 
