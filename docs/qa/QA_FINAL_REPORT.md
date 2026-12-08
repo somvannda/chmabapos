@@ -91,17 +91,19 @@ Each has a regression test or a live round-trip; see `BUG_REPORT.md`.
 
 ## Not executed / limitations
 
-- No real load test beyond 10k products; no concurrency beyond 10 parallel orders.
-- Receipt printing/QZ, customer display, table QR scanning, paid online checkout
-  and pack-size variants were read or skipped, not verified. Offline mode was
-  tested and failed (BUG-022).
+- Scale was probed to 50,000 products; no 100k run and concurrency only 10
+  parallel orders.
+- Receipt printing/QZ, customer display QR state, table QR scanning, paid online
+  checkout and pack-size variants were read or skipped. Offline mode is now fixed
+  and verified (BUG-022).
 - Android and iOS were built by CI but not exercised on a device.
 - No destructive or production testing was performed; all data is in isolated
   `QA *` tenants with mock payments.
 
 ## Recommendation
 
-Do not certify any category yet. Fix BUG-001 and BUG-013 first (both corrupt
-reported profit), then BUG-015 and BUG-021, then the restaurant/coffee guide
-defects and PERF-001. Re-run the financial reconciliation scenarios after each fix;
-they are the programme's regression baseline.
+No code or guide defect remains. Run `HARDWARE_ACCEPTANCE_PLAN.md` (printing/QZ,
+table QR, live ABA payment, Android/iOS) per category and adopt `limit`/`offset`
+pagination in the Products and Inventory clients before declaring a category
+production-ready. Re-run the financial reconciliation scenarios as the stale
+regression baseline.
