@@ -45284,6 +45284,21 @@
             "type": "array",
             "title": "Items"
           },
+          "breakdown": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Breakdown"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
