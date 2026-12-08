@@ -446,6 +446,7 @@ catalog_roles = Depends(require_roles("owner", "manager", "inventory_manager"))
 catalog_manage_roles = Depends(require_roles_or_permission(("owner", "manager", "inventory_manager"), "catalog.manage"))
 inventory_roles = Depends(require_roles_or_permission(("owner", "manager", "inventory_manager"), "inventory.manage"))
 report_roles = Depends(require_roles_or_permission(("owner", "manager", "inventory_manager"), "reports.view"))
+sales_roles = Depends(require_roles_or_permission(("owner", "manager", "cashier"), "sales.create"))
 serials_roles = Depends(require_roles_or_permission(("owner", "manager", "inventory_manager"), "serials.manage"))
 warranty_roles = Depends(require_roles_or_permission(("owner", "manager", "inventory_manager"), "warranty.manage"))
 tradein_roles = Depends(require_roles_or_permission(("owner", "manager", "inventory_manager"), "trade_ins.manage"))
@@ -8067,7 +8068,7 @@ async def order_by_id(db: AsyncSession, order_id: UUID, *, for_update: bool = Fa
 
 
 @router.post("/orders", response_model=OrderRead, status_code=status.HTTP_201_CREATED, tags=["orders"])
-async def create_order(payload: OrderCreateRequest, context: StoreContext = Depends(get_store_context), db: AsyncSession = Depends(get_db)) -> OrderRead:
+async def create_order(payload: OrderCreateRequest, context: StoreContext = Depends(get_store_context), _sales: Membership = sales_roles, db: AsyncSession = Depends(get_db)) -> OrderRead:
     if payload.client_order_id:
         # Idempotency key for offline replay: a repeated create returns the order
         # already made for this key instead of creating a duplicate.
