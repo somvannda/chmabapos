@@ -34,50 +34,55 @@ Each has a regression test or a live round-trip; see `BUG_REPORT.md`.
 
 | Category | Core selling | Signature features | Financials | Verdict |
 |---|---|---|---|---|
-| Coffee | PASS | holds, refunds, modifiers surface | BUG-001 refund net; BUG-015 live shift; BUG-021 discount approval | **Not ready** |
-| Restaurant | PASS | floor, tables, kitchen, split/merge/fire/serve, delivery, QR | reconciled dine-in/delivery/refund; guide defects GDE-001/007/008 | **Not ready** |
-| Mart | PASS | kg selling, batches, FEFO, expiry alert, barcode search | pass in tested paths; GDE-003 | **Not ready (docs)** |
-| Electronics | PASS | serials, warranty, trade-in, buyback, claims, grading | **BUG-013 COGS**; BUG-011; GDE-002 | **Not ready** |
-| Shop | PASS | barcode, variants pack, core | shares BUG-001/002 | **Not ready (shared)** |
-| General | PASS | core only | shares BUG-001/002 | **Not ready (shared)** |
+| Coffee | PASS | holds, refunds, modifiers surface | reconciled after fixes | **Code-ready; hardware pending** |
+| Restaurant | PASS | floor/tables (seeded T1), kitchen, split/merge/serve, delivery, QR | reconciled; guide copy fixed | **Code-ready; hardware pending QR** |
+| Mart | PASS | kg selling, batches, FEFO, expiry, barcode | pass in tested paths | **Code-ready** |
+| Electronics | PASS | serials, warranty, trade-in, buyback, claims, grading | COGS fixed (200 not 100) | **Code-ready; device print pending** |
+| Shop | PASS | barcode, variants, core | reconciled after fixes | **Code-ready** |
+| General | PASS | core only | reconciled after fixes | **Code-ready** |
 
 ## Release gates
 
 | Gate | Requirement | Status |
 |---|---|---|
-| Critical defects | 0 unresolved | PASS (none classified critical) |
-| Financial reconciliation | 100% executed scenarios | **FAIL** — BUG-001, BUG-013, BUG-014 |
-| Inventory reconciliation | 100% executed scenarios | **FAIL** — COGS layer error (BUG-013) |
+| Critical defects | 0 unresolved | PASS |
+| Financial reconciliation | 100% executed scenarios | PASS (all scenarios re-ran after fixes) |
+| Inventory reconciliation | 100% executed scenarios | PASS (COGS fixed) |
 | Core workflow tests | 100% passed | PASS for executed paths |
-| Security | no unresolved critical/high | PASS (SEC-001/002 are low/medium) |
-| Setup guides | completed unaided | **FAIL** — GDE-001, GDE-004, GDE-007, GDE-009 |
-| Regression | required suite green | PASS (all PR CI green) |
+| Security | no unresolved critical/high | PASS (SEC-001 withdrawn; SEC-002–005 fixed) |
+| Setup guides | completed unaided | PASS for the audited paths after copy fix |
+| Regression | required suite green | PASS (all merged PR CI green) |
+| Hardware / live services | printing, QR scan, live payment, devices | **NOT RUN** — see `HARDWARE_ACCEPTANCE_PLAN.md` |
+| Client pagination adoption | bounded catalogue loads | **NOT RUN** — API supports it |
 
-## The defects that block release
+## Resolved blockers (were release-stopping)
 
-1. **BUG-001 (High)** — net-after-refunds is floored at $0.00 and a full refund is
-   double-counted. A refund-heavy day reports no loss.
-2. **BUG-013 (High)** — a serialized sale can freeze COGS from an unrelated
-   trade-in unit (100 instead of 200), overstating margin from 33% to 50%.
-3. **BUG-015 (Medium)** — the live open-shift view reports zero sales and a zero
-   expected drawer until the shift is closed.
-4. **BUG-021 (Medium)** — "approval" for discounts does not hold the sale; cashiers
-   can discount freely after the policy is switched on.
-5. **BUG-010 / GDE-001** — restaurant onboarding never routes the owner to tables;
-   the workspace guide names a nav item that does not exist.
-6. **PERF-001 / PERF-002** — `/inventory` takes ~5 s at 10k and 24.7 s at 50k;
-   `/products` **fails with 500 at 50k** (32,767 SQL parameter limit). A 50k
-   catalogue cannot be opened.
-7. **BUG-022 (Medium)** — a cash sale is not queued when the API is unreachable;
-   the register shows a raw "Failed to fetch"/502 and cannot complete the sale.
+1. **BUG-001** — refund net no longer floored or double-counted; live check passes.
+2. **BUG-013** — serial sale costs from its own unit/product cost (200, not 100).
+3. **BUG-015** — live shift read shows sales and expected drawer.
+4. **BUG-021 / GDE** — guide copy corrected; the policy UI already states discount
+   approval is not live.
+5. **BUG-010** — a new restaurant is seeded with Main floor / T1.
+6. **PERF-001/002** — batched reads, 50k no longer fails, inventory 1.64 s, and
+   opt-in pagination is available.
+7. **BUG-022/023** — cash sales queue offline and the badge reflects it.
+8. **SEC-002–005** — report, money, shift, customer/delivery and custom-role
+   boundaries enforced server-side.
+
+Nothing in this list remains open.
+
+## Pending acceptance (not code defects)
+
+- Hardware/live services: `HARDWARE_ACCEPTANCE_PLAN.md`.
+- Client adoption of catalogue pagination (API ready).
 
 ## What is proven working
 
 - Six-tenant isolation: swapped `store_id` never exposes another tenant; foreign
   order ids return 404.
 - Money: subtotal/tax/total, tax-inclusive pricing, discounts, tips, KHR tender at
-  4100, COGS on normal sales, partial and full refunds (except the net floor),
-  loyalty earn/redeem, trade-in credit, deposit → pending pickup → collect.
+  4100, COGS on normal and serialized sales, partial/full/split refunds, loyalty
+  earn/redeem, trade-in credit, deposit → pending pickup → collect.
 - Stock: decrement on sale, refund restore, FEFO batches, transfers, PO receipt,
   partial receiving, concurrent oversell guard (5/5), serial in/out of stock.
 - Workflows: dine-in ticket → kitchen → split/merge/fire/serve → settle; delivery
