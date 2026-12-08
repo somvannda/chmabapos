@@ -110,7 +110,11 @@ this flaked once on a loaded CI runner on a test-only branch.
   audit and repair scripts are ready.
 - **100k orders** — this run covers the catalogue, not order volume. An orders
   fixture is a separate, heavier programme.
-- **Guide screenshot recapture** — the shipped screens load and the labels they
-  show are unchanged; no stale capture was found.
+- **Guide screenshot recapture** — **outstanding**. At least `orders.jpg`
+  ("Gross sales") and `inventory.jpg` ("Stock at cost") predate the BUG-002 and
+  BUG-014 label fixes; the E2E sweep only proves the images load, not that they
+  match current copy. Recapturing needs the demo dataset ("Chmaba Coffee", six
+  orders), not the QA tenants, so it is left as a documented task rather than
+  replaced with test data.
 - **Session/invitation hardening** — separate scope, not part of this list.
 - **Hardware/live services** — unchanged: `HARDWARE_ACCEPTANCE_PLAN.md`.
