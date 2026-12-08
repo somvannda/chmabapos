@@ -432,7 +432,7 @@ GUIDES: Final[list[dict[str, Any]]] = [
                 ],
                 "steps": [
                     "Tap the Iced Latte - 16 oz tile on the register.",
-                    "Tick Oat milk in the options and choose Add item.",
+                    "Choose any options, then Add item.",
                     "Check the cart line shows the size and the milk option.",
                     "Print a test receipt and read it back as a barista.",
                 ],
@@ -508,7 +508,7 @@ GUIDES: Final[list[dict[str, Any]]] = [
                 ],
                 "steps": [
                     "Decide the maximum cashier discount.",
-                    "Turn on the approval requirement for larger discounts.",
+                    "Turn on the discount review rule; it flags large discounts but does not block the sale yet.",
                     "Brief the team on which promotions are allowed and when.",
                     "Review discount totals in Reports after the first week.",
                 ],
@@ -663,7 +663,7 @@ GUIDES: Final[list[dict[str, Any]]] = [
                 "steps": [
                     "Open Point of sale.",
                     "Choose Open shift and enter the cash float.",
-                    "Choose Takeaway, Dine-in or Delivery.",
+                    "Choose Takeaway or Delivery (Dine-in appears when the Tables pack is on).",
                     "Confirm the cart is empty or clear it before starting.",
                 ],
                 "tip": "If the charge button seems blocked, check whether a shift is required and not yet open.",
@@ -675,10 +675,10 @@ GUIDES: Final[list[dict[str, Any]]] = [
                     "Add the second drink and the croissant the same way. Read the cart back to the customer before you charge; correcting a drink is easier now than after payment.",
                 ],
                 "steps": [
-                    "Tap Iced Latte - 16 oz.",
-                    "Tick Oat milk in the options and choose Add item.",
-                    "Tap Hot Latte - 12 oz.",
-                    "Tap Butter Croissant.",
+                    "Tap a sample drink; your own menu will differ.",
+                    "Choose any options, then Add item.",
+                    "Tap a second sample drink.",
+                    "Tap a sample bakery item.",
                     "Read the cart back and confirm the total.",
                 ],
                 "tip": "The cart line should show the modifiers. If it does not, the receipt will not tell the barista what to make.",
@@ -874,7 +874,7 @@ GUIDES: Final[list[dict[str, Any]]] = [
                 "steps": [
                     "Count the delivery before signing for it.",
                     "Use Restock to add the received quantity.",
-                    "Choose Adjust and a minus quantity for waste or breakage.",
+                    "Choose Adjust and enter the new counted quantity, lower than the current one, for waste or breakage.",
                     "Pick a reason so the movement is explainable later.",
                     "Review Stock history when a count does not match.",
                 ],
@@ -1330,7 +1330,7 @@ GUIDES: Final[list[dict[str, Any]]] = [
                     "Open Products and review the seeded categories.",
                     "Rename a category to match the menu board.",
                     "Open Settings and confirm the store address and phone.",
-                    "Check that Tables and Delivery appear in the workspace navigation.",
+                    "Check that Floor and Kitchen appear in the workspace navigation; a new restaurant starts with Main floor and T1.",
                 ],
             },
             {
@@ -1618,7 +1618,7 @@ GUIDES: Final[list[dict[str, Any]]] = [
                     "Use split on the ticket when guests pay separately, then charge each share. The table becomes available again after the sale and the floor status is cleared.",
                 ],
                 "steps": [
-                    "Open the ticket and choose Charge.",
+                    "Open Held orders, resume the table ticket, then choose Charge.",
                     "Take cash, KHQR or a split payment.",
                     "Print or email the receipt.",
                     "Clear the table to Cleaning, then Available.",
@@ -1682,7 +1682,7 @@ GUIDES: Final[list[dict[str, Any]]] = [
                 "steps": [
                     "Open the ticket.",
                     "Set the seat and course for any unfiled line.",
-                    "Choose Fire for the course that starts now.",
+                    "Choose Fire all; per-course firing is not available yet.",
                     "When the food is away, mark the ticket served.",
                     "Check the board for the next oldest ticket.",
                 ],
@@ -2178,7 +2178,7 @@ GUIDES: Final[list[dict[str, Any]]] = [
                     "Set the product, supplier and quantity.",
                     "Receive the delivery.",
                     "Compare received quantity with ordered quantity.",
-                    "Record the expiry batch where required.",
+                    "After receiving, add the batch and expiry under Products then Manage batches.",
                 ],
             },
             {
@@ -2188,7 +2188,7 @@ GUIDES: Final[list[dict[str, Any]]] = [
                     "Set a reorder point from daily sales plus supplier lead time. An order placed when the shelf is already empty is a lost sale, not a reorder.",
                 ],
                 "steps": [
-                    "Add batch and expiry on receipt.",
+                    "Add the batch under Products then Manage batches; it splits existing stock, not add to it.",
                     "Open the expiring-batches list weekly.",
                     "Adjust expired stock with a reason.",
                     "Review reorder points after the first month.",
@@ -2461,7 +2461,7 @@ GUIDES: Final[list[dict[str, Any]]] = [
                 "steps": [
                     "Choose Add serials.",
                     "Enter serial and IMEI.",
-                    "Set unit cost and supplier warranty.",
+                    "Set the supplier and customer warranty; unit cost comes from the purchase receipt.",
                     "Set the customer warranty.",
                     "Add condition and battery health for a used unit.",
                 ],
@@ -2906,7 +2906,7 @@ GUIDES: Final[list[dict[str, Any]]] = [
                     "Online orders are not a separate system. They arrive as open tickets with an Online or QR badge and a balance to collect, then you settle them like any other sale.",
                 ],
                 "steps": [
-                    "Open Orders and filter Pending.",
+                    "Open Held orders and pick the online ticket.",
                     "Open the ticket and read the items and the note.",
                     "Take payment at the register, or confirm the online payment.",
                     "Close the ticket so stock and reports update.",
