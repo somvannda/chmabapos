@@ -85,6 +85,33 @@ It runs only in live mode. In mock mode the check is recorded as `skipped` and
 nothing is posted, which keeps development and CI quiet. A redeploy does not mint
 another QR: the test is skipped while the last run is younger than the interval.
 
+### Reading a failed payment test
+
+The note names the phase that failed, so an operator can tell a slow provider from
+a refused token without opening the logs:
+
+| Note | What happened | What to do |
+| --- | --- | --- |
+| `did not answer within 15s (ReadTimeout)` | ChmabaPay accepted the connection but the mint (which calls ABA PayWay) did not finish. | Usually transient: the probe retries once, so a page here means two slow attempts. Check pay.chmaba.com and the ABA side. |
+| `request failed (ConnectError: …)` | The API could not open a connection at all - DNS, TLS or routing from the API container. | Check pay.chmaba.com from the host and the container's egress. |
+| `answered with an unreadable body (not JSON)` | A 200 that was not the probe's JSON - a gateway or error page. | The endpoint was moved or is being intercepted; check pay.chmaba.com for a deploy. |
+| `ChmabaPay request failed (502)` | ChmabaPay answered and the status was a 5xx. | ChmabaPay is unhealthy. |
+| `ChmabaPay rejected the request (…)` | The provider's own rejection detail (token, link, body). | Fix what the detail names. |
+
+Only the probe is retried. `create_payment` never retries, because a duplicate
+charge is worse than a failed one - ChmabaPay's idempotency key is the only retry
+authority.
+
+### A merchant link in `error`
+
+`khqr_links` is stored state, not a live probe: a link reads `error` from the
+moment ChmabaPay refused it at registration until someone re-verifies it, and it
+stays red across sweeps. **Admin -> Payment links** lists every saved link per
+currency (a merchant can hold a USD and a KHR link at once) and its **Re-verify**
+action re-registers the link through the same path the merchant's "Test
+connection" uses, so a cleared link is genuinely active. **Approve** only moves the
+review label and never talks to the provider.
+
 The note names only problems that have survived **two** sweeps. A warm-up failure
 right after a deploy is visible on the admin page but is not announced as
 "Storefront down" in the payment-test summary:
