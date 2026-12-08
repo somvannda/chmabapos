@@ -312,6 +312,11 @@ remaining guide/content work.
   guide both describe it as a blocker.
 - **Impact:** a merchant who turns on discount approval still lets cashiers
   discount freely; refunds and stock write-offs are gated, discounts are not.
+- **Note (retest):** the Settings → Approval policy card itself says
+  "Enforcement for refunds and discounts is coming next; for now this stores your
+  policy." So the control is honest; the mismatch is the coffee margin **guide**,
+  which tells the owner to turn it on as if it blocks. Fix the guide copy (GDE-006)
+  rather than the policy engine, or build the synchronous manager override.
 - **Recommendation:** either implement synchronous manager approval for discounts
   or label the mode "review only" in the policy UI and the guides.
 
