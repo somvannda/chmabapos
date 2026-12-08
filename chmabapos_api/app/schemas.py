@@ -3912,11 +3912,25 @@ class AdminUserUpdateRequest(BaseModel):
     platform_role: Literal["admin", "super_admin"] | None = None
 
 
+class AdminPaymentLinkCurrencyRead(APIModel):
+    """One saved ABA PayWay link, per currency.
+
+    The map is the source of truth in checkout, and a merchant may hold a USD and
+    a KHR link at once. The legacy USD columns cannot answer for the riel one, so
+    the admin table reads this instead of assuming every link is a dollar link.
+    """
+
+    currency: str
+    link: str
+    status: str
+
+
 class AdminPaymentLinkCompanyRead(APIModel):
     id: UUID
     name: str
     aba_payway_link: str | None
     aba_payway_status: str
+    links: list[AdminPaymentLinkCurrencyRead] = Field(default_factory=list)
     store_count: int = 0
     created_at: datetime
 
@@ -3928,6 +3942,7 @@ class AdminPaymentLinkStoreRead(APIModel):
     name: str
     aba_payway_link: str | None
     aba_payway_status: str
+    links: list[AdminPaymentLinkCurrencyRead] = Field(default_factory=list)
     created_at: datetime
 
 
@@ -3938,6 +3953,29 @@ class AdminPaymentLinksRead(APIModel):
 
 class AdminPaymentLinkUpdateRequest(BaseModel):
     aba_payway_status: Literal["none", "pending", "active"]
+    currency: str | None = Field(default=None, max_length=3)
+
+
+class AdminPaymentLinkVerifyRequest(BaseModel):
+    """Which saved link to re-validate. Omitted means every currency."""
+
+    currency: str | None = Field(default=None, max_length=3)
+
+
+class AdminPaymentLinkVerifyItem(APIModel):
+    currency: str
+    status: str
+    ok: bool
+    message: str
+
+
+class AdminPaymentLinkVerifyRead(APIModel):
+    scope: str
+    id: UUID
+    name: str
+    ok: bool
+    results: list[AdminPaymentLinkVerifyItem] = Field(default_factory=list)
+    links: list[AdminPaymentLinkCurrencyRead] = Field(default_factory=list)
 
 
 class AdminPaymentLinkStatusRead(APIModel):
@@ -3946,6 +3984,7 @@ class AdminPaymentLinkStatusRead(APIModel):
     name: str
     aba_payway_link: str | None
     aba_payway_status: str
+    links: list[AdminPaymentLinkCurrencyRead] = Field(default_factory=list)
 
 
 class ChmabaPaySettingsRead(APIModel):

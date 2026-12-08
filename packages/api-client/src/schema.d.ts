@@ -5313,7 +5313,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Payment Links */
+        /**
+         * List Payment Links
+         * @description Every merchant with a saved link, whichever currency it is in.
+         *
+         *     The list used to filter on the legacy USD columns, so a merchant who only
+         *     saved a riel link - the exact case the health check reports as "Seangmeng
+         *     (KHR)" - was invisible here even though checkout was minting from it. The
+         *     per-currency map is the source of truth, so it decides both membership and
+         *     the status filter.
+         */
         get: operations["list_payment_links_api_v1_admin_payment_links_get"];
         put?: never;
         post?: never;
@@ -5338,6 +5347,31 @@ export interface paths {
         head?: never;
         /** Update Payment Link Status */
         patch: operations["update_payment_link_status_api_v1_admin_payment_links__scope___entity_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/admin/payment-links/{scope}/{entity_id}/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verify Payment Link
+         * @description Ask ChmabaPay to validate saved link(s) again and record the outcome.
+         *
+         *     This is the action the health check's remedy names, and it goes through the
+         *     same ``sync_aba_payway_link`` path as the merchant's own "Test connection", so
+         *     a link cleared here is genuinely registered - unlike flipping the status
+         *     label, which never talks to the provider.
+         */
+        post: operations["verify_payment_link_api_v1_admin_payment_links__scope___entity_id__verify_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/admin/chamabapay-settings": {
@@ -8603,6 +8637,8 @@ export interface components {
             aba_payway_link: string | null;
             /** Aba Payway Status */
             aba_payway_status: string;
+            /** Links */
+            links?: components["schemas"]["AdminPaymentLinkCurrencyRead"][];
             /**
              * Store Count
              * @default 0
@@ -8613,6 +8649,22 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /**
+         * AdminPaymentLinkCurrencyRead
+         * @description One saved ABA PayWay link, per currency.
+         *
+         *     The map is the source of truth in checkout, and a merchant may hold a USD and
+         *     a KHR link at once. The legacy USD columns cannot answer for the riel one, so
+         *     the admin table reads this instead of assuming every link is a dollar link.
+         */
+        AdminPaymentLinkCurrencyRead: {
+            /** Currency */
+            currency: string;
+            /** Link */
+            link: string;
+            /** Status */
+            status: string;
         };
         /** AdminPaymentLinkStatusRead */
         AdminPaymentLinkStatusRead: {
@@ -8629,6 +8681,8 @@ export interface components {
             aba_payway_link: string | null;
             /** Aba Payway Status */
             aba_payway_status: string;
+            /** Links */
+            links?: components["schemas"]["AdminPaymentLinkCurrencyRead"][];
         };
         /** AdminPaymentLinkStoreRead */
         AdminPaymentLinkStoreRead: {
@@ -8650,6 +8704,8 @@ export interface components {
             aba_payway_link: string | null;
             /** Aba Payway Status */
             aba_payway_status: string;
+            /** Links */
+            links?: components["schemas"]["AdminPaymentLinkCurrencyRead"][];
             /**
              * Created At
              * Format: date-time
@@ -8663,6 +8719,45 @@ export interface components {
              * @enum {string}
              */
             aba_payway_status: "none" | "pending" | "active";
+            /** Currency */
+            currency?: string | null;
+        };
+        /** AdminPaymentLinkVerifyItem */
+        AdminPaymentLinkVerifyItem: {
+            /** Currency */
+            currency: string;
+            /** Status */
+            status: string;
+            /** Ok */
+            ok: boolean;
+            /** Message */
+            message: string;
+        };
+        /** AdminPaymentLinkVerifyRead */
+        AdminPaymentLinkVerifyRead: {
+            /** Scope */
+            scope: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Ok */
+            ok: boolean;
+            /** Results */
+            results?: components["schemas"]["AdminPaymentLinkVerifyItem"][];
+            /** Links */
+            links?: components["schemas"]["AdminPaymentLinkCurrencyRead"][];
+        };
+        /**
+         * AdminPaymentLinkVerifyRequest
+         * @description Which saved link to re-validate. Omitted means every currency.
+         */
+        AdminPaymentLinkVerifyRequest: {
+            /** Currency */
+            currency?: string | null;
         };
         /** AdminPaymentLinksRead */
         AdminPaymentLinksRead: {
@@ -28727,6 +28822,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminPaymentLinkStatusRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    verify_payment_link_api_v1_admin_payment_links__scope___entity_id__verify_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scope: string;
+                entity_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AdminPaymentLinkVerifyRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminPaymentLinkVerifyRead"];
                 };
             };
             /** @description Validation Error */

@@ -18798,6 +18798,7 @@
           "platform-admin"
         ],
         "summary": "List Payment Links",
+        "description": "Every merchant with a saved link, whichever currency it is in.\n\nThe list used to filter on the legacy USD columns, so a merchant who only\nsaved a riel link - the exact case the health check reports as \"Seangmeng\n(KHR)\" - was invisible here even though checkout was minting from it. The\nper-currency map is the source of truth, so it decides both membership and\nthe status filter.",
         "operationId": "list_payment_links_api_v1_admin_payment_links_get",
         "security": [
           {
@@ -18925,6 +18926,81 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AdminPaymentLinkStatusRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/payment-links/{scope}/{entity_id}/verify": {
+      "post": {
+        "tags": [
+          "platform-admin"
+        ],
+        "summary": "Verify Payment Link",
+        "description": "Ask ChmabaPay to validate saved link(s) again and record the outcome.\n\nThis is the action the health check's remedy names, and it goes through the\nsame ``sync_aba_payway_link`` path as the merchant's own \"Test connection\", so\na link cleared here is genuinely registered - unlike flipping the status\nlabel, which never talks to the provider.",
+        "operationId": "verify_payment_link_api_v1_admin_payment_links__scope___entity_id__verify_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Scope"
+            }
+          },
+          {
+            "name": "entity_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Entity Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/AdminPaymentLinkVerifyRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPaymentLinkVerifyRead"
                 }
               }
             }
@@ -27772,6 +27848,13 @@
             "type": "string",
             "title": "Aba Payway Status"
           },
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/AdminPaymentLinkCurrencyRead"
+            },
+            "type": "array",
+            "title": "Links"
+          },
           "store_count": {
             "type": "integer",
             "title": "Store Count",
@@ -27792,6 +27875,30 @@
           "created_at"
         ],
         "title": "AdminPaymentLinkCompanyRead"
+      },
+      "AdminPaymentLinkCurrencyRead": {
+        "properties": {
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "link": {
+            "type": "string",
+            "title": "Link"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "currency",
+          "link",
+          "status"
+        ],
+        "title": "AdminPaymentLinkCurrencyRead",
+        "description": "One saved ABA PayWay link, per currency.\n\nThe map is the source of truth in checkout, and a merchant may hold a USD and\na KHR link at once. The legacy USD columns cannot answer for the riel one, so\nthe admin table reads this instead of assuming every link is a dollar link."
       },
       "AdminPaymentLinkStatusRead": {
         "properties": {
@@ -27822,6 +27929,13 @@
           "aba_payway_status": {
             "type": "string",
             "title": "Aba Payway Status"
+          },
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/AdminPaymentLinkCurrencyRead"
+            },
+            "type": "array",
+            "title": "Links"
           }
         },
         "type": "object",
@@ -27869,6 +27983,13 @@
             "type": "string",
             "title": "Aba Payway Status"
           },
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/AdminPaymentLinkCurrencyRead"
+            },
+            "type": "array",
+            "title": "Links"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -27897,6 +28018,18 @@
               "active"
             ],
             "title": "Aba Payway Status"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 3
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
           }
         },
         "type": "object",
@@ -27904,6 +28037,96 @@
           "aba_payway_status"
         ],
         "title": "AdminPaymentLinkUpdateRequest"
+      },
+      "AdminPaymentLinkVerifyItem": {
+        "properties": {
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "currency",
+          "status",
+          "ok",
+          "message"
+        ],
+        "title": "AdminPaymentLinkVerifyItem"
+      },
+      "AdminPaymentLinkVerifyRead": {
+        "properties": {
+          "scope": {
+            "type": "string",
+            "title": "Scope"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/AdminPaymentLinkVerifyItem"
+            },
+            "type": "array",
+            "title": "Results"
+          },
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/AdminPaymentLinkCurrencyRead"
+            },
+            "type": "array",
+            "title": "Links"
+          }
+        },
+        "type": "object",
+        "required": [
+          "scope",
+          "id",
+          "name",
+          "ok"
+        ],
+        "title": "AdminPaymentLinkVerifyRead"
+      },
+      "AdminPaymentLinkVerifyRequest": {
+        "properties": {
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 3
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          }
+        },
+        "type": "object",
+        "title": "AdminPaymentLinkVerifyRequest",
+        "description": "Which saved link to re-validate. Omitted means every currency."
       },
       "AdminPaymentLinksRead": {
         "properties": {
