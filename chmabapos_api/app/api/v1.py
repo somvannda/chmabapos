@@ -446,12 +446,22 @@ catalog_roles = Depends(require_roles("owner", "manager", "inventory_manager"))
 catalog_manage_roles = Depends(require_roles_or_permission(("owner", "manager", "inventory_manager"), "catalog.manage"))
 inventory_roles = Depends(require_roles_or_permission(("owner", "manager", "inventory_manager"), "inventory.manage"))
 report_roles = Depends(require_roles_or_permission(("owner", "manager", "inventory_manager"), "reports.view"))
+sales_roles = Depends(require_roles_or_permission(("owner", "manager", "cashier"), "sales.create"))
 serials_roles = Depends(require_roles_or_permission(("owner", "manager", "inventory_manager"), "serials.manage"))
 warranty_roles = Depends(require_roles_or_permission(("owner", "manager", "inventory_manager"), "warranty.manage"))
 tradein_roles = Depends(require_roles_or_permission(("owner", "manager", "inventory_manager"), "trade_ins.manage"))
 purchasing_roles = Depends(require_roles_or_permission(("owner", "manager", "inventory_manager"), "purchasing.manage"))
 orders_roles = Depends(require_roles_or_permission(("owner", "manager", "inventory_manager"), "orders.cancel"))
-refund_roles = Depends(require_roles_or_permission(("owner", "manager", "inventory_manager"), "sales.refund"))
+refund_roles = Depends(require_roles_or_permission(("owner", "manager"), "sales.refund"))
+order_cancel_roles = Depends(require_roles_or_permission(("owner", "manager"), "orders.cancel"))
+held_order_roles = Depends(require_roles_or_permission(("owner", "manager", "cashier"), "held_orders.use"))
+shift_roles = Depends(require_roles_or_permission(("owner", "manager", "cashier"), "shifts.manage"))
+collect_roles = Depends(require_roles_or_permission(("owner", "manager", "cashier"), "sales.collect_balance"))
+customer_roles = Depends(require_roles_or_permission(("owner", "manager", "cashier"), "customers.manage"))
+delivery_roles = Depends(require_roles_or_permission(("owner", "manager", "cashier"), "deliveries.manage"))
+catalog_view_roles = Depends(require_roles_or_permission(("owner", "manager", "inventory_manager", "cashier"), "catalog.view"))
+inventory_view_roles = Depends(require_roles_or_permission(("owner", "manager", "inventory_manager", "cashier"), "inventory.view"))
+orders_view_roles = Depends(require_roles_or_permission(("owner", "manager", "inventory_manager", "cashier"), "orders.view"))
 dining_config_roles = Depends(require_roles_or_permission(("owner", "manager"), "dining.config"))
 notifications_roles = Depends(require_roles_or_permission(("owner", "manager"), "notifications.send"))
 loyalty_roles = Depends(require_roles_or_permission(("owner", "manager"), "loyalty.adjust"))
@@ -4693,6 +4703,7 @@ async def category_for_company(db: AsyncSession, category_id: UUID | None, compa
 @router.get("/products", response_model=list[ProductRead], tags=["catalog"])
 async def list_products(
     context: StoreContext = Depends(get_store_context),
+    _view: Membership = catalog_view_roles,
     db: AsyncSession = Depends(get_db),
     search: str | None = Query(default=None, max_length=100),
     category_id: UUID | None = None,
@@ -4753,6 +4764,7 @@ async def pos_search(
     q: str = Query(min_length=1, max_length=120),
     limit: int = Query(default=20, ge=1, le=50),
     context: StoreContext = Depends(get_store_context),
+    _view: Membership = catalog_view_roles,
     db: AsyncSession = Depends(get_db),
 ) -> POSSearchResult:
     """Unified till search: catalogue lines plus the serial units behind them.
@@ -7483,7 +7495,7 @@ async def inventory_for_product(db: AsyncSession, store_id: UUID, product: Produ
 
 
 @router.get("/inventory", response_model=list[InventoryRead], tags=["inventory"])
-async def list_inventory(context: StoreContext = Depends(get_store_context), db: AsyncSession = Depends(get_db), low_stock: bool = False) -> list[InventoryRead]:
+async def list_inventory(context: StoreContext = Depends(get_store_context), _view: Membership = inventory_view_roles, db: AsyncSession = Depends(get_db), low_stock: bool = False) -> list[InventoryRead]:
     products = (await db.execute(select(Product).where(Product.company_id == context.membership.company_id, Product.is_active.is_(True)).order_by(Product.name))).scalars().all()
     # Batch the per-product data instead of one query per row (N+1): at 1k
     # products the loop below took ~0.5s, at 50k ~25s.
@@ -7535,7 +7547,7 @@ async def list_inventory(context: StoreContext = Depends(get_store_context), db:
 
 
 @router.get("/inventory/movements", response_model=list[StockMovementRead], tags=["inventory"])
-async def list_stock_movements(context: StoreContext = Depends(get_store_context), membership: Membership = inventory_roles, db: AsyncSession = Depends(get_db), product_id: UUID | None = None, variant_id: UUID | None = None, limit: int = Query(default=100, ge=1, le=300)) -> list[StockMovementRead]:
+async def list_stock_movements(context: StoreContext = Depends(get_store_context), membership: Membership = inventory_view_roles, db: AsyncSession = Depends(get_db), product_id: UUID | None = None, variant_id: UUID | None = None, limit: int = Query(default=100, ge=1, le=300)) -> list[StockMovementRead]:
     """Recent stock changes for this store, newest first.
 
     Every restock, sale, refund, transfer and manual adjustment lands here with
@@ -8067,7 +8079,7 @@ async def order_by_id(db: AsyncSession, order_id: UUID, *, for_update: bool = Fa
 
 
 @router.post("/orders", response_model=OrderRead, status_code=status.HTTP_201_CREATED, tags=["orders"])
-async def create_order(payload: OrderCreateRequest, context: StoreContext = Depends(get_store_context), db: AsyncSession = Depends(get_db)) -> OrderRead:
+async def create_order(payload: OrderCreateRequest, context: StoreContext = Depends(get_store_context), _sales: Membership = sales_roles, db: AsyncSession = Depends(get_db)) -> OrderRead:
     if payload.client_order_id:
         # Idempotency key for offline replay: a repeated create returns the order
         # already made for this key instead of creating a duplicate.
@@ -8527,6 +8539,7 @@ async def create_order(payload: OrderCreateRequest, context: StoreContext = Depe
 @router.get("/orders", response_model=list[OrderRead], tags=["orders"])
 async def list_orders(
     context: StoreContext = Depends(get_store_context_read),
+    _view: Membership = orders_view_roles,
     db: AsyncSession = Depends(get_db),
     order_status: str | None = Query(default=None, alias="status"),
     search: str | None = Query(default=None, max_length=80),
@@ -8589,6 +8602,7 @@ class OrdersSummaryRead(APIModel):
 @router.get("/orders/summary", response_model=OrdersSummaryRead, tags=["orders"])
 async def orders_summary(
     context: StoreContext = Depends(get_store_context_read),
+    _view: Membership = orders_view_roles,
     db: AsyncSession = Depends(get_db),
     from_date: date | None = Query(default=None),
     to_date: date | None = Query(default=None),
@@ -8657,7 +8671,7 @@ DELIVERY_BOARD_EXCLUDED_STATUSES = ("cancelled", "refunded", "payment_expired", 
 
 
 @router.get("/deliveries", response_model=list[OrderRead], tags=["orders"])
-async def list_deliveries(context: StoreContext = Depends(get_store_context_read), db: AsyncSession = Depends(get_db), delivery_status: str | None = Query(default=None, alias="status"), limit: int = Query(default=100, ge=1, le=200), _gate: None = Depends(requires_delivery_dispatch)) -> list[OrderRead]:
+async def list_deliveries(context: StoreContext = Depends(get_store_context_read), _delivery: Membership = delivery_roles, db: AsyncSession = Depends(get_db), delivery_status: str | None = Query(default=None, alias="status"), limit: int = Query(default=100, ge=1, le=200), _gate: None = Depends(requires_delivery_dispatch)) -> list[OrderRead]:
     """The delivery dispatch board: live delivery orders, newest first.
 
     A voided or lapsed order is excluded - a cancelled, refunded or expired
@@ -8672,7 +8686,7 @@ async def list_deliveries(context: StoreContext = Depends(get_store_context_read
 
 
 @router.patch("/orders/{order_id}/delivery", response_model=OrderRead, tags=["orders"])
-async def update_order_delivery(order_id: UUID, payload: DeliveryUpdateRequest, context: StoreContext = Depends(get_store_context), db: AsyncSession = Depends(get_db), _gate: None = Depends(requires_delivery_dispatch)) -> OrderRead:
+async def update_order_delivery(order_id: UUID, payload: DeliveryUpdateRequest, context: StoreContext = Depends(get_store_context), _delivery: Membership = delivery_roles, db: AsyncSession = Depends(get_db), _gate: None = Depends(requires_delivery_dispatch)) -> OrderRead:
     await require_plan_feature(db, context.membership.company_id, "table_management")
     order = await order_by_id(db, order_id)
     if order.store_id != context.store.id:
@@ -8893,7 +8907,7 @@ async def release_stale_reservations(db: AsyncSession, company_id: UUID | None =
 
 
 @router.post("/orders/{order_id}/cancel", response_model=OrderRead, tags=["orders"])
-async def cancel_order(order_id: UUID, payload: OrderCancelRequest | None = None, context: StoreContext = Depends(get_store_context), membership: Membership = orders_roles, db: AsyncSession = Depends(get_db)) -> OrderRead:
+async def cancel_order(order_id: UUID, payload: OrderCancelRequest | None = None, context: StoreContext = Depends(get_store_context), membership: Membership = order_cancel_roles, db: AsyncSession = Depends(get_db)) -> OrderRead:
     order = await order_by_id(db, order_id)
     if order.store_id != context.store.id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
@@ -9065,7 +9079,7 @@ async def mark_order_paid(order_id: UUID, payload: OrderMarkPaidRequest | None =
 
 
 @router.post("/orders/{order_id}/collect", response_model=OrderRead, tags=["orders"])
-async def collect_order(order_id: UUID, payload: OrderCollectRequest, context: StoreContext = Depends(get_store_context), db: AsyncSession = Depends(get_db)) -> OrderRead:
+async def collect_order(order_id: UUID, payload: OrderCollectRequest, context: StoreContext = Depends(get_store_context), _collect: Membership = collect_roles, db: AsyncSession = Depends(get_db)) -> OrderRead:
     """Settle a reservation's outstanding balance and complete the sale."""
     # Cash and accepted trade-in credit settle immediately. KHQR issues a balance
     # QR on the order and settles asynchronously through the webhook / reconcile
@@ -9268,13 +9282,13 @@ def held_order_read(held: HeldOrder, cashier_name: str | None = None, tax_rate: 
 
 
 @router.get("/held-orders", response_model=list[HeldOrderRead], tags=["orders"])
-async def list_held_orders(context: StoreContext = Depends(get_store_context), db: AsyncSession = Depends(get_db)) -> list[HeldOrderRead]:
+async def list_held_orders(context: StoreContext = Depends(get_store_context), _held: Membership = held_order_roles, db: AsyncSession = Depends(get_db)) -> list[HeldOrderRead]:
     result = await db.execute(select(HeldOrder, User.full_name).outerjoin(User, User.id == HeldOrder.created_by).where(HeldOrder.store_id == context.store.id, HeldOrder.payment_status != "pending", HeldOrder.status != "cancelled").order_by(HeldOrder.created_at.desc()))
     return [held_order_read(held, cashier_name, context.store.service_tax_rate, bool(dict(context.store.preferences or {}).get("tax_inclusive", False))) for held, cashier_name in result.all()]
 
 
 @router.post("/held-orders", response_model=HeldOrderRead, status_code=status.HTTP_201_CREATED, tags=["orders"])
-async def create_held_order(payload: HeldOrderCreateRequest, context: StoreContext = Depends(get_store_context), db: AsyncSession = Depends(get_db)) -> HeldOrderRead:
+async def create_held_order(payload: HeldOrderCreateRequest, context: StoreContext = Depends(get_store_context), _held: Membership = held_order_roles, db: AsyncSession = Depends(get_db)) -> HeldOrderRead:
     await require_plan_feature(db, context.membership.company_id, "held_orders")
     product_ids = [item.product_id for item in payload.items]
     products_result = await db.execute(select(Product).where(Product.company_id == context.membership.company_id, Product.id.in_(product_ids), Product.is_active.is_(True)))
@@ -9339,7 +9353,7 @@ async def create_held_order(payload: HeldOrderCreateRequest, context: StoreConte
 
 
 @router.delete("/held-orders/{held_id}", tags=["orders"])
-async def delete_held_order(held_id: UUID, context: StoreContext = Depends(get_store_context), db: AsyncSession = Depends(get_db)) -> dict:
+async def delete_held_order(held_id: UUID, context: StoreContext = Depends(get_store_context), _held: Membership = held_order_roles, db: AsyncSession = Depends(get_db)) -> dict:
     await require_plan_feature(db, context.membership.company_id, "held_orders")
     result = await db.execute(select(HeldOrder).where(HeldOrder.id == held_id, HeldOrder.store_id == context.store.id))
     held = result.scalar_one_or_none()
@@ -9359,7 +9373,7 @@ async def delete_held_order(held_id: UUID, context: StoreContext = Depends(get_s
 
 
 @router.post("/held-orders/{held_id}/merge", response_model=HeldOrderRead, tags=["orders"])
-async def merge_held_order(held_id: UUID, payload: HeldOrderMergeRequest, context: StoreContext = Depends(get_store_context), db: AsyncSession = Depends(get_db)) -> HeldOrderRead:
+async def merge_held_order(held_id: UUID, payload: HeldOrderMergeRequest, context: StoreContext = Depends(get_store_context), _held: Membership = held_order_roles, db: AsyncSession = Depends(get_db)) -> HeldOrderRead:
     await require_plan_feature(db, context.membership.company_id, "held_orders")
     if held_id == payload.into_id:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot merge a held order into itself")
@@ -9399,7 +9413,7 @@ async def merge_held_order(held_id: UUID, payload: HeldOrderMergeRequest, contex
 
 
 @router.post("/held-orders/{held_id}/split", response_model=HeldOrderRead, status_code=status.HTTP_201_CREATED, tags=["orders"])
-async def split_held_order(held_id: UUID, payload: HeldOrderSplitRequest, context: StoreContext = Depends(get_store_context), db: AsyncSession = Depends(get_db)) -> HeldOrderRead:
+async def split_held_order(held_id: UUID, payload: HeldOrderSplitRequest, context: StoreContext = Depends(get_store_context), _held: Membership = held_order_roles, db: AsyncSession = Depends(get_db)) -> HeldOrderRead:
     await require_plan_feature(db, context.membership.company_id, "held_orders")
     held = (await db.execute(select(HeldOrder).where(HeldOrder.id == held_id, HeldOrder.store_id == context.store.id))).scalar_one_or_none()
     if not held:
@@ -9453,7 +9467,7 @@ async def split_held_order(held_id: UUID, payload: HeldOrderSplitRequest, contex
 
 
 @router.patch("/held-orders/{held_id}", response_model=HeldOrderRead, tags=["orders"])
-async def update_held_order(held_id: UUID, payload: HeldOrderUpdateRequest, context: StoreContext = Depends(get_store_context), db: AsyncSession = Depends(get_db)) -> HeldOrderRead:
+async def update_held_order(held_id: UUID, payload: HeldOrderUpdateRequest, context: StoreContext = Depends(get_store_context), _held: Membership = held_order_roles, db: AsyncSession = Depends(get_db)) -> HeldOrderRead:
     await require_plan_feature(db, context.membership.company_id, "held_orders")
     held = (await db.execute(select(HeldOrder).where(HeldOrder.id == held_id, HeldOrder.store_id == context.store.id))).scalar_one_or_none()
     if not held:
@@ -9466,7 +9480,7 @@ async def update_held_order(held_id: UUID, payload: HeldOrderUpdateRequest, cont
 
 
 @router.post("/held-orders/{held_id}/fire", response_model=HeldOrderRead, tags=["orders"])
-async def fire_held_order(held_id: UUID, payload: HeldOrderFireRequest, context: StoreContext = Depends(get_store_context), db: AsyncSession = Depends(get_db)) -> HeldOrderRead:
+async def fire_held_order(held_id: UUID, payload: HeldOrderFireRequest, context: StoreContext = Depends(get_store_context), _held: Membership = held_order_roles, db: AsyncSession = Depends(get_db)) -> HeldOrderRead:
     await require_plan_feature(db, context.membership.company_id, "held_orders")
     held = (await db.execute(select(HeldOrder).where(HeldOrder.id == held_id, HeldOrder.store_id == context.store.id))).scalar_one_or_none()
     if not held:
@@ -9490,7 +9504,7 @@ async def fire_held_order(held_id: UUID, payload: HeldOrderFireRequest, context:
 
 
 @router.patch("/held-orders/{held_id}/items", response_model=HeldOrderRead, tags=["orders"])
-async def update_held_order_line(held_id: UUID, payload: HeldLineUpdateRequest, context: StoreContext = Depends(get_store_context), db: AsyncSession = Depends(get_db)) -> HeldOrderRead:
+async def update_held_order_line(held_id: UUID, payload: HeldLineUpdateRequest, context: StoreContext = Depends(get_store_context), _held: Membership = held_order_roles, db: AsyncSession = Depends(get_db)) -> HeldOrderRead:
     await require_plan_feature(db, context.membership.company_id, "held_orders")
     held = (await db.execute(select(HeldOrder).where(HeldOrder.id == held_id, HeldOrder.store_id == context.store.id))).scalar_one_or_none()
     if not held:
@@ -9514,7 +9528,7 @@ async def update_held_order_line(held_id: UUID, payload: HeldLineUpdateRequest, 
 
 
 @router.post("/held-orders/{held_id}/transfer", response_model=HeldOrderRead, tags=["orders"])
-async def transfer_held_order(held_id: UUID, payload: HeldOrderTransferRequest, context: StoreContext = Depends(get_store_context), db: AsyncSession = Depends(get_db)) -> HeldOrderRead:
+async def transfer_held_order(held_id: UUID, payload: HeldOrderTransferRequest, context: StoreContext = Depends(get_store_context), _held: Membership = held_order_roles, db: AsyncSession = Depends(get_db)) -> HeldOrderRead:
     await require_plan_feature(db, context.membership.company_id, "held_orders")
     held = (await db.execute(select(HeldOrder).where(HeldOrder.id == held_id, HeldOrder.store_id == context.store.id))).scalar_one_or_none()
     if not held:
@@ -12344,7 +12358,7 @@ def customer_read(customer: Customer) -> CustomerRead:
 
 
 @router.get("/customers", response_model=list[CustomerRead], tags=["customers"])
-async def list_customers(membership: Membership = Depends(get_current_membership), db: AsyncSession = Depends(get_db), search: str | None = Query(default=None), limit: int = Query(default=50, ge=1, le=200), include_inactive: bool = False) -> list[CustomerRead]:
+async def list_customers(membership: Membership = customer_roles, db: AsyncSession = Depends(get_db), search: str | None = Query(default=None), limit: int = Query(default=50, ge=1, le=200), include_inactive: bool = False) -> list[CustomerRead]:
     query = select(Customer).where(Customer.company_id == membership.company_id)
     if not include_inactive:
         query = query.where(Customer.is_active.is_(True))
@@ -12357,7 +12371,7 @@ async def list_customers(membership: Membership = Depends(get_current_membership
 
 
 @router.post("/customers", response_model=CustomerRead, status_code=status.HTTP_201_CREATED, tags=["customers"])
-async def create_customer(payload: CustomerCreateRequest, membership: Membership = Depends(get_current_membership), db: AsyncSession = Depends(get_db)) -> CustomerRead:
+async def create_customer(payload: CustomerCreateRequest, membership: Membership = customer_roles, db: AsyncSession = Depends(get_db)) -> CustomerRead:
     phone = (payload.phone or "").strip() or None
     email = (payload.email or "").strip().lower() or None
     if phone and email:
@@ -12374,7 +12388,7 @@ async def create_customer(payload: CustomerCreateRequest, membership: Membership
 
 
 @router.patch("/customers/{customer_id}", response_model=CustomerRead, tags=["customers"])
-async def update_customer(customer_id: UUID, payload: CustomerUpdateRequest, membership: Membership = Depends(get_current_membership), db: AsyncSession = Depends(get_db)) -> CustomerRead:
+async def update_customer(customer_id: UUID, payload: CustomerUpdateRequest, membership: Membership = customer_roles, db: AsyncSession = Depends(get_db)) -> CustomerRead:
     customer = (await db.execute(select(Customer).where(Customer.id == customer_id, Customer.company_id == membership.company_id))).scalar_one_or_none()
     if not customer:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Customer not found")
@@ -12471,13 +12485,13 @@ async def apply_shift_totals(db: AsyncSession, shift: Shift, end_at: datetime) -
 
 
 @router.get("/shifts", response_model=list[ShiftRead], tags=["shifts"])
-async def list_shifts(context: StoreContext = Depends(get_store_context), db: AsyncSession = Depends(get_db), limit: int = Query(default=50, ge=1, le=200)) -> list[ShiftRead]:
+async def list_shifts(context: StoreContext = Depends(get_store_context), _shift: Membership = shift_roles, db: AsyncSession = Depends(get_db), limit: int = Query(default=50, ge=1, le=200)) -> list[ShiftRead]:
     result = await db.execute(select(Shift, User.full_name).join(User, User.id == Shift.user_id).where(Shift.store_id == context.store.id).order_by(Shift.opened_at.desc()).limit(limit))
     return [shift_read(shift, cashier_name) for shift, cashier_name in result.all()]
 
 
 @router.get("/shifts/open", response_model=ShiftRead | None, tags=["shifts"])
-async def get_open_shift(context: StoreContext = Depends(get_store_context), db: AsyncSession = Depends(get_db)) -> ShiftRead | None:
+async def get_open_shift(context: StoreContext = Depends(get_store_context), _shift: Membership = shift_roles, db: AsyncSession = Depends(get_db)) -> ShiftRead | None:
     shift = (await db.execute(select(Shift).where(Shift.store_id == context.store.id, Shift.user_id == context.user.id, Shift.status == "open"))).scalar_one_or_none()
     if shift:
         # Live totals: the stored row is only written at close, so a shift read
@@ -12487,7 +12501,7 @@ async def get_open_shift(context: StoreContext = Depends(get_store_context), db:
 
 
 @router.post("/shifts/open", response_model=ShiftRead, status_code=status.HTTP_201_CREATED, tags=["shifts"])
-async def open_shift(payload: ShiftOpenRequest, context: StoreContext = Depends(get_store_context), db: AsyncSession = Depends(get_db)) -> ShiftRead:
+async def open_shift(payload: ShiftOpenRequest, context: StoreContext = Depends(get_store_context), _shift: Membership = shift_roles, db: AsyncSession = Depends(get_db)) -> ShiftRead:
     await require_plan_feature(db, context.membership.company_id, "shift_management")
     existing = (await db.execute(select(Shift).where(Shift.store_id == context.store.id, Shift.user_id == context.user.id, Shift.status == "open"))).scalar_one_or_none()
     if existing:
@@ -12507,7 +12521,7 @@ async def open_shift(payload: ShiftOpenRequest, context: StoreContext = Depends(
 
 
 @router.post("/shifts/{shift_id}/close", response_model=ShiftRead, tags=["shifts"])
-async def close_shift(shift_id: UUID, payload: ShiftCloseRequest, context: StoreContext = Depends(get_store_context), db: AsyncSession = Depends(get_db)) -> ShiftRead:
+async def close_shift(shift_id: UUID, payload: ShiftCloseRequest, context: StoreContext = Depends(get_store_context), _shift: Membership = shift_roles, db: AsyncSession = Depends(get_db)) -> ShiftRead:
     await require_plan_feature(db, context.membership.company_id, "shift_management")
     shift = (await db.execute(select(Shift).where(Shift.id == shift_id, Shift.store_id == context.store.id))).scalar_one_or_none()
     if not shift:
@@ -13282,7 +13296,7 @@ async def clear_sample_products(membership: Membership = catalog_manage_roles, d
 
 
 @router.delete("/customers/{customer_id}", tags=["customers"])
-async def delete_customer(customer_id: UUID, membership: Membership = Depends(get_current_membership), db: AsyncSession = Depends(get_db)) -> dict:
+async def delete_customer(customer_id: UUID, membership: Membership = customer_roles, db: AsyncSession = Depends(get_db)) -> dict:
     customer = (await db.execute(select(Customer).where(Customer.id == customer_id, Customer.company_id == membership.company_id))).scalar_one_or_none()
     if not customer:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Customer not found")

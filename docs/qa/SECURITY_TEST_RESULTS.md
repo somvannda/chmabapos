@@ -37,6 +37,19 @@ Suppliers views in the UI.
 | SEC-025 | Manager → create store | 403 | 403 | PASS |
 | SEC-026 | Manager → invite staff | 403 | 403 | PASS |
 | SEC-027 | Normal user token → `/admin/overview` | 403 | 403 "Platform admin access required" | PASS |
+| SEC-028 | Inventory manager → create a sale | 403 | 403 | PASS (fixed) |
+| SEC-029 | Inventory manager → inventory/purchasing/reports | allowed | 200 | PASS |
+| SEC-030 | Inventory manager → refund | 403 | 403 | PASS (fixed) |
+| SEC-031 | Inventory manager → cancel/void | 403 | 403 | PASS (fixed) |
+| SEC-032 | Inventory manager → open/close shift | 403 | 403 | PASS (fixed) |
+| SEC-033 | Inventory manager → held orders/tickets | 403 | 403 | PASS (fixed) |
+| SEC-034 | Cashier → shift and held orders | allowed | 200 | PASS |
+| SEC-035 | Inventory manager → customers | 403 | 403 | PASS (fixed) |
+| SEC-036 | Inventory manager → deliveries | 403 | 403 | PASS (fixed) |
+| SEC-037 | Inventory manager → approve a refund request | 403 | 403 (not an approver) | PASS |
+| SEC-038 | Reports-only custom role → reports | allowed | 200 | PASS |
+| SEC-039 | Reports-only custom role → catalog/inventory/orders/customers | 403 | 403 | PASS (fixed) |
+| SEC-040 | Reports-only custom role in the UI | only Overview/Reports; report loads | sidebar Overview/Reports, gross 301.00 | PASS |
 
 Cross-check: every swapped-store call returned data identical to the caller's own
 store (`coffee/own` == `coffee/foreign`; `elec/own` == `elec/foreign`), so no
@@ -57,8 +70,47 @@ cross-tenant records were exposed.
   condition, 200 for summary; owner gets 200. Inventory stays readable because
   the POS needs stock to sell.
 
-## Finding SEC-001 — withdrawn
+## Finding SEC-003 — inventory manager could create a sale
 
+- **Severity:** Medium (role boundary)
+- **Status:** **Fixed**
+- **Actual before fix:** `POST /orders` returned 201 for an inventory manager, even
+  though the UI does not offer that role the Point of sale view.
+- **Fix:** order creation now depends on `sales_roles` — owner/manager/cashier, or
+  a custom role with `sales.create`. Inventory staff keep stock, purchasing and
+  report access.
+- **Verification:** `test_sales_role_guard.py` — inventory manager gets 403, owner
+  gets 201.
+
+## Finding SEC-004 — inventory manager could refund, void, run shifts and hold tickets
+
+- **Severity:** Medium (role boundary, money actions)
+- **Status:** **Fixed**
+- **Actual before fix:** the same role that manages stock could create a refund,
+  cancel a paid order, open a shift, create held tickets, and create/edit
+  customers or read deliveries through the API, none of which the UI offers it.
+- **Fix:** refunds and paid-order cancels require owner/manager (or the matching
+  custom permission); shifts, held tickets, customers and deliveries require
+  cashier-capable roles. Inventory, purchasing and report access are unchanged.
+  Approval decisions already refuse a role that is not in the rule's approvers.
+- **Verification:** `test_sales_role_guard.py` covers sale, refund, cancel, shift
+  and held-order 403s plus the owner path.
+
+## Finding SEC-005 — custom roles could read ungated operational lists
+
+- **Severity:** Low (over-read; no money action)
+- **Status:** **Fixed**
+- **Actual before fix:** a custom role with only `reports.view` could read
+  `/products`, `/inventory` and `/orders`, although the UI shows it only the
+  Reports page. The workspace loader also called team/billing for every role, so
+  a custom role could fail to load when those returned 403.
+- **Fix:** product, inventory and order list reads require `catalog.view`,
+  `inventory.view` and `orders.view`; the workspace loader tolerates a 403 by
+  falling back to empty data for that surface.
+- **Verification:** `test_custom_role_reads.py` — reports 200; products,
+  inventory, orders and customers 403.
+
+## Finding SEC-001 — withdrawn
 The original probe passed `?store_id=` as a query parameter. The API selects the
 store from the **`X-Store-ID` header**, so that parameter was simply ignored and
 the caller's own store was returned. Re-tested with the header: a foreign store
