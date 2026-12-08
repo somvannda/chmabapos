@@ -95,8 +95,15 @@ for (const category of GUIDE_CATEGORIES) {
       for (let step = 0; step < detail.sections.length; step += 1) {
         const image = page.locator("figure img").first();
         await expect(image).toBeVisible();
-        const naturalWidth = await image.evaluate((node) => node.naturalWidth);
-        expect(naturalWidth, `${guide.slug} step ${step + 1} has no loaded image`).toBeGreaterThan(0);
+        // The screens use loading="lazy", so the request starts when the figure
+        // scrolls into view and naturalWidth can still be 0 on the next tick.
+        // Poll instead of racing the decode (this flaked on a loaded CI runner).
+        await expect
+          .poll(() => image.evaluate((node) => node.naturalWidth), {
+            message: `${guide.slug} step ${step + 1} has no loaded image`,
+            timeout: 15_000,
+          })
+          .toBeGreaterThan(0);
 
         if (step < detail.sections.length - 1) {
           await page.getByRole("button", { name: /Next step/i }).click();
