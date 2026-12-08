@@ -7,6 +7,7 @@ import {
   dismissFailedOrder,
   enqueueOfflineOrder,
   flushOfflineOrders,
+  hasStaleOfflineOrder,
   isOfflineQueuable,
   isRetryable,
   loadFailedOrders,
@@ -98,6 +99,14 @@ test("offlineQueue: retryFailedOrder moves a failed sale back onto the queue", a
   assert.equal(queued[0].failedAt, undefined);
 });
 
+test("offlineQueue: flags a sale queued longer than the stale window", () => {
+  const now = Date.now();
+  assert.equal(hasStaleOfflineOrder([{ queuedAt: now }]), false);
+  assert.equal(hasStaleOfflineOrder([{ queuedAt: now - 16 * 60 * 1000 }]), true);
+  assert.equal(hasStaleOfflineOrder([], 1000), false);
+  assert.equal(hasStaleOfflineOrder(undefined), false);
+});
+
 test("offlineQueue: classifies retryable errors", () => {
   assert.equal(isRetryable(new Error("failed to fetch")), true);
   assert.equal(isRetryable({ status: undefined }), true);
@@ -115,6 +124,31 @@ test("offlineQueue: only cash / trade-in sales are offline-queuable", () => {
   assert.equal(isOfflineQueuable([{ method: "khqr" }]), false);
   assert.equal(isOfflineQueuable([{ method: "card" }]), false);
   assert.equal(isOfflineQueuable([{ method: "cash" }, { method: "khqr" }]), false);
+});
+
+test("offlineQueue: a replay that lost the last unit goes to review, never silent oversell", async () => {
+  const storage = fakeStorage();
+  enqueueOfflineOrder("s", { client_order_id: "first", items: [{ product_id: "p", quantity: 1 }] }, storage);
+  enqueueOfflineOrder("s", { client_order_id: "second", items: [{ product_id: "p", quantity: 1 }] }, storage);
+  let stock = 1;
+  const createOrder = async (_token, _storeId, body) => {
+    if (stock <= 0) {
+      // Two registers sold the same last unit while offline; the second replay
+      // must be refused by the server and filed for review.
+      const error = new Error("Not enough stock for that item");
+      error.status = 409;
+      throw error;
+    }
+    stock -= 1;
+    return { order_number: "CHM-000001" };
+  };
+  const result = await flushOfflineOrders({ token: "t", createOrder, storage });
+  assert.deepEqual(result, { flushed: 1, failed: 1, remaining: 0 });
+  assert.deepEqual(loadOfflineOrders(storage), []);
+  const failed = loadFailedOrders(storage);
+  assert.equal(failed.length, 1);
+  assert.equal(failed[0].body.client_order_id, "second");
+  assert.match(failed[0].error, /stock/i);
 });
 
 test("offlineQueue: flush does not duplicate an already-filed failure", async () => {
