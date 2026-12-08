@@ -15,9 +15,15 @@ No application code has been changed by this program.
 | BUG-023 | Queueing sets the offline counter, so the header shows "sale(s) queued offline" | same live run |
 | PERF-001 | `/inventory` loads balances, variants and serial counts in batches | 50k: 24.7 s → **1.64 s** |
 | PERF-002 | `/products` no longer builds an `IN (every id)` list; joins company-scoped rows | 50k: 500 → **200 (2.1 s, 28 MB)** |
+| BUG-002 | Orders summary relabelled **"Collected (incl. tax)"** | UI |
+| BUG-014 | Inventory card states **"On hand × product cost"** | UI |
+| SEC-002 | Report reads require `reports.view` / built-in report roles | `test_report_rbac.py` |
 
-Still open after this branch: BUG-002, BUG-004–012, BUG-014, BUG-016–021,
-GDE-001–009, SEC-001/002, and the remaining guide/content work.
+SEC-001 was withdrawn: the probe used a query parameter the API does not read;
+the `X-Store-ID` header path already returns 404 for a foreign store.
+
+Still open after these branches: BUG-004–012, BUG-016–021, GDE-001–009 and the
+remaining guide/content work.
 
 ---
 

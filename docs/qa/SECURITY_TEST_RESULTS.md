@@ -20,9 +20,9 @@ Suppliers views in the UI.
 | SEC-008 | Cashier → consolidated report | 403 | 403 | PASS |
 | SEC-009 | Cashier → Suppliers API | 403 | 403 | PASS |
 | SEC-010 | Cashier → refund | 403 | 403 "Your role cannot perform this action" | PASS |
-| SEC-011 | Cashier → reports summary | 403 (UI hides Reports) | **200** | **FAIL → SEC-002** |
-| SEC-012 | Cashier → margin report | 403 (UI hides Reports) | **200** | **FAIL → SEC-002** |
-| SEC-013 | Cashier → inventory | 403 (UI hides Inventory) | 200 | FAIL (low) → SEC-002 |
+| SEC-011 | Cashier → reports summary | 403 (UI hides Reports) | 403 | PASS (fixed) |
+| SEC-012 | Cashier → margin report | 403 (UI hides Reports) | 403 | PASS (fixed) |
+| SEC-013 | Cashier → inventory | 200 (POS needs stock) | 200 | PASS (accepted) |
 | SEC-014 | Invitation email + accept | token, membership | email delivered, accept 200 | PASS |
 | SEC-015 | Manager → Team API | 403 | 403 | PASS |
 | SEC-016 | Manager → Billing API | 403 | 403 | PASS |
@@ -42,36 +42,26 @@ Cross-check: every swapped-store call returned data identical to the caller's ow
 store (`coffee/own` == `coffee/foreign`; `elec/own` == `elec/foreign`), so no
 cross-tenant records were exposed.
 
-## Finding SEC-002 — cashier can read financial reports through the API
+## Finding SEC-002 — cashier could read financial reports through the API
 
 - **Severity:** Medium (role-based data exposure)
-- **Status:** Confirmed
+- **Status:** **Fixed** on `fix/qa-report-guards`
 - **Steps:** owner invites `cashier`; cashier logs in; call `GET
   /reports/summary` and `GET /reports/margin`.
-- **Expected:** 403, matching the UI matrix (`reports: owner, manager,
-  inventory_manager`) and the guard already applied to `/team`, `/billing`,
-  `/reports/consolidated`, `/suppliers` and refunds.
-- **Actual:** both return **200** with real revenue, cost and margin for the
-  store. Inventory also returns 200 even though the Inventory view is hidden.
-- **Impact:** a cashier can read company profitability and stock levels directly
-  from the API, bypassing the UI restriction.
-- **Recommendation:** enforce the view/permission matrix server-side, keyed on
-  the same permission names (`reports.view`, `inventory.view`), not only in the
-  client. Add role tests for every guarded read endpoint.
+- **Before:** both returned 200 with revenue, cost and margin.
+- **Fix:** every report read now depends on `report_roles`
+  (`owner`/`manager`/`inventory_manager`, or a custom role with `reports.view`).
+- **Verification:** `test_report_rbac.py` — cashier gets 403 for summary, margin
+  and condition; owner gets 200. Inventory stays readable because the POS needs
+  stock to sell; the Inventory page remains role-hidden in the UI.
 
+## Finding SEC-001 — withdrawn
 
-## Finding SEC-001 — foreign `store_id` is silently ignored, not rejected
-
-- **Severity:** Low (defence-in-depth / correctness, no data exposure)
-- **Status:** Confirmed
-- **Actual:** passing another tenant's `store_id` returns **200** with the
-  caller's own store data instead of 403/404.
-- **Why it matters:** authorization is implicit. A client bug or a future
-  refactor can show the wrong store without any error, and the response looks
-  like a successful read of the requested store.
-- **Recommendation:** resolve `store_id` against the caller's membership and
-  return 403 (or 404) when it is not one of their stores. Keep the current
-  scoping as the second line of defence.
+The original probe passed `?store_id=` as a query parameter. The API selects the
+store from the **`X-Store-ID` header**, so that parameter was simply ignored and
+the caller's own store was returned. Re-tested with the header: a foreign store
+returns **404 "Store not found or not accessible"**, and the caller's own store
+returns 200. Not a defect; no change needed.
 
 ## Not executed
 
