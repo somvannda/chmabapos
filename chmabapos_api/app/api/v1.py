@@ -4729,10 +4729,12 @@ async def list_products(
     # under Postgres' bind limit; an unbounded legacy call falls back to the
     # company-wide join (an IN list of every id overflowed at ~32k products).
     scoped = bool(product_ids) and len(product_ids) <= 5000
-    balance_query = select(InventoryBalance).where(InventoryBalance.store_id == context.store.id)
-    if scoped:
-        balance_query = balance_query.where(InventoryBalance.product_id.in_(product_ids))
-    balances = {balance.product_id: balance for balance in (await db.execute(balance_query)).scalars().all()}
+    balances: dict[UUID, InventoryBalance] = {}
+    if product_ids:
+        balance_query = select(InventoryBalance).where(InventoryBalance.store_id == context.store.id)
+        if scoped:
+            balance_query = balance_query.where(InventoryBalance.product_id.in_(product_ids))
+        balances = {balance.product_id: balance for balance in (await db.execute(balance_query)).scalars().all()}
     variants_by_product: dict[UUID, list[ProductVariantRead]] = {}
     if product_ids:
         variant_query = (
@@ -7528,10 +7530,12 @@ async def list_inventory(context: StoreContext = Depends(get_store_context), _vi
     # to the page so a 100k catalogue does not read every balance on each request.
     product_ids = [product.id for product in products]
     scoped = bool(product_ids) and len(product_ids) <= 5000
-    balance_query = select(InventoryBalance).where(InventoryBalance.store_id == context.store.id)
-    if scoped:
-        balance_query = balance_query.where(InventoryBalance.product_id.in_(product_ids))
-    balances = {balance.product_id: balance for balance in (await db.execute(balance_query)).scalars().all()}
+    balances: dict[UUID, InventoryBalance] = {}
+    if product_ids:
+        balance_query = select(InventoryBalance).where(InventoryBalance.store_id == context.store.id)
+        if scoped:
+            balance_query = balance_query.where(InventoryBalance.product_id.in_(product_ids))
+        balances = {balance.product_id: balance for balance in (await db.execute(balance_query)).scalars().all()}
     variants_by_product: dict[UUID, list[ProductVariant]] = defaultdict(list)
     if product_ids:
         variant_query = (

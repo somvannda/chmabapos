@@ -122,6 +122,10 @@ async def test_a_page_carries_stock_for_simple_variant_and_serial_products() -> 
                 assert inventory[0]["product_name"] == expected_name
                 assert float(inventory[0]["on_hand"]) == expected_stock, inventory[0]
 
+            # A page past the end is empty, not a reason to read the whole table.
+            assert (await client.get("/api/v1/products", headers=headers, params={"limit": 5, "offset": 500})).json() == []
+            assert (await client.get("/api/v1/inventory", headers=headers, params={"limit": 5, "offset": 500})).json() == []
+
             simple_row = (
                 await client.get("/api/v1/products", headers=headers, params={"search": "Paged Stock A", "limit": 1})
             ).json()[0]
