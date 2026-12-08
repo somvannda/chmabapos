@@ -27,6 +27,7 @@ No application code has been changed by this program.
 | BUG-016 | Mixed tenders store their breakdown; reports split cash/KHQR/credit | `test_report_split_tender.py` |
 | BUG-017 | `OrderRead` exposes `loyalty_awarded` and `redeemed_points` | `test_order_loyalty_response.py` |
 | BUG-018 | Same phone **and** email returns 409 | `test_customer_duplicate.py` |
+| BUG-020 | Split refunds record a per-tender breakdown; shift cash-refund totals use the cash part | `test_refund_breakdown.py` |
 
 Withdrawn after retest:
 

@@ -25,7 +25,9 @@ PERF-001 and PERF-002, each with a regression test or a live round-trip:
   says "On hand × product cost";
 - mixed tenders now keep their breakdown and reports split cash/KHQR/credit;
 - a new restaurant starts with Main floor / T1, the kitchen says "No course",
-  warranty uses calendar months, and duplicate phone+email customers are refused.
+  warranty uses calendar months, and duplicate phone+email customers are refused;
+- a split refund records its tender breakdown, so the cash drawer and shift report
+  only count the cash part.
 
 After those fixes the remaining blockers are **BUG-021 (discount approval is
 review-only; the coffee guide must say so)** and the onboarding/guide content
