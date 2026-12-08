@@ -459,6 +459,9 @@ shift_roles = Depends(require_roles_or_permission(("owner", "manager", "cashier"
 collect_roles = Depends(require_roles_or_permission(("owner", "manager", "cashier"), "sales.collect_balance"))
 customer_roles = Depends(require_roles_or_permission(("owner", "manager", "cashier"), "customers.manage"))
 delivery_roles = Depends(require_roles_or_permission(("owner", "manager", "cashier"), "deliveries.manage"))
+catalog_view_roles = Depends(require_roles_or_permission(("owner", "manager", "inventory_manager", "cashier"), "catalog.view"))
+inventory_view_roles = Depends(require_roles_or_permission(("owner", "manager", "inventory_manager", "cashier"), "inventory.view"))
+orders_view_roles = Depends(require_roles_or_permission(("owner", "manager", "inventory_manager", "cashier"), "orders.view"))
 dining_config_roles = Depends(require_roles_or_permission(("owner", "manager"), "dining.config"))
 notifications_roles = Depends(require_roles_or_permission(("owner", "manager"), "notifications.send"))
 loyalty_roles = Depends(require_roles_or_permission(("owner", "manager"), "loyalty.adjust"))
@@ -4700,6 +4703,7 @@ async def category_for_company(db: AsyncSession, category_id: UUID | None, compa
 @router.get("/products", response_model=list[ProductRead], tags=["catalog"])
 async def list_products(
     context: StoreContext = Depends(get_store_context),
+    _view: Membership = catalog_view_roles,
     db: AsyncSession = Depends(get_db),
     search: str | None = Query(default=None, max_length=100),
     category_id: UUID | None = None,
@@ -4760,6 +4764,7 @@ async def pos_search(
     q: str = Query(min_length=1, max_length=120),
     limit: int = Query(default=20, ge=1, le=50),
     context: StoreContext = Depends(get_store_context),
+    _view: Membership = catalog_view_roles,
     db: AsyncSession = Depends(get_db),
 ) -> POSSearchResult:
     """Unified till search: catalogue lines plus the serial units behind them.
@@ -7490,7 +7495,7 @@ async def inventory_for_product(db: AsyncSession, store_id: UUID, product: Produ
 
 
 @router.get("/inventory", response_model=list[InventoryRead], tags=["inventory"])
-async def list_inventory(context: StoreContext = Depends(get_store_context), db: AsyncSession = Depends(get_db), low_stock: bool = False) -> list[InventoryRead]:
+async def list_inventory(context: StoreContext = Depends(get_store_context), _view: Membership = inventory_view_roles, db: AsyncSession = Depends(get_db), low_stock: bool = False) -> list[InventoryRead]:
     products = (await db.execute(select(Product).where(Product.company_id == context.membership.company_id, Product.is_active.is_(True)).order_by(Product.name))).scalars().all()
     # Batch the per-product data instead of one query per row (N+1): at 1k
     # products the loop below took ~0.5s, at 50k ~25s.
@@ -7542,7 +7547,7 @@ async def list_inventory(context: StoreContext = Depends(get_store_context), db:
 
 
 @router.get("/inventory/movements", response_model=list[StockMovementRead], tags=["inventory"])
-async def list_stock_movements(context: StoreContext = Depends(get_store_context), membership: Membership = inventory_roles, db: AsyncSession = Depends(get_db), product_id: UUID | None = None, variant_id: UUID | None = None, limit: int = Query(default=100, ge=1, le=300)) -> list[StockMovementRead]:
+async def list_stock_movements(context: StoreContext = Depends(get_store_context), membership: Membership = inventory_view_roles, db: AsyncSession = Depends(get_db), product_id: UUID | None = None, variant_id: UUID | None = None, limit: int = Query(default=100, ge=1, le=300)) -> list[StockMovementRead]:
     """Recent stock changes for this store, newest first.
 
     Every restock, sale, refund, transfer and manual adjustment lands here with
@@ -8534,6 +8539,7 @@ async def create_order(payload: OrderCreateRequest, context: StoreContext = Depe
 @router.get("/orders", response_model=list[OrderRead], tags=["orders"])
 async def list_orders(
     context: StoreContext = Depends(get_store_context_read),
+    _view: Membership = orders_view_roles,
     db: AsyncSession = Depends(get_db),
     order_status: str | None = Query(default=None, alias="status"),
     search: str | None = Query(default=None, max_length=80),
@@ -8596,6 +8602,7 @@ class OrdersSummaryRead(APIModel):
 @router.get("/orders/summary", response_model=OrdersSummaryRead, tags=["orders"])
 async def orders_summary(
     context: StoreContext = Depends(get_store_context_read),
+    _view: Membership = orders_view_roles,
     db: AsyncSession = Depends(get_db),
     from_date: date | None = Query(default=None),
     to_date: date | None = Query(default=None),
