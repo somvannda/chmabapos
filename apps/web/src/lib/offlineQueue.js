@@ -56,6 +56,13 @@ export function rowKey(row) {
   return row?.id || String(row?.queuedAt ?? "");
 }
 
+export const OFFLINE_STALE_MS = 15 * 60 * 1000;
+
+/** True when a queued sale has waited longer than the stale window. */
+export function hasStaleOfflineOrder(rows, maxAgeMs = OFFLINE_STALE_MS) {
+  return (Array.isArray(rows) ? rows : []).some((row) => Date.now() - Number(row?.queuedAt || 0) > maxAgeMs);
+}
+
 export function enqueueOfflineOrder(storeId, body, storage = globalThis.localStorage) {
   const rows = loadOfflineOrders(storage);
   rows.push({ id: newId(), storeId, body, queuedAt: Date.now() });
