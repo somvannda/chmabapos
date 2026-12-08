@@ -39,6 +39,11 @@ Suppliers views in the UI.
 | SEC-027 | Normal user token → `/admin/overview` | 403 | 403 "Platform admin access required" | PASS |
 | SEC-028 | Inventory manager → create a sale | 403 | 403 | PASS (fixed) |
 | SEC-029 | Inventory manager → inventory/purchasing/reports | allowed | 200 | PASS |
+| SEC-030 | Inventory manager → refund | 403 | 403 | PASS (fixed) |
+| SEC-031 | Inventory manager → cancel/void | 403 | 403 | PASS (fixed) |
+| SEC-032 | Inventory manager → open/close shift | 403 | 403 | PASS (fixed) |
+| SEC-033 | Inventory manager → held orders/tickets | 403 | 403 | PASS (fixed) |
+| SEC-034 | Cashier → shift and held orders | allowed | 200 | PASS |
 
 Cross-check: every swapped-store call returned data identical to the caller's own
 store (`coffee/own` == `coffee/foreign`; `elec/own` == `elec/foreign`), so no
@@ -70,6 +75,19 @@ cross-tenant records were exposed.
   report access.
 - **Verification:** `test_sales_role_guard.py` — inventory manager gets 403, owner
   gets 201.
+
+## Finding SEC-004 — inventory manager could refund, void, run shifts and hold tickets
+
+- **Severity:** Medium (role boundary, money actions)
+- **Status:** **Fixed**
+- **Actual before fix:** the same role that manages stock could create a refund,
+  cancel a paid order, open a shift and create held tickets through the API, none
+  of which the UI offers it.
+- **Fix:** refunds and paid-order cancels require owner/manager (or the matching
+  custom permission); shifts and held orders/tickets require cashier-capable
+  roles. Inventory, purchasing and report access are unchanged.
+- **Verification:** `test_sales_role_guard.py` covers sale, refund, cancel, shift
+  and held-order 403s plus the owner path.
 
 ## Finding SEC-001 — withdrawn
 The original probe passed `?store_id=` as a query parameter. The API selects the

@@ -14,7 +14,7 @@ All findings are addressed across the merged fix branches:
 
 - BUG-001, BUG-013, BUG-015, BUG-022/023, PERF-001/002;
 - BUG-002/004/005/008/009/010/012/014/016/017/018/020;
-- SEC-002 and SEC-003, with SEC-001 withdrawn;
+- SEC-002, SEC-003 and SEC-004, with SEC-001 withdrawn;
 - GDE-001…009 and BUG-021 in the guide copy/migration.
 
 Each has a regression test or a live round-trip; see `BUG_REPORT.md`.
@@ -26,7 +26,7 @@ Each has a regression test or a live round-trip; see `BUG_REPORT.md`.
 | Business categories onboarded through the real UI | 6 / 6 |
 | Vertical-specific surfaces | Floor/Kitchen (restaurant), trade-ins (electronics), batches/FEFO (mart), weight selling (mart), barcode/variants (shop), core (general) |
 | Executed checks recorded | ≈130 (plus 37 guides read and scored) |
-| Findings logged | 37 (1 closed: BUG-003) |
+| Findings logged | 38 (1 closed: BUG-003) |
 | Setup guides audited | 37 / 37 (average accuracy 4.0/5) |
 | Data-volume probe | up to 10,000 products |
 
