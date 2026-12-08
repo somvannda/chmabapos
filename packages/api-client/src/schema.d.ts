@@ -5196,6 +5196,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/system-health/payment-test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Payment Test
+         * @description Mint the throwaway test QR now, without paging anyone.
+         *
+         *     The scheduled test runs every two hours, so an operator who has just fixed a
+         *     link or a provider key would otherwise watch a red row for up to two hours
+         *     with no way to confirm. ``notify=False`` keeps this on the page: only a
+         *     scheduled run may page the chat.
+         */
+        post: operations["run_payment_test_api_v1_admin_system_health_payment_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/users": {
         parameters: {
             query?: never;
@@ -5368,6 +5393,32 @@ export interface paths {
          *     label, which never talks to the provider.
          */
         post: operations["verify_payment_link_api_v1_admin_payment_links__scope___entity_id__verify_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/payment-links/{scope}/{entity_id}/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Payment Link On Behalf
+         * @description Replace one currency's ABA PayWay link for a merchant.
+         *
+         *     Support cannot wait weeks for a merchant to fix a link that is stuck in
+         *     ``error``, so a super admin may paste a corrected one. It is deliberately
+         *     super-admin only and audited with the previous URL: this value decides where
+         *     the merchant's money is deposited, so it is the most sensitive field on the
+         *     account.
+         */
+        put: operations["set_payment_link_on_behalf_api_v1_admin_payment_links__scope___entity_id__link_put"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -8666,6 +8717,19 @@ export interface components {
             /** Status */
             status: string;
         };
+        /**
+         * AdminPaymentLinkSetRequest
+         * @description Replace one currency's link on a merchant's behalf.
+         *
+         *     The link is required and non-empty: support corrects a wrong link, it does
+         *     not silently disconnect a merchant mid-support-call.
+         */
+        AdminPaymentLinkSetRequest: {
+            /** Currency */
+            currency: string;
+            /** Link */
+            link: string;
+        };
         /** AdminPaymentLinkStatusRead */
         AdminPaymentLinkStatusRead: {
             /** Scope */
@@ -8765,6 +8829,21 @@ export interface components {
             companies?: components["schemas"]["AdminPaymentLinkCompanyRead"][];
             /** Stores */
             stores?: components["schemas"]["AdminPaymentLinkStoreRead"][];
+        };
+        /**
+         * AdminPaymentTestRead
+         * @description The outcome of a manual payment test, and whether it paged anyone.
+         */
+        AdminPaymentTestRead: {
+            /** Status */
+            status: string;
+            /** Summary */
+            summary: string;
+            /**
+             * Notified
+             * @default false
+             */
+            notified: boolean;
         };
         /** AdminPlanCreateRequest */
         AdminPlanCreateRequest: {
@@ -28500,6 +28579,26 @@ export interface operations {
             };
         };
     };
+    run_payment_test_api_v1_admin_system_health_payment_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminPaymentTestRead"];
+                };
+            };
+        };
+    };
     list_users_api_v1_admin_users_get: {
         parameters: {
             query?: {
@@ -28848,6 +28947,42 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": components["schemas"]["AdminPaymentLinkVerifyRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminPaymentLinkVerifyRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_payment_link_on_behalf_api_v1_admin_payment_links__scope___entity_id__link_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scope: string;
+                entity_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminPaymentLinkSetRequest"];
             };
         };
         responses: {

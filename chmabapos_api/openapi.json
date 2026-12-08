@@ -18281,6 +18281,33 @@
         ]
       }
     },
+    "/api/v1/admin/system-health/payment-test": {
+      "post": {
+        "tags": [
+          "platform-admin"
+        ],
+        "summary": "Run Payment Test",
+        "description": "Mint the throwaway test QR now, without paging anyone.\n\nThe scheduled test runs every two hours, so an operator who has just fixed a\nlink or a provider key would otherwise watch a red row for up to two hours\nwith no way to confirm. ``notify=False`` keeps this on the page: only a\nscheduled run may page the chat.",
+        "operationId": "run_payment_test_api_v1_admin_system_health_payment_test_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPaymentTestRead"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/admin/users": {
       "get": {
         "tags": [
@@ -18990,6 +19017,74 @@
                   }
                 ],
                 "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPaymentLinkVerifyRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/payment-links/{scope}/{entity_id}/link": {
+      "put": {
+        "tags": [
+          "platform-admin"
+        ],
+        "summary": "Set Payment Link On Behalf",
+        "description": "Replace one currency's ABA PayWay link for a merchant.\n\nSupport cannot wait weeks for a merchant to fix a link that is stuck in\n``error``, so a super admin may paste a corrected one. It is deliberately\nsuper-admin only and audited with the previous URL: this value decides where\nthe merchant's money is deposited, so it is the most sensitive field on the\naccount.",
+        "operationId": "set_payment_link_on_behalf_api_v1_admin_payment_links__scope___entity_id__link_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Scope"
+            }
+          },
+          {
+            "name": "entity_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Entity Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminPaymentLinkSetRequest"
               }
             }
           }
@@ -27900,6 +27995,29 @@
         "title": "AdminPaymentLinkCurrencyRead",
         "description": "One saved ABA PayWay link, per currency.\n\nThe map is the source of truth in checkout, and a merchant may hold a USD and\na KHR link at once. The legacy USD columns cannot answer for the riel one, so\nthe admin table reads this instead of assuming every link is a dollar link."
       },
+      "AdminPaymentLinkSetRequest": {
+        "properties": {
+          "currency": {
+            "type": "string",
+            "maxLength": 3,
+            "minLength": 3,
+            "title": "Currency"
+          },
+          "link": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Link"
+          }
+        },
+        "type": "object",
+        "required": [
+          "currency",
+          "link"
+        ],
+        "title": "AdminPaymentLinkSetRequest",
+        "description": "Replace one currency's link on a merchant's behalf.\n\nThe link is required and non-empty: support corrects a wrong link, it does\nnot silently disconnect a merchant mid-support-call."
+      },
       "AdminPaymentLinkStatusRead": {
         "properties": {
           "scope": {
@@ -28147,6 +28265,30 @@
         },
         "type": "object",
         "title": "AdminPaymentLinksRead"
+      },
+      "AdminPaymentTestRead": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "notified": {
+            "type": "boolean",
+            "title": "Notified",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "summary"
+        ],
+        "title": "AdminPaymentTestRead",
+        "description": "The outcome of a manual payment test, and whether it paged anyone."
       },
       "AdminPlanCreateRequest": {
         "properties": {

@@ -89,6 +89,7 @@ from app.schemas import (
     AdminOverviewRead,
     AdminPaymentLinkCompanyRead,
     AdminPaymentLinkCurrencyRead,
+    AdminPaymentLinkSetRequest,
     AdminPaymentLinksRead,
     AdminPaymentLinkStatusRead,
     AdminPaymentLinkStoreRead,
@@ -96,6 +97,7 @@ from app.schemas import (
     AdminPaymentLinkVerifyItem,
     AdminPaymentLinkVerifyRead,
     AdminPaymentLinkVerifyRequest,
+    AdminPaymentTestRead,
     AdminPlanCreateRequest,
     AdminPlanUpdateRequest,
     AdminRetentionCohortRead,
@@ -1318,6 +1320,28 @@ async def run_system_health(
     return AdminSystemHealthRead.model_validate(result)
 
 
+@router.post("/system-health/payment-test", response_model=AdminPaymentTestRead)
+async def run_payment_test(
+    actor: User = Depends(get_platform_admin),
+    db: AsyncSession = Depends(get_db),
+) -> AdminPaymentTestRead:
+    """Mint the throwaway test QR now, without paging anyone.
+
+    The scheduled test runs every two hours, so an operator who has just fixed a
+    link or a provider key would otherwise watch a red row for up to two hours
+    with no way to confirm. ``notify=False`` keeps this on the page: only a
+    scheduled run may page the chat.
+    """
+    result = await health_service.run_payment_smoke(db, notify=False)
+    await audit(db, actor, "system_health.payment_test", "system_health", None, dict(result))
+    await db.commit()
+    return AdminPaymentTestRead(
+        status=str(result.get("status") or "unknown"),
+        summary=str(result.get("summary") or ""),
+        notified=bool(result.get("notified")),
+    )
+
+
 @router.get("/users", response_model=list[AdminUserRead])
 async def list_users(
     _: User = Depends(get_platform_admin),
@@ -1873,6 +1897,66 @@ async def verify_payment_link(
         name=display_name,
         ok=all(item.ok for item in results),
         results=results,
+        links=_payment_link_entries(obj),
+    )
+
+
+@router.put("/payment-links/{scope}/{entity_id}/link", response_model=AdminPaymentLinkVerifyRead)
+async def set_payment_link_on_behalf(
+    scope: str,
+    entity_id: UUID,
+    payload: AdminPaymentLinkSetRequest,
+    actor: User = Depends(require_super_admin),
+    db: AsyncSession = Depends(get_db),
+) -> AdminPaymentLinkVerifyRead:
+    """Replace one currency's ABA PayWay link for a merchant.
+
+    Support cannot wait weeks for a merchant to fix a link that is stuck in
+    ``error``, so a super admin may paste a corrected one. It is deliberately
+    super-admin only and audited with the previous URL: this value decides where
+    the merchant's money is deposited, so it is the most sensitive field on the
+    account.
+    """
+    obj, display_name = await _payment_link_target(scope, entity_id, db)
+    currency = payload.currency.strip().upper()
+    link = payload.link.strip()
+    if not link:
+        # Whitespace passes min_length, so guard after stripping: this endpoint
+        # replaces a link, it must never silently clear one and disconnect a
+        # merchant mid-support-call.
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="A link is required. Clear it from the merchant's own settings instead.",
+        )
+    previous = (_aba_links_for(obj).get(currency) or {}).get("link") or None
+    link_status = await sync_aba_payway_link(
+        db,
+        obj,
+        link,
+        external_id=f"{scope}:{obj.id}",
+        merchant_name=getattr(obj, "name", None),
+        currency=currency,
+        force=True,
+    )
+    await audit(
+        db,
+        actor,
+        "admin.payment_link_changed",
+        scope,
+        obj.id,
+        {"currency": currency, "previous_link": previous, "link": link, "status": link_status},
+    )
+    await db.commit()
+    await db.refresh(obj)
+    ok, message = aba_payway_status_message(link_status)
+    return AdminPaymentLinkVerifyRead(
+        scope=scope,
+        id=obj.id,
+        name=display_name,
+        ok=ok,
+        results=[
+            AdminPaymentLinkVerifyItem(currency=currency, status=link_status, ok=ok, message=message)
+        ],
         links=_payment_link_entries(obj),
     )
 
