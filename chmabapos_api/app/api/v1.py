@@ -5164,23 +5164,31 @@ async def add_product_serials(product_id: UUID, payload: ProductSerialsSetReques
         duplicate = await db.execute(select(ProductSerial).where(ProductSerial.company_id == membership.company_id, ProductSerial.serial_number == serial_number))
         if duplicate.scalar_one_or_none():
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Serial already exists: {serial_number}")
+        variant = None
         if item.variant_id:
             variant = (await db.execute(select(ProductVariant).where(ProductVariant.id == item.variant_id, ProductVariant.product_id == product.id))).scalar_one_or_none()
             if not variant:
                 raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Variant not found")
+        # A unit must carry a cost so a later sale cannot borrow an unrelated
+        # trade-in/batch layer. Fall back explicitly to the variant/product cost.
+        unit_cost = item.cost_price
+        if unit_cost is None and variant is not None:
+            unit_cost = variant.cost_price
+        if unit_cost is None:
+            unit_cost = product.cost_price
         supplier_until = add_months(utcnow(), item.supplier_warranty_months) if item.supplier_warranty_months else None
         customer_months = item.customer_warranty_months if item.customer_warranty_months is not None else item.supplier_warranty_months
         if item.supplier_id:
             supplier = (await db.execute(select(Supplier).where(Supplier.id == item.supplier_id, Supplier.company_id == membership.company_id))).scalar_one_or_none()
             if not supplier:
                 raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Supplier not found")
-        serial = ProductSerial(company_id=membership.company_id, product_id=product.id, variant_id=item.variant_id, store_id=context.store.id, serial_number=serial_number, imei=item.imei.strip() if item.imei else None, status="in_stock", cost_price=item.cost_price, supplier_warranty_months=item.supplier_warranty_months, supplier_warranty_until=supplier_until, customer_warranty_months=customer_months, condition_grade=item.condition_grade, battery_health=item.battery_health, battery_cycle_count=item.battery_cycle_count, condition_report=item.condition_report, supplier_id=item.supplier_id)
+        serial = ProductSerial(company_id=membership.company_id, product_id=product.id, variant_id=item.variant_id, store_id=context.store.id, serial_number=serial_number, imei=item.imei.strip() if item.imei else None, status="in_stock", cost_price=unit_cost, supplier_warranty_months=item.supplier_warranty_months, supplier_warranty_until=supplier_until, customer_warranty_months=customer_months, condition_grade=item.condition_grade, battery_health=item.battery_health, battery_cycle_count=item.battery_cycle_count, condition_report=item.condition_report, supplier_id=item.supplier_id)
         db.add(serial)
         await db.flush()
         if item.condition_grade is not None or item.battery_health is not None or item.battery_cycle_count is not None or item.condition_report is not None:
             stage_serial_condition(db, membership.company_id, serial, context.user.id)
         # A new serial is a physical unit, so it adds stock to the matching balance.
-        await adjust_serial_stock(db, context.store.id, product, item.variant_id, 1, "restock", "serial_added", context.user.id, unit_cost=item.cost_price)
+        await adjust_serial_stock(db, context.store.id, product, item.variant_id, 1, "restock", "serial_added", context.user.id, unit_cost=unit_cost)
         created.append(serial)
     await db.commit()
     for serial in created:
