@@ -536,7 +536,7 @@ function LiveDashboardView({ workspace, products, inventory, report, onNavigate,
     </div>
     <div className="mt-3 grid gap-3 sm:grid-cols-3">
       <SmallStat label="Refunds" value={money(summary?.refunds)} detail={`${formatCount(summary?.refunds_count)} refund${Number(summary?.refunds_count) === 1 ? "" : "s"} · ${periodLabel}`} icon={RefreshCw} tone="yellow" />
-      <SmallStat label="Inventory value" value={money(stock.value)} detail={stock.missingCost ? `${stock.missingCost} item${stock.missingCost === 1 ? "" : "s"} without a cost` : "On hand × cost"} icon={Boxes} tone="violet" />
+      <SmallStat label="Inventory value" value={money(stock.value)} detail={stock.missingCost ? `${stock.missingCost} item${stock.missingCost === 1 ? "" : "s"} without a cost` : "On hand × product cost"} icon={Boxes} tone="violet" />
       <SmallStat label="Projected next 30 days" value={money(rate.projected30)} detail={`${money(rate.averageDailyNet)}/day run rate`} icon={TrendingUp} tone="green" />
     </div>
     <div className="mt-5 grid gap-5 xl:grid-cols-[1.25fr_.75fr]">

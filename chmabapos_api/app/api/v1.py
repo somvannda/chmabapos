@@ -444,6 +444,7 @@ catalog_roles = Depends(require_roles("owner", "manager", "inventory_manager"))
 # avoids the over-granting of a single coarse alias.
 catalog_manage_roles = Depends(require_roles_or_permission(("owner", "manager", "inventory_manager"), "catalog.manage"))
 inventory_roles = Depends(require_roles_or_permission(("owner", "manager", "inventory_manager"), "inventory.manage"))
+report_roles = Depends(require_roles_or_permission(("owner", "manager", "inventory_manager"), "reports.view"))
 serials_roles = Depends(require_roles_or_permission(("owner", "manager", "inventory_manager"), "serials.manage"))
 warranty_roles = Depends(require_roles_or_permission(("owner", "manager", "inventory_manager"), "warranty.manage"))
 tradein_roles = Depends(require_roles_or_permission(("owner", "manager", "inventory_manager"), "trade_ins.manage"))
@@ -11268,7 +11269,7 @@ async def complete_mock_chamabapay_payment(provider_payment_id: str, db: AsyncSe
 
 
 @router.get("/reports/reservations", response_model=ReservationReport, tags=["reports"])
-async def report_reservations(context: StoreContext = Depends(get_store_context_read), db: AsyncSession = Depends(get_db)) -> ReservationReport:
+async def report_reservations(context: StoreContext = Depends(get_store_context_read), _membership: Membership = report_roles, db: AsyncSession = Depends(get_db)) -> ReservationReport:
     """Open deposit reservations: what is held and what is still owed.
 
     Lapsed reservations are swept first so the report reflects the current book.
@@ -11485,6 +11486,7 @@ async def report_summary(
 @router.get("/reports/margin", response_model=MarginReport, tags=["reports"])
 async def report_margin(
     context: StoreContext = Depends(get_store_context_read),
+    _membership: Membership = report_roles,
     db: AsyncSession = Depends(get_db),
     from_date: date | None = Query(default=None),
     to_date: date | None = Query(default=None),
@@ -11737,6 +11739,7 @@ def _aggregate_custom_report(orders, requested_metrics, requested_dims, product_
 @router.get("/reports/custom", response_model=CustomReportResponse, tags=["reports"])
 async def report_custom(
     context: StoreContext = Depends(get_store_context_read),
+    _membership: Membership = report_roles,
     db: AsyncSession = Depends(get_db),
     from_date: date | None = Query(default=None),
     to_date: date | None = Query(default=None),
@@ -11830,6 +11833,7 @@ async def report_custom(
 @router.post("/reports/custom/ai", response_model=CustomReportAIResponse, tags=["reports"])
 async def report_custom_ai(
     context: StoreContext = Depends(get_store_context_read),
+    _membership: Membership = report_roles,
     db: AsyncSession = Depends(get_db),
     body: CustomReportAIRequest = Body(...),
 ) -> CustomReportAIResponse:
@@ -11879,6 +11883,7 @@ async def report_custom_ai(
 @router.post("/reports/custom/insights", response_model=CustomReportInsightsResponse, tags=["reports"])
 async def report_custom_insights(
     context: StoreContext = Depends(get_store_context_read),
+    _membership: Membership = report_roles,
     db: AsyncSession = Depends(get_db),
     body: CustomReportInsightsRequest = Body(...),
 ) -> CustomReportInsightsResponse:
@@ -11938,6 +11943,7 @@ def _fallback_insights(rows, primary, dim_label, top, bottom, total_val, prev_to
 @router.get("/reports/condition", response_model=ConditionReport, tags=["reports"])
 async def report_condition(
     context: StoreContext = Depends(get_store_context_read),
+    _membership: Membership = report_roles,
     db: AsyncSession = Depends(get_db),
     from_date: date | None = Query(default=None),
     to_date: date | None = Query(default=None),
@@ -12553,7 +12559,7 @@ async def redeem_customer_points(customer_id: UUID, points: int, context: StoreC
 
 
 @router.get("/reports/gdt-csv", tags=["reports"])
-async def export_gdt_csv(context: StoreContext = Depends(get_store_context_read), db: AsyncSession = Depends(get_db), from_date: date | None = Query(default=None), to_date: date | None = Query(default=None)):
+async def export_gdt_csv(context: StoreContext = Depends(get_store_context_read), _membership: Membership = report_roles, db: AsyncSession = Depends(get_db), from_date: date | None = Query(default=None), to_date: date | None = Query(default=None)):
     await require_plan_feature(db, context.membership.company_id, "advanced_reports")
     gdt_tz = _store_timezone(context.store)
     start_date, end_date, start_at, end_at = _report_window(context.store, from_date, to_date)
