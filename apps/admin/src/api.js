@@ -198,6 +198,8 @@ export const api = {
   },
   adminUpdatePaymentLink: (token, scope, id, body) => request(`/admin/payment-links/${scope}/${id}`, { ...json("PATCH", body), token }),
   adminVerifyPaymentLink: (token, scope, id, body = {}) => request(`/admin/payment-links/${scope}/${id}/verify`, { ...json("POST", body), token }),
+  adminSetPaymentLink: (token, scope, id, body) => request(`/admin/payment-links/${scope}/${id}/link`, { ...json("PUT", body), token }),
+  adminRunPaymentTest: (token) => request("/admin/system-health/payment-test", { ...json("POST", {}), token }),
   chamabapaySettings: (token) => request("/admin/chamabapay-settings", { token }),
   updateChamabapaySettings: (token, body) => request("/admin/chamabapay-settings", { ...json("PATCH", body), token }),
   revealChamabapaySecret: (token, field) => request("/admin/chamabapay-settings/reveal", { ...json("POST", { field }), token }),

@@ -13,11 +13,12 @@ import uuid
 
 import pytest
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import update
+from sqlalchemy import select, text, update
 
+from app.api import admin as admin_api
 from app.db import SessionLocal
 from app.main import app
-from app.models import Company
+from app.models import AuditLog, Company
 from tests.test_admin_attention import cleanup, create_free_workspace, login_headers, promote_to_admin
 
 LINK = "https://link.payway.com.kh/ABAPAYpe518710Y"
@@ -140,6 +141,125 @@ async def test_approving_one_currency_leaves_the_other_alone() -> None:
                 json={"aba_payway_status": "active", "currency": "THB"},
             )
             assert missing.status_code == 404, missing.text
+    finally:
+        await cleanup(admin_email, None)
+        await cleanup(owner_email, company_id)
+
+
+async def _promote_to_super_admin(email: str) -> None:
+    async with SessionLocal() as db:
+        await db.execute(text("UPDATE users SET platform_role = 'super_admin' WHERE email = :email"), {"email": email})
+        await db.commit()
+
+
+@pytest.mark.asyncio
+async def test_only_a_super_admin_can_replace_a_merchants_link() -> None:
+    owner_email = f"admin-links-fix-owner-{uuid.uuid4().hex[:10]}@example.com"
+    admin_email = f"admin-links-fix-staff-{uuid.uuid4().hex[:10]}@example.com"
+    company_id: str | None = None
+    corrected = "https://link.payway.com.kh/ABAPAYkhr991122X"
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            workspace, merchant_headers = await create_free_workspace(client, owner_email, plan="starter")
+            company_id = workspace["company"]["id"]
+            saved = await client.patch(
+                "/api/v1/company",
+                headers=merchant_headers,
+                json={"aba_payway_links": {"KHR": LINK}},
+            )
+            assert saved.status_code == 200, saved.text
+            admin_headers = await _make_platform_admin(client, admin_email)
+
+            # A normal platform admin can see and re-verify, but not move money.
+            refused = await client.put(
+                f"/api/v1/admin/payment-links/company/{company_id}/link",
+                headers=admin_headers,
+                json={"currency": "KHR", "link": corrected},
+            )
+            assert refused.status_code == 403, refused.text
+
+            await _promote_to_super_admin(admin_email)
+            super_headers = await login_headers(client, admin_email)
+            fixed = await client.put(
+                f"/api/v1/admin/payment-links/company/{company_id}/link",
+                headers=super_headers,
+                json={"currency": "KHR", "link": corrected},
+            )
+            assert fixed.status_code == 200, fixed.text
+            result = fixed.json()
+            assert result["ok"] is True
+            assert [(item["currency"], item["status"]) for item in result["results"]] == [("KHR", "active")]
+            assert result["links"][0]["link"] == corrected
+
+            # The old and new URL are both in the audit trail: support acted on
+            # the merchant's behalf, and it has to be reviewable afterwards.
+            async with SessionLocal() as db:
+                rows = (
+                    await db.execute(
+                        select(AuditLog)
+                        .where(
+                            AuditLog.action == "admin.payment_link_changed",
+                            AuditLog.entity_id == uuid.UUID(company_id),
+                        )
+                        .order_by(AuditLog.created_at.desc())
+                    )
+                ).scalars().all()
+            assert rows, "changing a payout link must be audited"
+            assert rows[0].details["previous_link"] == LINK
+            assert rows[0].details["link"] == corrected
+
+            # A blank link is refused rather than silently disconnecting them.
+            blank = await client.put(
+                f"/api/v1/admin/payment-links/company/{company_id}/link",
+                headers=super_headers,
+                json={"currency": "KHR", "link": "   "},
+            )
+            assert blank.status_code == 422, blank.text
+    finally:
+        await cleanup(admin_email, None)
+        await cleanup(owner_email, company_id)
+
+
+@pytest.mark.asyncio
+async def test_manual_payment_test_runs_without_paging(monkeypatch: pytest.MonkeyPatch) -> None:
+    owner_email = f"admin-links-smoke-owner-{uuid.uuid4().hex[:10]}@example.com"
+    admin_email = f"admin-links-smoke-staff-{uuid.uuid4().hex[:10]}@example.com"
+    company_id: str | None = None
+    seen: dict = {}
+
+    async def _fake_smoke(db, *, notify: bool = True) -> dict:  # noqa: ANN001
+        seen["notify"] = notify
+        return {
+            "status": "down",
+            "summary": "Could not mint a test QR: ChmabaPay did not answer within 15s (ReadTimeout)",
+            "notified": False,
+        }
+
+    monkeypatch.setattr(admin_api.health_service, "run_payment_smoke", _fake_smoke)
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            workspace, _ = await create_free_workspace(client, owner_email)
+            company_id = workspace["company"]["id"]
+            admin_headers = await _make_platform_admin(client, admin_email)
+
+            response = await client.post("/api/v1/admin/system-health/payment-test", headers=admin_headers)
+            assert response.status_code == 200, response.text
+            assert response.json() == {
+                "status": "down",
+                "summary": "Could not mint a test QR: ChmabaPay did not answer within 15s (ReadTimeout)",
+                "notified": False,
+            }
+            # The manual run must never page the operations chat; only the
+            # scheduled one may.
+            assert seen["notify"] is False
+
+            async with SessionLocal() as db:
+                rows = (
+                    await db.execute(
+                        select(AuditLog).where(AuditLog.action == "system_health.payment_test")
+                    )
+                ).scalars().all()
+            assert rows, "a manual payment test must be audited"
     finally:
         await cleanup(admin_email, None)
         await cleanup(owner_email, company_id)

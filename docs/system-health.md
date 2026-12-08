@@ -85,6 +85,11 @@ It runs only in live mode. In mock mode the check is recorded as `skipped` and
 nothing is posted, which keeps development and CI quiet. A redeploy does not mint
 another QR: the test is skipped while the last run is younger than the interval.
 
+Admin -> System health has a **Test payment** action that runs the same probe on
+demand. It never pages the operations chat - only a scheduled run may - and it is
+audited as `system_health.payment_test`. Without it an operator who has just fixed
+a key or a link would watch a red row for up to two hours with no way to confirm.
+
 ### Reading a failed payment test
 
 The note names the phase that failed, so an operator can tell a slow provider from
@@ -111,6 +116,13 @@ currency (a merchant can hold a USD and a KHR link at once) and its **Re-verify*
 action re-registers the link through the same path the merchant's "Test
 connection" uses, so a cleared link is genuinely active. **Approve** only moves the
 review label and never talks to the provider.
+
+When the saved URL itself is wrong, a **super admin** can replace it with **Edit**.
+That is deliberately narrower than the rest of the page: this value decides where
+the merchant's money is deposited, so it is super-admin only, the new link is
+validated by ChmabaPay before it is stored, and `admin.payment_link_changed` keeps
+the previous and new URL in the audit log. The action never clears a link - a
+merchant who wants to disconnect does that in their own settings.
 
 The note names only problems that have survived **two** sweeps. A warm-up failure
 right after a deploy is visible on the admin page but is not announced as

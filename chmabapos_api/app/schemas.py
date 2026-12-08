@@ -3978,6 +3978,25 @@ class AdminPaymentLinkVerifyRead(APIModel):
     links: list[AdminPaymentLinkCurrencyRead] = Field(default_factory=list)
 
 
+class AdminPaymentLinkSetRequest(BaseModel):
+    """Replace one currency's link on a merchant's behalf.
+
+    The link is required and non-empty: support corrects a wrong link, it does
+    not silently disconnect a merchant mid-support-call.
+    """
+
+    currency: str = Field(min_length=3, max_length=3)
+    link: str = Field(min_length=1, max_length=255)
+
+
+class AdminPaymentTestRead(APIModel):
+    """The outcome of a manual payment test, and whether it paged anyone."""
+
+    status: str
+    summary: str
+    notified: bool = False
+
+
 class AdminPaymentLinkStatusRead(APIModel):
     scope: str
     id: UUID
