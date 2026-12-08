@@ -72,6 +72,25 @@ Live paginated probes on the 50k tenant:
 - Verified at 50k: initial request `limit=1000`, searching `QA-BULK-49999` added a
   $2.00 item to the cart, and the Products page moved 1,000 → 2,000 with the
   button still available.
+- Serial scan for a unit outside the loaded page now resolves the product first
+  (`QA-SCAN-REMOTE-1`, $3.00, serial bound 1/1), and a held order with three
+  unloaded lines restores all three.
+- Enter in the POS search box no longer depends on the debounce: if nothing local
+  matches it asks `/pos/search` directly, so a fast scan works.
+
+### Deep-offset check (50k, 1,000-row pages)
+
+| Request | Time | Payload |
+|---|---|---|
+| `/products?limit=1000` (first page) | 594 ms | 550 KB |
+| `/products?limit=1000&offset=49000` | 616 ms | 551 KB |
+| `/inventory?limit=200&offset=49800` | 608 ms | 66 KB |
+| `/pos/search?q=QA-BULK-49999` | 60 ms | 0.2 KB |
+
+Deep offsets cost the same as the first page at this scale, so keyset pagination
+is **not** required yet. Revisit it if a page takes over ~1 s or a catalogue passes
+roughly 200k rows.
+
 
 
 ## Lighthouse — POS page (`web`, desktop preset)
