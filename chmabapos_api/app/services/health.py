@@ -522,7 +522,7 @@ CHECKS: tuple[Check, ...] = (
         "warning",
         _probe_khqr_links,
         impact="the named merchants cannot take QR payments until their link is fixed",
-        remedy="open Admin -> Payment links and re-verify the failing link",
+        remedy="press Re-verify on the failing link in Admin -> Payment links, or have the merchant re-save it in Settings -> Bank & KHQR",
     ),
     Check(
         "email_outbound",

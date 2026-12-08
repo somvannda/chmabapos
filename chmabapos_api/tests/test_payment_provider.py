@@ -2,8 +2,11 @@ from __future__ import annotations
 
 from decimal import Decimal
 
+import httpx
 import pytest
 
+from app.config import settings
+from app.services.payments import chamabapay
 from app.services.payments.base import PaymentProviderError, ProviderPayment
 from app.services.payments.chamabapay import ChmabaPayClient
 from app.services.payments.registry import payment_provider_for
@@ -729,3 +732,114 @@ async def test_create_payment_requests_hosted_qr() -> None:
     assert url == "https://pay.chmaba.com/api/v1/payments"
     assert body["hosted_qr"] is True
     assert body["store"] == "st_x"
+
+
+# --- Transport failures -------------------------------------------------------
+#
+# A timeout used to arrive as "ChmabaPay request failed": the same words as a
+# real rejection, so an operator could not tell a slow provider from a refused
+# token. These pin the phase in the message and the retry rules: the throwaway
+# probe retries once, a real mint never retries.
+
+def _fake_http_client(*, failures: int, failure: Exception, payload: dict | None = None):
+    """An httpx.AsyncClient stand-in that fails ``failures`` times, then answers."""
+
+    calls = {"n": 0}
+    body = payload if payload is not None else {"qr_md5": "md5", "status": "ok"}
+
+    class _FakeClient:
+        def __init__(self, *args, **kwargs) -> None:
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_exc) -> bool:
+            return False
+
+        async def request(self, *args, **kwargs):
+            calls["n"] += 1
+            if calls["n"] <= failures:
+                raise failure
+            return httpx.Response(
+                200, json=body, request=httpx.Request("POST", "https://pay.test")
+            )
+
+    _FakeClient.calls = calls  # type: ignore[attr-defined]
+    return _FakeClient
+
+
+def _probe_ready(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "chamabapay_internal_probe_token", "probe-token")
+    # The retry gap is not what is under test, and a real sleep would slow CI.
+    monkeypatch.setattr(chamabapay, "TRANSPORT_RETRY_SECONDS", 0)
+
+
+async def test_internal_probe_retries_one_transport_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+    _probe_ready(monkeypatch)
+    fake = _fake_http_client(failures=1, failure=httpx.ConnectError("connection reset"))
+    monkeypatch.setattr(chamabapay.httpx, "AsyncClient", fake)
+    probe = await ChmabaPayClient(mode="live", api_key="ck_live_test").internal_probe()
+    assert probe["qr_md5"] == "md5"
+    assert fake.calls["n"] == 2
+
+
+async def test_internal_probe_names_a_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
+    _probe_ready(monkeypatch)
+    fake = _fake_http_client(failures=99, failure=httpx.ReadTimeout("timed out"))
+    monkeypatch.setattr(chamabapay.httpx, "AsyncClient", fake)
+    with pytest.raises(PaymentProviderError) as excinfo:
+        await ChmabaPayClient(mode="live", api_key="ck_live_test").internal_probe()
+    message = str(excinfo.value)
+    assert "did not answer within" in message
+    assert "ReadTimeout" in message
+    # The probe retried once before reporting: one stall is not an outage.
+    assert fake.calls["n"] == 2
+
+
+async def test_internal_probe_rejects_an_empty_body(monkeypatch: pytest.MonkeyPatch) -> None:
+    _probe_ready(monkeypatch)
+    fake = _fake_http_client(failures=0, failure=RuntimeError("unused"), payload={})
+    monkeypatch.setattr(chamabapay.httpx, "AsyncClient", fake)
+    with pytest.raises(PaymentProviderError) as excinfo:
+        await ChmabaPayClient(mode="live", api_key="ck_live_test").internal_probe()
+    assert "without a body" in str(excinfo.value)
+
+
+async def test_create_payment_never_retries_a_transport_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = _fake_http_client(failures=99, failure=httpx.ConnectError("refused"))
+    monkeypatch.setattr(chamabapay.httpx, "AsyncClient", fake)
+    with pytest.raises(PaymentProviderError) as excinfo:
+        await ChmabaPayClient(mode="live", api_key="ck_live_test").create_payment(
+            Decimal("1.00"), "ref", store_ref="st_x"
+        )
+    # A duplicate charge is worse than a failed one, so the mint path reports the
+    # first failure instead of trying again.
+    assert "ConnectError" in str(excinfo.value)
+    assert fake.calls["n"] == 1
+
+
+async def test_unreadable_body_is_reported_as_such(monkeypatch: pytest.MonkeyPatch) -> None:
+    class _NotJson:
+        def __init__(self, *args, **kwargs) -> None:
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_exc) -> bool:
+            return False
+
+        async def request(self, *args, **kwargs):
+            return httpx.Response(
+                200,
+                content=b"<html>gateway</html>",
+                request=httpx.Request("POST", "https://pay.test"),
+            )
+
+    monkeypatch.setattr(chamabapay.httpx, "AsyncClient", _NotJson)
+    with pytest.raises(PaymentProviderError) as excinfo:
+        await ChmabaPayClient(mode="live", api_key="ck_live_test").create_payment(
+            Decimal("1.00"), "ref", store_ref="st_x"
+        )
+    assert "unreadable body" in str(excinfo.value)

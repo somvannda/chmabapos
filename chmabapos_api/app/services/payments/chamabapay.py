@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import uuid
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
@@ -10,6 +11,27 @@ from app.config import settings
 from app.services.payments.base import PaymentProviderError, ProviderPayment
 
 API_VERSION = "v1"
+
+# One ceiling for every ChmabaPay call. It is named rather than inline so the
+# failure message can say what it was: "did not answer within 15s" tells an
+# operator more than a bare "request failed" does.
+REQUEST_TIMEOUT_SECONDS = 15
+# The internal probe mints a throwaway QR and writes no payment row, so repeating
+# it is safe and a single connect blip must not page as an outage. A real mint
+# (``create_payment``) is never retried here: a duplicate charge is worse than a
+# failed one, and ChmabaPay's own idempotency key is the only retry authority.
+PROBE_ATTEMPTS = 2
+TRANSPORT_RETRY_SECONDS = 0.5
+
+
+class PaymentProviderUnavailable(PaymentProviderError):
+    """The provider did not answer, or answered with something unusable.
+
+    Separate from a plain :class:`PaymentProviderError` because the caller may
+    retry this one: no request reached the provider's logic, so nothing was
+    created, charged or activated.
+    """
+
 
 # Currencies with no subunit. The riel is the one that matters: an ABA PayWay link
 # settles in USD or KHR, and a KHR amount is a whole number of riel - the provider
@@ -208,7 +230,7 @@ class ChmabaPayClient:
                 "ChmabaPay internal probe token is not configured "
                 "(CHAMABAPAY_INTERNAL_PROBE_TOKEN)"
             )
-        return await self._request(
+        data = await self._request(
             "POST",
             f"{self.api_url}/{API_VERSION}/internal/payment-probe",
             json={
@@ -217,22 +239,64 @@ class ChmabaPayClient:
                 "hosted_qr": hosted_qr,
             },
             token=token,
+            retries=PROBE_ATTEMPTS - 1,
         )
+        # A 200 with no body would otherwise read as a pass: every field below is
+        # optional, so the check would announce a mint it never saw.
+        if not isinstance(data, dict) or not data:
+            raise PaymentProviderUnavailable(
+                "ChmabaPay's internal probe answered 200 without a body"
+            )
+        return data
 
     async def _request(
-        self, method: str, url: str, *, json: Any = None, token: str | None = None
+        self,
+        method: str,
+        url: str,
+        *,
+        json: Any = None,
+        token: str | None = None,
+        retries: int = 0,
     ) -> dict[str, Any]:
-        try:
-            async with httpx.AsyncClient(timeout=15) as client:
-                response = await client.request(
-                    method, url, headers=self._headers(token=token), json=json
-                )
-                response.raise_for_status()
-                return response.json()
-        except httpx.HTTPStatusError as exc:
-            raise PaymentProviderError(self._error_message(exc.response)) from exc
-        except (httpx.HTTPError, ValueError) as exc:
-            raise PaymentProviderError("ChmabaPay request failed") from exc
+        """Call ChmabaPay, naming the phase that failed.
+
+        ``retries`` is opt-in and used only by the internal probe. A timeout used
+        to arrive as a bare "ChmabaPay request failed", which read exactly like a
+        real rejection while hiding whether the provider was slow, unreachable or
+        answering with something that was not JSON.
+        """
+        for attempt in range(retries + 1):
+            try:
+                async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT_SECONDS) as client:
+                    response = await client.request(
+                        method, url, headers=self._headers(token=token), json=json
+                    )
+                    response.raise_for_status()
+                    return response.json()
+            except httpx.HTTPStatusError as exc:
+                # A rejection is the provider's answer; repeating it only repeats
+                # the rejection, so it is never retried.
+                raise PaymentProviderError(self._error_message(exc.response)) from exc
+            except (httpx.HTTPError, ValueError) as exc:
+                error = self._transport_message(exc)
+                if attempt >= retries:
+                    raise error from exc
+                await asyncio.sleep(TRANSPORT_RETRY_SECONDS)
+
+    @staticmethod
+    def _transport_message(exc: Exception) -> PaymentProviderUnavailable:
+        if isinstance(exc, httpx.TimeoutException):
+            return PaymentProviderUnavailable(
+                f"ChmabaPay did not answer within {REQUEST_TIMEOUT_SECONDS}s "
+                f"({exc.__class__.__name__})"
+            )
+        if isinstance(exc, ValueError):
+            return PaymentProviderUnavailable(
+                "ChmabaPay answered with an unreadable body (not JSON)"
+            )
+        return PaymentProviderUnavailable(
+            f"ChmabaPay request failed ({exc.__class__.__name__}: {exc})"[:300]
+        )
 
     @staticmethod
     def _error_message(response: httpx.Response) -> str:

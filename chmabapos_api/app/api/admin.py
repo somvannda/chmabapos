@@ -88,10 +88,14 @@ from app.schemas import (
     AdminMembershipRead,
     AdminOverviewRead,
     AdminPaymentLinkCompanyRead,
+    AdminPaymentLinkCurrencyRead,
     AdminPaymentLinksRead,
     AdminPaymentLinkStatusRead,
     AdminPaymentLinkStoreRead,
     AdminPaymentLinkUpdateRequest,
+    AdminPaymentLinkVerifyItem,
+    AdminPaymentLinkVerifyRead,
+    AdminPaymentLinkVerifyRequest,
     AdminPlanCreateRequest,
     AdminPlanUpdateRequest,
     AdminRetentionCohortRead,
@@ -232,7 +236,14 @@ from app.services.richtext import sanitize_html
 from app.services.activity import activity_title
 from app.services.platform_config import load_payment_settings, save_payment_settings
 from app.media import read_chat_upload, read_image_upload, store_image, store_platform_image
-from app.api.v1 import active_payment_provider, resolve_platform_store_id
+from app.api.v1 import (
+    _aba_links_for,
+    _store_aba_links,
+    active_payment_provider,
+    resolve_platform_store_id,
+    sync_aba_payway_link,
+    aba_payway_status_message,
+)
 
 
 _MASK_PREFIXES = ("ck_live_", "ck_test_", "pk_live_", "sk_live_", "whsec_")
@@ -1634,6 +1645,53 @@ async def update_store_status(store_id: UUID, payload: AdminStoreUpdateRequest, 
     return AdminStoreRead(id=store.id, company_id=store.company_id, company_name=company_name, name=store.name, address=store.address, phone=store.phone, timezone=store.timezone, currency_code=store.currency_code, aba_payway_link=store.aba_payway_link, aba_payway_status=store.aba_payway_status, is_active=store.is_active, public_order_enabled=store.public_order_enabled, listed_in_directory=store.listed_in_directory, created_at=store.created_at)
 
 
+def _payment_link_entries(obj: Company | Store) -> list[AdminPaymentLinkCurrencyRead]:
+    """Every saved link on the object, per currency, in a stable order.
+
+    USD first because it is the legacy column and the common case, then the rest
+    alphabetically. ``_aba_links_for`` folds the legacy columns in, so a record
+    that predates the per-currency map still appears here.
+    """
+    links = _aba_links_for(obj)
+    ordered = sorted(links, key=lambda currency: (currency != "USD", currency))
+    return [
+        AdminPaymentLinkCurrencyRead(
+            currency=currency,
+            link=str(links[currency].get("link") or ""),
+            status=str(links[currency].get("status") or "none").lower(),
+        )
+        for currency in ordered
+        if links[currency].get("link")
+    ]
+
+
+async def _payment_link_target(
+    scope: str, entity_id: UUID, db: AsyncSession
+) -> tuple[Company | Store, str]:
+    """The company or store a payment-link action targets, plus its display name."""
+    if scope == "company":
+        company = await db.get(Company, entity_id)
+        if not company:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Company not found")
+        return company, company.name
+    if scope == "store":
+        row = (
+            await db.execute(
+                select(Store, Company.name)
+                .join(Company, Company.id == Store.company_id)
+                .where(Store.id == entity_id)
+            )
+        ).first()
+        if not row:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Store not found")
+        store, company_name = row
+        return store, f"{company_name} / {store.name}"
+    raise HTTPException(
+        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        detail="scope must be 'company' or 'store'",
+    )
+
+
 @router.get("/payment-links", response_model=AdminPaymentLinksRead)
 async def list_payment_links(
     _: User = Depends(get_platform_admin),
@@ -1642,56 +1700,181 @@ async def list_payment_links(
     search: str | None = Query(default=None, max_length=120),
     limit: int = Query(default=100, ge=1, le=200),
 ) -> AdminPaymentLinksRead:
-    company_query = select(Company).where(Company.aba_payway_link.is_not(None)).order_by(Company.created_at.desc()).limit(validate_limit(limit))
-    if aba_payway_status:
-        company_query = company_query.where(Company.aba_payway_status == aba_payway_status)
+    """Every merchant with a saved link, whichever currency it is in.
+
+    The list used to filter on the legacy USD columns, so a merchant who only
+    saved a riel link - the exact case the health check reports as "Seangmeng
+    (KHR)" - was invisible here even though checkout was minting from it. The
+    per-currency map is the source of truth, so it decides both membership and
+    the status filter.
+    """
+    cap = validate_limit(limit)
+    wanted = (aba_payway_status or "").strip().lower() or None
+
+    company_query = (
+        select(Company)
+        .where(or_(Company.aba_payway_link.is_not(None), Company.aba_payway_links.is_not(None)))
+        .order_by(Company.created_at.desc())
+    )
     if search:
         company_query = company_query.where(Company.name.ilike(f"%{search}%"))
-    companies = (await db.execute(company_query)).scalars().all()
-    company_rows = []
-    for company in companies:
+    company_rows: list[AdminPaymentLinkCompanyRead] = []
+    for company in (await db.execute(company_query)).scalars().all():
+        links = _payment_link_entries(company)
+        if wanted and not any(entry.status == wanted for entry in links):
+            continue
+        if len(company_rows) >= cap:
+            break
         store_count = await db.scalar(select(func.count(Store.id)).where(Store.company_id == company.id))
-        company_rows.append(AdminPaymentLinkCompanyRead(id=company.id, name=company.name, aba_payway_link=company.aba_payway_link, aba_payway_status=company.aba_payway_status, store_count=store_count or 0, created_at=company.created_at))
+        company_rows.append(
+            AdminPaymentLinkCompanyRead(
+                id=company.id,
+                name=company.name,
+                aba_payway_link=company.aba_payway_link,
+                aba_payway_status=company.aba_payway_status,
+                links=links,
+                store_count=store_count or 0,
+                created_at=company.created_at,
+            )
+        )
 
     store_query = (
         select(Store, Company.name)
         .join(Company, Company.id == Store.company_id)
-        .where(Store.aba_payway_link.is_not(None))
+        .where(or_(Store.aba_payway_link.is_not(None), Store.aba_payway_links.is_not(None)))
         .order_by(Store.created_at.desc())
-        .limit(validate_limit(limit))
     )
-    if aba_payway_status:
-        store_query = store_query.where(Store.aba_payway_status == aba_payway_status)
     if search:
         store_query = store_query.where(Store.name.ilike(f"%{search}%") | Company.name.ilike(f"%{search}%"))
-    store_rows = [
-        AdminPaymentLinkStoreRead(id=store.id, company_id=store.company_id, company_name=company_name, name=store.name, aba_payway_link=store.aba_payway_link, aba_payway_status=store.aba_payway_status, created_at=store.created_at)
-        for store, company_name in (await db.execute(store_query)).all()
-    ]
+    store_rows: list[AdminPaymentLinkStoreRead] = []
+    for store, company_name in (await db.execute(store_query)).all():
+        links = _payment_link_entries(store)
+        if wanted and not any(entry.status == wanted for entry in links):
+            continue
+        if len(store_rows) >= cap:
+            break
+        store_rows.append(
+            AdminPaymentLinkStoreRead(
+                id=store.id,
+                company_id=store.company_id,
+                company_name=company_name,
+                name=store.name,
+                aba_payway_link=store.aba_payway_link,
+                aba_payway_status=store.aba_payway_status,
+                links=links,
+                created_at=store.created_at,
+            )
+        )
     return AdminPaymentLinksRead(companies=company_rows, stores=store_rows)
 
 
 @router.patch("/payment-links/{scope}/{entity_id}", response_model=AdminPaymentLinkStatusRead)
-async def update_payment_link_status(scope: str, entity_id: UUID, payload: AdminPaymentLinkUpdateRequest, actor: User = Depends(get_platform_admin), db: AsyncSession = Depends(get_db)) -> AdminPaymentLinkStatusRead:
-    if scope == "company":
-        company = await db.get(Company, entity_id)
-        if not company:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Company not found")
-        company.aba_payway_status = payload.aba_payway_status
-        await audit(db, actor, "admin.payment_link_status_changed", "company", company.id, {"aba_payway_status": payload.aba_payway_status})
-        await db.commit()
-        return AdminPaymentLinkStatusRead(scope="company", id=company.id, name=company.name, aba_payway_link=company.aba_payway_link, aba_payway_status=company.aba_payway_status)
-    if scope == "store":
-        result = await db.execute(select(Store, Company.name).join(Company, Company.id == Store.company_id).where(Store.id == entity_id))
-        row = result.first()
-        if not row:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Store not found")
-        store, company_name = row
-        store.aba_payway_status = payload.aba_payway_status
-        await audit(db, actor, "admin.payment_link_status_changed", "store", store.id, {"aba_payway_status": payload.aba_payway_status})
-        await db.commit()
-        return AdminPaymentLinkStatusRead(scope="store", id=store.id, name=f"{company_name} / {store.name}", aba_payway_link=store.aba_payway_link, aba_payway_status=store.aba_payway_status)
-    raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="scope must be 'company' or 'store'")
+async def update_payment_link_status(
+    scope: str,
+    entity_id: UUID,
+    payload: AdminPaymentLinkUpdateRequest,
+    actor: User = Depends(get_platform_admin),
+    db: AsyncSession = Depends(get_db),
+) -> AdminPaymentLinkStatusRead:
+    obj, display_name = await _payment_link_target(scope, entity_id, db)
+    currency = (payload.currency or "").strip().upper() or None
+    if currency:
+        links = _aba_links_for(obj)
+        entry = links.get(currency)
+        if not entry or not entry.get("link"):
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"{display_name} has no {currency} link to update",
+            )
+        # A fresh dict: SQLAlchemy's JSON column ignores in-place edits.
+        links[currency] = {**entry, "status": payload.aba_payway_status}
+        _store_aba_links(obj, links)
+        changes: dict[str, object] = {"currency": currency, "aba_payway_status": payload.aba_payway_status}
+    else:
+        # No currency keeps the historical behaviour of writing the legacy USD
+        # columns, so an older client cannot relabel the riel link by accident.
+        obj.aba_payway_status = payload.aba_payway_status
+        changes = {"aba_payway_status": payload.aba_payway_status}
+    await audit(db, actor, "admin.payment_link_status_changed", scope, obj.id, changes)
+    await db.commit()
+    return AdminPaymentLinkStatusRead(
+        scope=scope,
+        id=obj.id,
+        name=display_name,
+        aba_payway_link=obj.aba_payway_link,
+        aba_payway_status=obj.aba_payway_status,
+        links=_payment_link_entries(obj),
+    )
+
+
+@router.post("/payment-links/{scope}/{entity_id}/verify", response_model=AdminPaymentLinkVerifyRead)
+async def verify_payment_link(
+    scope: str,
+    entity_id: UUID,
+    payload: AdminPaymentLinkVerifyRequest | None = None,
+    actor: User = Depends(get_platform_admin),
+    db: AsyncSession = Depends(get_db),
+) -> AdminPaymentLinkVerifyRead:
+    """Ask ChmabaPay to validate saved link(s) again and record the outcome.
+
+    This is the action the health check's remedy names, and it goes through the
+    same ``sync_aba_payway_link`` path as the merchant's own "Test connection", so
+    a link cleared here is genuinely registered - unlike flipping the status
+    label, which never talks to the provider.
+    """
+    obj, display_name = await _payment_link_target(scope, entity_id, db)
+    links = _aba_links_for(obj)
+    wanted = (payload.currency or "").strip().upper() if payload and payload.currency else None
+    if wanted and not (links.get(wanted) or {}).get("link"):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"{display_name} has no {wanted} link to re-verify",
+        )
+    targets = (
+        {wanted: links[wanted]}
+        if wanted
+        else {currency: entry for currency, entry in links.items() if entry.get("link")}
+    )
+    if not targets:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"{display_name} has no saved payment link to re-verify",
+        )
+
+    results: list[AdminPaymentLinkVerifyItem] = []
+    external_id = f"{scope}:{obj.id}"
+    for currency in sorted(targets, key=lambda code: (code != "USD", code)):
+        link_status = await sync_aba_payway_link(
+            db,
+            obj,
+            str(targets[currency].get("link") or ""),
+            external_id=external_id,
+            merchant_name=getattr(obj, "name", None),
+            currency=currency,
+            force=True,
+        )
+        ok, message = aba_payway_status_message(link_status)
+        results.append(
+            AdminPaymentLinkVerifyItem(currency=currency, status=link_status, ok=ok, message=message)
+        )
+    await audit(
+        db,
+        actor,
+        "admin.payment_link_verified",
+        scope,
+        obj.id,
+        {"results": [item.model_dump() for item in results]},
+    )
+    await db.commit()
+    await db.refresh(obj)
+    return AdminPaymentLinkVerifyRead(
+        scope=scope,
+        id=obj.id,
+        name=display_name,
+        ok=all(item.ok for item in results),
+        results=results,
+        links=_payment_link_entries(obj),
+    )
 
 
 @router.get("/chamabapay-settings", response_model=ChmabaPaySettingsRead)
