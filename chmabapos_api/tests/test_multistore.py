@@ -147,6 +147,8 @@ async def test_multistore_lifecycle() -> None:
             assert len(body["transactions_detail"]) >= 1
             assert all(tx["store_name"] and tx["store_id"] and float(tx["total"]) > 0 for tx in body["transactions_detail"])
             assert all("refunds" in store and "refunds_count" in store and "average_order" in store for store in body["per_store"])
+            # The transaction table is a preview, and this window fits in it.
+            assert body["transactions_detail_truncated"] is False
 
             # store_ids filters the report to the requested stores
             scoped = await client.get("/api/v1/reports/consolidated", headers=headers, params=[("store_ids", s1)])

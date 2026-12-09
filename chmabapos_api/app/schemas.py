@@ -1836,6 +1836,8 @@ class ConsolidatedReportRead(APIModel):
     top_products: list[dict[str, Any]] = Field(default_factory=list)
     per_store: list[ConsolidatedStoreReportRead] = Field(default_factory=list)
     transactions_detail: list[ReportTransactionRead] = Field(default_factory=list)
+    # True when the window has more paid orders than the detail preview carries.
+    transactions_detail_truncated: bool = False
 
 
 class MembershipRead(APIModel):

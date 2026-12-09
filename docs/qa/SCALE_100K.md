@@ -72,15 +72,27 @@ Pydantic were under 1 s. The response also carried every transaction row (35 MB)
 although the table pages 10 at a time.
 
 Fix: totals, daily sales, products, combos and payment methods are now grouped in
-SQL; the transaction table is a preview of the latest 500 rows with
+SQL; the transaction table is a preview of the latest 5,000 rows with
 `transactions_detail_truncated` and the true `transactions` count. The UI says
-"latest 500 shown" and the CSV notes the truncation. Margin is unchanged.
+"latest 5,000 shown" and the CSV notes the truncation. Margin is unchanged.
 
 Remaining: a streaming CSV export for very large windows. A browser-side export
 of a 365-day report now contains the preview, not all 100k rows.
-`/reports/consolidated` uses the same hydrate-everything pattern; it is plan-gated
-to multi-store workspaces and was not measured here, so it is the next candidate
-for the same treatment.
+
+### Consolidated report (100k across two stores)
+
+Fixture: a Pro workspace (`QA Multi Store`) with two stores and **50,000 paid
+orders in each**.
+
+| Request | Before | After |
+|---|---|---|
+| all time | **11,417 ms / 39.5 MB** | **3,014 ms / 0.21 MB** |
+| month (2,207 orders) | 318 ms / 0.87 MB | 203 ms / 0.20 MB |
+
+Same cause and the same fix: flat rows instead of hydrated orders, and a 5,000-row
+transaction preview with the true count. Per-store totals match raw SQL exactly
+(50,000 orders each; net `514,034.40` and `512,487.80`). Currency conversion still
+runs per order, so a multi-currency workspace pays that cost on top.
 
 ## Notes
 

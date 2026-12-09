@@ -10754,6 +10754,11 @@ export interface components {
             per_store?: components["schemas"]["ConsolidatedStoreReportRead"][];
             /** Transactions Detail */
             transactions_detail?: components["schemas"]["ReportTransactionRead"][];
+            /**
+             * Transactions Detail Truncated
+             * @default false
+             */
+            transactions_detail_truncated: boolean;
         };
         /** ConsolidatedStoreReportRead */
         ConsolidatedStoreReportRead: {

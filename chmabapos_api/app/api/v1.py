@@ -11515,7 +11515,8 @@ def _local_day(store: Store, when: datetime) -> str:
 
 
 # The transaction table is a preview; the totals above it cover the whole window.
-REPORT_TRANSACTION_DETAIL_LIMIT = 500
+# 5,000 covers a busy month, so a normal CSV export stays complete.
+REPORT_TRANSACTION_DETAIL_LIMIT = 5000
 
 
 def _report_window(store: Store, from_date: date | None, to_date: date | None) -> tuple[date, date, datetime, datetime]:
@@ -12338,12 +12339,52 @@ async def consolidated_report(
             rate_cache[key] = rate
         return (amount * rate).quantize(quantum, rounding=ROUND_HALF_UP)
 
-    orders_result = await db.execute(
-        select(Order)
-        .where(Order.store_id.in_(store_scope), Order.status == "paid", func.coalesce(Order.paid_at, Order.created_at) >= start_at, func.coalesce(Order.paid_at, Order.created_at) < end_at)
-        .options(selectinload(Order.items), selectinload(Order.payments), selectinload(Order.refunds))
+    scope_filter = (
+        Order.store_id.in_(store_scope),
+        Order.status == "paid",
+        func.coalesce(Order.paid_at, Order.created_at) >= start_at,
+        func.coalesce(Order.paid_at, Order.created_at) < end_at,
     )
-    orders = orders_result.scalars().unique().all()
+    # Flat rows instead of hydrated Order objects: hydrating 100k orders with
+    # items, payments and refunds took ~8s, and the currency conversions below
+    # only need the values.
+    order_rows = (
+        await db.execute(
+            select(
+                Order.id, Order.store_id, Order.order_number, Order.status, Order.customer_name,
+                Order.currency_code, Order.company_base_rate, Order.subtotal, Order.discount,
+                Order.tax, Order.tip, Order.total, Order.created_at, Order.paid_at,
+            ).where(*scope_filter)
+        )
+    ).all()
+    items_by_order: dict[UUID, list] = defaultdict(list)
+    for item_order_id, product_id, product_name, quantity, line_total in (
+        await db.execute(
+            select(OrderItem.order_id, OrderItem.product_id, OrderItem.product_name, OrderItem.quantity, OrderItem.line_total)
+            .join(Order, Order.id == OrderItem.order_id)
+            .where(*scope_filter)
+        )
+    ).all():
+        items_by_order[item_order_id].append((product_id, product_name, quantity, line_total))
+    payments_by_order: dict[UUID, list] = defaultdict(list)
+    for payment_order_id, provider, amount, payment_currency, metadata in (
+        await db.execute(
+            select(Payment.order_id, Payment.provider, Payment.amount, Payment.currency_code, Payment.provider_metadata)
+            .join(Order, Order.id == Payment.order_id)
+            .where(*scope_filter, Payment.status == "paid")
+        )
+    ).all():
+        payments_by_order[payment_order_id].append((provider, amount, payment_currency, metadata))
+    refund_rows = (
+        await db.execute(
+            select(Refund.order_id, Refund.store_id, Refund.total, Refund.currency_code, Refund.created_at)
+            .where(Refund.store_id.in_(store_scope), Refund.created_at >= start_at, Refund.created_at < end_at)
+        )
+    ).all()
+    refunds_by_order: dict[UUID, list] = defaultdict(list)
+    for refund_order_id, refund_store_id, refund_amount, refund_currency, refund_created in refund_rows:
+        refunds_by_order[refund_order_id].append((refund_amount, refund_currency, refund_created))
+
     gross = Decimal("0.00")
     discounts = Decimal("0.00")
     tax = Decimal("0.00")
@@ -12354,101 +12395,105 @@ async def consolidated_report(
     products: dict[str, dict] = {}
     items_sold = Decimal("0")
     per_store: dict[UUID, dict] = {store.id: {"transactions": 0, "net_sales": Decimal("0.00"), "gross_sales": Decimal("0.00"), "items_sold": Decimal("0")} for store in stores}
-    product_ids = {item.product_id for order in orders for item in order.items}
+    product_ids = {item[0] for items in items_by_order.values() for item in items}
     product_rows = (await db.execute(select(Product.id, Category.name).outerjoin(Category, Category.id == Product.category_id).where(Product.id.in_(product_ids)))).all() if product_ids else []
     category_names = {product_id: category_name or "Uncategorized" for product_id, category_name in product_rows}
-    transaction_rows: list[ReportTransactionRead] = []
-    for order in orders:
-        order_base = {field: await to_base(getattr(order, field), order.currency_code, revenue_at(order), order.company_base_rate) for field in ("subtotal", "discount", "tax", "tip", "total")}
-        daily[_local_day(stores_by_id[order.store_id], revenue_at(order))] += order_base["total"]
+    for row in order_rows:
+        at = row.paid_at or row.created_at
+        order_base = {field: await to_base(getattr(row, field), row.currency_code, at, row.company_base_rate) for field in ("subtotal", "discount", "tax", "tip", "total")}
+        daily[_local_day(stores_by_id[row.store_id], at)] += order_base["total"]
         gross += order_base["subtotal"]
         discounts += order_base["discount"]
         tax += order_base["tax"]
         net += order_base["total"]
-        stats = per_store[order.store_id]
+        stats = per_store[row.store_id]
         stats["transactions"] += 1
         stats["net_sales"] += order_base["total"]
         stats["gross_sales"] += order_base["subtotal"]
-        for item in order.items:
-            converted = await to_base(item.line_total, order.currency_code, revenue_at(order), order.company_base_rate)
-            category[category_names.get(item.product_id, "Uncategorized")] += converted
-            row = products.setdefault(str(item.product_id), {"name": item.product_name, "quantity": 0, "amount": Decimal("0.00")})
-            row["quantity"] += item.quantity
-            row["amount"] += converted
-            items_sold += item.quantity
-            stats["items_sold"] += item.quantity
-        for payment in order.payments:
-            if payment.status == "paid":
-                # The frozen rate belongs to the order's currency only; a tender in
-                # another currency still needs the table.
-                payment_frozen = order.company_base_rate if (payment.currency_code or "").upper() == (order.currency_code or "").upper() else None
-                parts = payment_breakdown(payment)
-                if parts:
-                    store_currency = stores_by_id[order.store_id].currency_code
-                    breakdown_frozen = order.company_base_rate if (store_currency or "").upper() == (order.currency_code or "").upper() else None
-                    for method_name, part_amount in parts:
-                        methods[method_name] += await to_base(part_amount, store_currency, revenue_at(order), breakdown_frozen)
-                else:
-                    methods[payment.provider] += await to_base(payment.amount, payment.currency_code, revenue_at(order), payment_frozen)
-        paid_providers = {payment.provider for payment in order.payments if payment.status == "paid"}
-        method = paid_providers.pop() if len(paid_providers) == 1 else ("mixed" if paid_providers else None)
+        for product_id, product_name, quantity, line_total in items_by_order.get(row.id, []):
+            converted = await to_base(line_total, row.currency_code, at, row.company_base_rate)
+            category[category_names.get(product_id, "Uncategorized")] += converted
+            product_row = products.setdefault(str(product_id), {"name": product_name, "quantity": 0, "amount": Decimal("0.00")})
+            product_row["quantity"] += quantity
+            product_row["amount"] += converted
+            items_sold += quantity
+            stats["items_sold"] += quantity
+        for provider, amount, payment_currency, metadata in payments_by_order.get(row.id, []):
+            # The frozen rate belongs to the order's currency only; a tender in
+            # another currency still needs the table.
+            payment_frozen = row.company_base_rate if (payment_currency or "").upper() == (row.currency_code or "").upper() else None
+            parts = payment_parts(provider, amount, metadata)
+            if parts:
+                store_currency = stores_by_id[row.store_id].currency_code
+                breakdown_frozen = row.company_base_rate if (store_currency or "").upper() == (row.currency_code or "").upper() else None
+                for method_name, part_amount in parts:
+                    methods[method_name] += await to_base(part_amount, store_currency, at, breakdown_frozen)
+            else:
+                methods[provider] += await to_base(amount, payment_currency, at, payment_frozen)
+
+    # The table pages 10 rows at a time, so only the latest preview is converted.
+    detail_rows = sorted(order_rows, key=lambda row: row.created_at, reverse=True)[:REPORT_TRANSACTION_DETAIL_LIMIT]
+    transaction_rows: list[ReportTransactionRead] = []
+    for row in detail_rows:
+        at = row.paid_at or row.created_at
+        order_base = {field: await to_base(getattr(row, field), row.currency_code, at, row.company_base_rate) for field in ("subtotal", "discount", "tax", "tip", "total")}
+        providers = {payment[0] for payment in payments_by_order.get(row.id, [])}
+        method = providers.pop() if len(providers) == 1 else ("mixed" if providers else None)
         refunded = Decimal("0.00")
-        if order.refunds:
-            for refund in order.refunds:
-                if not (start_at <= refund.created_at < end_at):
-                    continue
-                refund_frozen = order.company_base_rate if (refund.currency_code or "").upper() == (order.currency_code or "").upper() else None
-                refunded += await to_base(refund.total, refund.currency_code, refund.created_at, refund_frozen)
+        for refund_amount, refund_currency, refund_created in refunds_by_order.get(row.id, []):
+            refund_frozen = row.company_base_rate if (refund_currency or "").upper() == (row.currency_code or "").upper() else None
+            refunded += await to_base(refund_amount, refund_currency, refund_created, refund_frozen)
+        order_items = items_by_order.get(row.id, [])
         transaction_rows.append(ReportTransactionRead(
-            id=order.id,
-            order_number=order.order_number,
-            status=order.status,
-            customer_name=order.customer_name,
+            id=row.id,
+            order_number=row.order_number,
+            status=row.status,
+            customer_name=row.customer_name,
             currency_code=base_code,
-            store_id=order.store_id,
-            store_name=store_names.get(order.store_id),
+            store_id=row.store_id,
+            store_name=store_names.get(row.store_id),
             subtotal=order_base["subtotal"],
             discount=order_base["discount"],
             tax=order_base["tax"],
             tip=order_base["tip"],
             total=order_base["total"],
             refunded_amount=refunded,
-            items_count=len(order.items),
-            units_count=float(sum((item.quantity for item in order.items), 0)),
+            items_count=len(order_items),
+            units_count=float(sum((item[2] for item in order_items), 0)),
             payment_method=method,
-            created_at=order.created_at,
+            created_at=row.created_at,
         ))
-    refund_rows = (await db.execute(select(Refund).where(Refund.store_id.in_(store_scope), Refund.created_at >= start_at, Refund.created_at < end_at))).scalars().all()
+
     refund_total = Decimal("0.00")
     per_store_refunds_total: dict[UUID, Decimal] = defaultdict(lambda: Decimal("0.00"))
     per_store_refunds_count: dict[UUID, int] = defaultdict(int)
-    for refund in refund_rows:
-        amount = await to_base(refund.total, refund.currency_code, refund.created_at)
+    for _order_id, refund_store_id, refund_amount, refund_currency, refund_created in refund_rows:
+        amount = await to_base(refund_amount, refund_currency, refund_created)
         refund_total += amount
-        per_store_refunds_total[refund.store_id] += amount
-        per_store_refunds_count[refund.store_id] += 1
+        per_store_refunds_total[refund_store_id] += amount
+        per_store_refunds_count[refund_store_id] += 1
     refund_count = len(refund_rows)
     # Same correction as the single-store summary: add back fully refunded
     # orders that dropped out of the paid set, then subtract refunds once.
-    refunded_orders = (
+    refunded_rows = (
         await db.execute(
-            select(Order).where(
+            select(Order.total, Order.currency_code, Order.company_base_rate, Order.created_at, Order.paid_at).where(
                 Order.store_id.in_(store_scope),
                 Order.status == "refunded",
                 func.coalesce(Order.paid_at, Order.created_at) >= start_at,
                 func.coalesce(Order.paid_at, Order.created_at) < end_at,
             )
         )
-    ).scalars().all()
+    ).all()
     refunded_revenue = Decimal("0.00")
-    for order in refunded_orders:
-        refunded_revenue += await to_base(order.total, order.currency_code, revenue_at(order), order.company_base_rate)
+    for row in refunded_rows:
+        refunded_revenue += await to_base(row.total, row.currency_code, row.paid_at or row.created_at, row.company_base_rate)
     net_after_refunds = (net + refunded_revenue - refund_total).quantize(quantum, rounding=ROUND_HALF_UP)
     return ConsolidatedReportRead(
         from_date=start_date,
         to_date=end_date,
         stores_count=len(stores),
-        transactions=len(orders),
+        transactions=len(order_rows),
         items_sold=items_sold,
         gross_sales=gross,
         discounts=discounts,
@@ -12457,7 +12502,7 @@ async def consolidated_report(
         refunds=refund_total,
         refunds_count=int(refund_count),
         net_after_refunds=net_after_refunds,
-        average_order=(net / len(orders)).quantize(quantum, rounding=ROUND_HALF_UP) if orders else Decimal("0.00"),
+        average_order=(net / len(order_rows)).quantize(quantum, rounding=ROUND_HALF_UP) if order_rows else Decimal("0.00"),
         base_currency_code=base_code,
         daily_sales=[{"date": key, "amount": amount} for key, amount in sorted(daily.items())],
         payment_methods=[{"method": key, "amount": amount} for key, amount in sorted(methods.items(), key=lambda item: item[1], reverse=True)],
@@ -12478,6 +12523,7 @@ async def consolidated_report(
             for store, stats in ((store, per_store[store.id]) for store in stores)
         ],
         transactions_detail=transaction_rows,
+        transactions_detail_truncated=len(order_rows) > len(transaction_rows),
     )
 
 
