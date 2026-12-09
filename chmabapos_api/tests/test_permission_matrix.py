@@ -258,6 +258,7 @@ EXPECTED: dict[tuple[str, str], tuple[str, ...]] = {
     ("GET", "/api/v1/reports/margin"): ('roles:inventory_manager,manager,owner+perm:reports.view',),
     ("GET", "/api/v1/reports/reservations"): ('roles:inventory_manager,manager,owner+perm:reports.view',),
     ("GET", "/api/v1/reports/summary"): (),
+    ("GET", "/api/v1/reports/transactions.csv"): (),
     ("GET", "/api/v1/roles"): (),
     ("POST", "/api/v1/roles"): ('perm:team.manage',),
     ("DELETE", "/api/v1/roles/{role_id}"): ('perm:team.manage',),
