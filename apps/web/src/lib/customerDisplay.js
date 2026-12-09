@@ -74,6 +74,11 @@ export function buildDisplaySnapshot({
           amount: Number(payment.amount) || 0,
           currency: String(payment.currency || currency || "USD"),
           externalId: payment.externalId ? String(payment.externalId) : null,
+          // Tenders already settled outside the QR (cash, store credit), so a
+          // split payment shows why the QR is smaller than the order total.
+          settled: (Array.isArray(payment.settled) ? payment.settled : [])
+            .map((tender) => ({ method: String(tender?.method || "cash"), amount: Number(tender?.amount) || 0 }))
+            .filter((tender) => tender.amount > 0),
         }
       : null,
     orderNumber: orderNumber ? String(orderNumber) : null,

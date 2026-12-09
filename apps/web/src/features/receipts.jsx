@@ -40,6 +40,7 @@ const RECEIPT_TRANSLATIONS = {
     tax: "Tax",
     tip: "Tip",
     total: "Total",
+    payment_method: "Payment",
     served_by: "Served by",
     thank_you: "Thank you for shopping with",
     buyback_heading: "BUYBACK RECEIPT",
@@ -77,6 +78,7 @@ const RECEIPT_TRANSLATIONS = {
     tax: "ពន្ធ",
     tip: "ជូត",
     total: "សរុប",
+    payment_method: "ការទូទាត់",
     served_by: "បម្រើដោយ",
     thank_you: "អរគុណដែលបានទិញជាមួយ",
     buyback_heading: "វិក្កយបត្រទិញវិញ",
@@ -188,6 +190,23 @@ function tLabel(lang, key, customLabels) {
   if (lang === "en") return en;
   if (lang === "km") return km;
   return km + " / " + en;
+}
+
+// A sale paid with more than one method (for example cash + KHQR) prints each
+// tender under the total, so the receipt shows what was actually paid instead
+// of only the combined amount.
+function paymentTenders(order) {
+  return (Array.isArray(order?.tenders) ? order.tenders : []).filter((tender) => tender.kind === "payment" && Number(tender.amount) > 0);
+}
+
+function tenderBaseAmount(tender) {
+  return Number(tender?.base_amount ?? tender?.amount) || 0;
+}
+
+function paymentMethodLabel(lang, method, labels) {
+  if (method === "khqr") return tLabel(lang, "payout_khqr", labels);
+  if (method === "trade_in") return tLabel(lang, "trade_in_credit", labels);
+  return tLabel(lang, "payout_cash", labels);
 }
 
 function sectionType(section) {
@@ -404,6 +423,7 @@ function ProfessionalSection({ type, order, workspace, lang = "en", labels = {} 
     const tax = Number(order.tax || 0);
     const tip = Number(order.tip || 0);
     const total = Number(order.total || 0);
+    const splits = paymentTenders(order);
     return (
       <div>
         <div className={`grid ${cols} gap-x-3 rounded-t-lg bg-[#17181d] px-3 py-2 text-[10px] font-extrabold uppercase tracking-wide text-white`}>
@@ -427,6 +447,17 @@ function ProfessionalSection({ type, order, workspace, lang = "en", labels = {} 
             {tax > 0 && <div className={`grid ${cols} gap-x-3`}><div className="col-span-4 text-right text-[#6b6c76]">{prefs.tax_label || tLabel(lang, "tax", labels)}</div><div className="text-right font-bold text-[#34353d]">{formatCurrencyAmount(tax, currency)}</div></div>}
             {tip > 0 && <div className={`grid ${cols} gap-x-3`}><div className="col-span-4 text-right text-[#6b6c76]">{tLabel(lang, "tip", labels)}</div><div className="text-right font-bold text-[#34353d]">{formatCurrencyAmount(tip, currency)}</div></div>}
             <div className={`grid ${cols} items-center gap-x-3 border-t border-[#e4e4ea] pt-2`}><div className="col-span-4 text-right text-[11px] font-extrabold uppercase tracking-wide text-[#17181d]">{tLabel(lang, "total", labels)} {currency}</div><div className="text-right text-sm font-extrabold text-[#17181d]">{formatCurrencyAmount(total, currency)}</div></div>
+            {splits.length > 1 && (
+              <div className="space-y-1 border-t border-dashed border-[#e4e4ea] pt-1.5">
+                <div className={`grid ${cols} gap-x-3`}><div className="col-span-4 text-right text-[9px] font-bold uppercase tracking-wide text-[#8b8c96]">{tLabel(lang, "payment_method", labels)}</div><div /></div>
+                {splits.map((tender, index) => (
+                  <div key={`${tender.method}-${index}`} className={`grid ${cols} gap-x-3`}>
+                    <div className="col-span-4 text-right text-[#6b6c76]">{paymentMethodLabel(lang, tender.method, labels)}</div>
+                    <div className="text-right font-bold text-[#34353d]">{formatCurrencyAmount(tenderBaseAmount(tender), currency)}</div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -497,6 +528,7 @@ function ClassicSection({ type, order, workspace, lang = "en", labels = {} }) {
     return <p className="text-[10px] text-[#92939d]"><span className="font-bold text-[#34353d]">{tLabel(lang, "email", labels)}:</span> {customerEmail}</p>;
   }
   if (type === "items") {
+    const splits = paymentTenders(order);
     return (
       <div>
         <div className="space-y-3">
@@ -513,6 +545,17 @@ function ClassicSection({ type, order, workspace, lang = "en", labels = {} }) {
           <div className="flex justify-between text-[#777883]"><span>{prefs.tax_label || tLabel(lang, "tax", labels)}</span><span>{formatCurrencyAmount(Number(order.tax), currency)}</span></div>
           {Number(order.tip) > 0 && <div className="flex justify-between text-[#777883]"><span>{tLabel(lang, "tip", labels)}</span><span>{formatCurrencyAmount(Number(order.tip), currency)}</span></div>}
           <div className="flex justify-between border-t border-[#eeeeF2] pt-2 text-sm font-extrabold"><span>{tLabel(lang, "total", labels)}</span><span>{formatCurrencyAmount(Number(order.total), currency)}</span></div>
+          {splits.length > 1 && (
+            <div className="mt-2 space-y-1 border-t border-dashed border-[#eeeeF2] pt-2 text-[10px]">
+              <p className="font-bold uppercase tracking-wide text-[#8b8c96]">{tLabel(lang, "payment_method", labels)}</p>
+              {splits.map((tender, index) => (
+                <div key={`${tender.method}-${index}`} className="flex justify-between text-[#777883]">
+                  <span>{paymentMethodLabel(lang, tender.method, labels)}</span>
+                  <span className="font-bold">{formatCurrencyAmount(tenderBaseAmount(tender), currency)}</span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     );

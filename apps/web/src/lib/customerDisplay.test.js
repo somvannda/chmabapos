@@ -48,6 +48,28 @@ test("snapshot: payment details are normalized, otherwise null", () => {
   assert.equal(withoutPayment.payment, null);
 });
 
+test("snapshot: split payments keep the settled tenders beside the QR amount", () => {
+  const snapshot = buildDisplaySnapshot({
+    currency: "USD",
+    total: 460,
+    status: DISPLAY_STATUS.PAYMENT,
+    payment: {
+      qrString: "00020101",
+      amount: "450.00",
+      currency: "USD",
+      settled: [
+        { method: "cash", amount: "10.00" },
+        { method: "trade_in", amount: 0 },
+        { method: "khqr", amount: -5 },
+        "junk",
+      ],
+    },
+  });
+  assert.equal(snapshot.payment.amount, 450);
+  assert.deepEqual(snapshot.payment.settled, [{ method: "cash", amount: 10 }]);
+  assert.equal(buildDisplaySnapshot({ payment: { qrString: "qr" } }).payment.settled.length, 0);
+});
+
 test("snapshot: tolerates junk input and defaults to idle", () => {
   const snapshot = buildDisplaySnapshot({
     items: [

@@ -49,6 +49,28 @@ test.describe("Customer display", () => {
     await expect(page.getByText("$7.70").first()).toBeVisible();
   });
 
+  test("explains a split payment with the KHQR amount and the cash already paid", async ({ page }) => {
+    await seed(page, snapshot({
+      total: 460,
+      status: "payment",
+      payment: {
+        qrString: "000201010212",
+        amount: 450,
+        currency: "USD",
+        externalId: "ext-split",
+        settled: [{ method: "cash", amount: 10 }],
+      },
+    }));
+    await page.goto("/display");
+    await expect(page.getByText("Pay this amount by KHQR")).toBeVisible();
+    await expect(page.getByText("$450.00").first()).toBeVisible();
+    await expect(page.getByText("Order total")).toBeVisible();
+    await expect(page.getByText("$460.00").first()).toBeVisible();
+    await expect(page.getByText(/Cash/)).toBeVisible();
+    await expect(page.getByText("$10.00")).toBeVisible();
+    await expect(page.getByText("KHQR now")).toBeVisible();
+  });
+
   test("shows a thank-you state after payment", async ({ page }) => {
     await seed(page, snapshot({ status: "paid" }));
     await page.goto("/display");
