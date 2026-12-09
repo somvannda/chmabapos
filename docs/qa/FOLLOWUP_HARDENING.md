@@ -12,9 +12,13 @@ regression test; nothing here is a plan.
 - `scripts/audit_serial_sale_costs.py` is a read-only audit of paid serial lines
   whose frozen cost differs from the units' own cost. `--fail-on-mismatch` makes
   it a staging gate.
-- The local dev database reports one historical mismatch
-  (`AIS-000005`, frozen `None` vs `452.57`). Rewriting history still needs owner
-  approval; `scripts/repair_serial_sale_cost.py` is the repair tool.
+- A costless historical unit is repaired in two explicit steps:
+  `scripts/backfill_serial_unit_costs.py` copies the variant/product cost onto the
+  unit (dry-run by default), then `scripts/repair_serial_sale_cost.py --apply`
+  freezes it on the sale and its stock movement; re-run the audit to confirm zero.
+- Proved on the local row `AIS-000005`: unit and line cost `452.57`, audit
+  `0 mismatch(es)`, and the sale's margin moved from an implied 100% to 24.6%.
+  Production repair still needs owner approval per order.
 
 ## 2. Access — a route/permission matrix in CI (#1148)
 
