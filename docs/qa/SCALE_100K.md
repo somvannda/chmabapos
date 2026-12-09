@@ -114,7 +114,7 @@ The load fixtures are reproducible and explicitly labelled:
 - Both scripts only touch the prefixed rows; real orders are never matched.
 
 These rows skip the sale pipeline (no stock movement, shift or serial), so they
-measure list and report reads only ? never use them to judge inventory or
+measure list and report reads only — never use them to judge inventory or
 accounting correctness. Run them against a disposable database, not production.
 The shared dev database was cleaned after the measurements; re-seeding 50,000
 orders takes about 20 seconds.
