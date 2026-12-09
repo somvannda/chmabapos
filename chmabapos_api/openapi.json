@@ -32831,6 +32831,11 @@
             },
             "type": "array",
             "title": "Transactions Detail"
+          },
+          "transactions_detail_truncated": {
+            "type": "boolean",
+            "title": "Transactions Detail Truncated",
+            "default": false
           }
         },
         "type": "object",
