@@ -78,6 +78,9 @@ SQL; the transaction table is a preview of the latest 500 rows with
 
 Remaining: a streaming CSV export for very large windows. A browser-side export
 of a 365-day report now contains the preview, not all 100k rows.
+`/reports/consolidated` uses the same hydrate-everything pattern; it is plan-gated
+to multi-store workspaces and was not measured here, so it is the next candidate
+for the same treatment.
 
 ## Notes
 
