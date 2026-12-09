@@ -52,6 +52,33 @@ for a "Load more" click. Keyset pagination is therefore **not** implemented.
 Revisit if a page exceeds ~1 s after this fix, or the catalogue passes roughly
 200k rows.
 
+## Orders at 100k (added 2026-12-09)
+
+Fixture: **100,000 paid orders** (133,246 lines, 100,000 payments and tenders)
+spread over 12 months in the same QA scale tenant. Rows are synthetic and
+labelled `QA-ORD-`: no stock movement or shift, so they measure read paths only.
+
+| Request | Before | After |
+|---|---|---|
+| `/orders?limit=100` | 56 ms | 56 ms |
+| `/orders?limit=100&offset=99000` | 87 ms | 87 ms |
+| `/reports/summary`, month (2,614 orders) | 384 ms / 0.93 MB | **369 ms / 0.18 MB** |
+| `/reports/summary`, 365 days (100,126 orders) | **11,589 ms / 35.6 MB** | **1,486 ms / 0.19 MB** |
+| `/reports/margin`, month | 264 ms / 1.36 MB | 264 ms / 1.36 MB |
+
+Cause, from profiling the endpoint: **8.0 s of the 11.6 s was ORM hydration** of
+every order with its items, payments and refunds; aggregation, serialising and
+Pydantic were under 1 s. The response also carried every transaction row (35 MB)
+although the table pages 10 at a time.
+
+Fix: totals, daily sales, products, combos and payment methods are now grouped in
+SQL; the transaction table is a preview of the latest 500 rows with
+`transactions_detail_truncated` and the true `transactions` count. The UI says
+"latest 500 shown" and the CSV notes the truncation. Margin is unchanged.
+
+Remaining: a streaming CSV export for very large windows. A browser-side export
+of a 365-day report now contains the preview, not all 100k rows.
+
 ## Notes
 
 - The 3 failed creations were client-side ephemeral-port exhaustion
