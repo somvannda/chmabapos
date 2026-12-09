@@ -101,3 +101,20 @@ runs per order, so a multi-currency workspace pays that cost on top.
 - The 3 failed creations were client-side ephemeral-port exhaustion
   (`WinError 10048`), not API errors; they were retried successfully.
 - Test data only: the QA tenant is disposable.
+
+## Fixture tooling
+
+The load fixtures are reproducible and explicitly labelled:
+
+- `scripts/seed_scale_orders.py --email <owner> --per-store N [--all-stores] --apply`
+  writes synthetic paid orders prefixed `QA-PERF-` (dry-run by default).
+- `scripts/cleanup_scale_orders.py [--prefix QA-PERF] --apply` removes those
+  orders and their items, tenders, payments and refunds. The default prefixes also
+  cover the earlier `QA-ORD-` and `QA-MULTI-` fixtures.
+- Both scripts only touch the prefixed rows; real orders are never matched.
+
+These rows skip the sale pipeline (no stock movement, shift or serial), so they
+measure list and report reads only — never use them to judge inventory or
+accounting correctness. Run them against a disposable database, not production.
+The shared dev database was cleaned after the measurements; re-seeding 50,000
+orders takes about 20 seconds.
