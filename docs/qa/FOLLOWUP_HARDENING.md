@@ -94,6 +94,18 @@ The guide-screenshot E2E sweep now polls `naturalWidth` instead of reading it
 immediately. The screens are `loading="lazy"`, so the decode can lag visibility;
 this flaked once on a loaded CI runner on a test-only branch.
 
+## 8. Guide screenshots refreshed
+
+The two Orders captures predated the BUG-002 rename of the summary card. They
+were regenerated with the existing pipeline (`seed_guides_demo.py` /
+`seed_restaurant_guides_demo.py` plus `capture-guide-screens.mjs` /
+`capture-restaurant-screens.mjs`) against the guide demo workspaces, so
+`orders.jpg` and `restaurant-orders.jpg` now show **"Collected (incl. tax)"** with
+the same demo orders. `inventory.jpg` was checked and is current ("Stock at cost";
+the BUG-014 wording is the Team page's inventory-value card, not this screen).
+The E2E sweep still only proves the images load, so a label change remains a
+manual recapture step.
+
 ## Results on merged `main`
 
 | Gate | Result |
@@ -108,13 +120,6 @@ this flaked once on a loaded CI runner on a test-only branch.
 
 - **Historical serial-cost rewrite** — needs owner approval on real data; the
   audit and repair scripts are ready.
-- **100k orders** — this run covers the catalogue, not order volume. An orders
-  fixture is a separate, heavier programme.
-- **Guide screenshot recapture** — **outstanding**. At least `orders.jpg`
-  ("Gross sales") and `inventory.jpg` ("Stock at cost") predate the BUG-002 and
-  BUG-014 label fixes; the E2E sweep only proves the images load, not that they
-  match current copy. Recapturing needs the demo dataset ("Chmaba Coffee", six
-  orders), not the QA tenants, so it is left as a documented task rather than
-  replaced with test data.
+- **Stock-consistent order volume**: order volume was measured with synthetic rows (`SCALE_100K.md`); a load test through the real sale pipeline with concurrent cashiers is still a separate programme.
 - **Session/invitation hardening** — separate scope, not part of this list.
 - **Hardware/live services** — unchanged: `HARDWARE_ACCEPTANCE_PLAN.md`.
