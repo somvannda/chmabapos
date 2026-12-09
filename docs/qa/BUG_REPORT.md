@@ -58,10 +58,17 @@ sales-adjacent routes and one supplier-cost read had no role decision.
 shared `manager_roles` guard so the matrix can see it.
 
 **Historical serial costs:** the sale-time fix does not rewrite old rows. Run
-`chmabapos_api/scripts/audit_serial_sale_costs.py` against a staging copy of
-production. The local dev database already reports one historical mismatch
-(`AIS-000005`, frozen `None` vs expected `452.57`), which is exactly the class of
-row to repair only after owner approval.
+`audit_serial_sale_costs.py` against a staging copy of production, then repair a
+mismatch in two explicit steps:
+
+1. `backfill_serial_unit_costs.py --order-number <no>` copies the variant/product
+   cost onto a costless sold unit (dry-run by default).
+2. `repair_serial_sale_cost.py --order-number <no> --apply` freezes that cost on
+   the sale and its stock movement.
+
+Re-run the audit; it must report zero. The local row `AIS-000005` was repaired
+this way: unit and line cost `452.57`, audit `0 mismatch(es)`, margin moved from
+an implied 100% (no cost) to 24.6%. Production runs still need owner approval.
 
 New serial units now default their cost from the variant/product catalog when the
 operator does not type one, so the mismatch cannot be created going forward.
