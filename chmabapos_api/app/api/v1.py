@@ -12527,6 +12527,105 @@ async def consolidated_report(
     )
 
 
+PAYMENT_METHOD_LABELS = {
+    "cash": "Cash",
+    "khqr": "KHQR",
+    "cutluy": "KHQR",
+    "chamabapay": "KHQR",
+    "card": "Card",
+    "trade_in": "Trade-in",
+    "mixed": "Mixed",
+}
+
+
+def _csv_cell(value: object) -> str:
+    text = "" if value is None else str(value)
+    if any(character in text for character in ',"\n\r'):
+        return '"' + text.replace('"', '""') + '"'
+    return text
+
+
+@router.get("/reports/transactions.csv", tags=["reports"])
+async def report_transactions_csv(
+    context: StoreContext = Depends(get_store_context_read),
+    membership: Membership = Depends(get_current_membership),
+    db: AsyncSession = Depends(get_db),
+    from_date: date | None = Query(default=None),
+    to_date: date | None = Query(default=None),
+    store_ids: list[UUID] | None = Query(default=None),
+    include_store: bool = Query(default=False),
+) -> StreamingResponse:
+    """Every paid transaction in the window, streamed as CSV.
+
+    The JSON report endpoints cap their preview so a big window cannot freeze the
+    page; an export must still contain every row, so this streams them instead.
+    """
+    if store_ids:
+        if membership.role not in {"owner", "manager"}:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only owners and managers can export several stores")
+        scope_query = select(Store.id).where(Store.company_id == membership.company_id, Store.id.in_(store_ids))
+        if membership.role != "owner":
+            scope_query = scope_query.join(MembershipStore, MembershipStore.store_id == Store.id).where(MembershipStore.membership_id == membership.id)
+        available = set((await db.execute(scope_query)).scalars().all())
+        if available != set(store_ids):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="One or more selected stores are not available to report on")
+        store_scope = list(dict.fromkeys(store_ids))
+        include_store = True
+        # Mirror the consolidated report's UTC day bounds for a multi-store view.
+        end_date = to_date or now_utc().date()
+        start_date = from_date or end_date.replace(day=1)
+        if start_date > end_date:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="from_date must be before to_date")
+        start_at = datetime.combine(start_date, datetime.min.time(), tzinfo=timezone.utc)
+        end_at = datetime.combine(end_date + timedelta(days=1), datetime.min.time(), tzinfo=timezone.utc)
+    else:
+        store_scope = [context.store.id]
+        start_date, end_date, start_at, end_at = _report_window(context.store, from_date, to_date)
+    store_names = {row.id: row.name for row in (await db.execute(select(Store.id, Store.name).where(Store.id.in_(store_scope)))).all()}
+    paid_provider = (select(Payment.provider).where(Payment.order_id == Order.id, Payment.status == "paid").limit(1)).scalar_subquery()
+    paid_count = (select(func.count(Payment.id)).where(Payment.order_id == Order.id, Payment.status == "paid")).scalar_subquery()
+    statement = (
+        select(Order.order_number, Order.store_id, Order.created_at, Order.customer_name, Order.total, paid_provider, paid_count)
+        .where(
+            Order.store_id.in_(store_scope),
+            Order.status == "paid",
+            func.coalesce(Order.paid_at, Order.created_at) >= start_at,
+            func.coalesce(Order.paid_at, Order.created_at) < end_at,
+        )
+        .order_by(Order.created_at.desc(), Order.id)
+    )
+
+    async def rows():
+        header = ["Order", "Date"]
+        if include_store:
+            header.append("Store")
+        header.extend(["Customer", "Payment", "Total"])
+        yield ",".join(header) + "\n"
+        # A dedicated session: the request-scoped one is torn down when the
+        # response starts, and a server-side cursor must outlive that.
+        from app.db import SessionLocal
+
+        async with SessionLocal() as stream_db:
+            result = await stream_db.stream(statement)
+            try:
+                async for order_number, store_id, created_at, customer_name, total, provider, provider_count in result:
+                    if provider_count and provider_count > 1:
+                        method = "Mixed"
+                    elif provider:
+                        method = PAYMENT_METHOD_LABELS.get(provider, str(provider).title())
+                    else:
+                        method = ""
+                    cells = [order_number, created_at.astimezone(timezone.utc).isoformat().replace("+00:00", "Z"), customer_name or "Walk-in customer", method, f"{total:.2f}"]
+                    if include_store:
+                        cells.insert(2, store_names.get(store_id, ""))
+                    yield ",".join(_csv_cell(cell) for cell in cells) + "\n"
+            finally:
+                await result.close()
+
+    filename = f"transactions-{start_date}-{end_date}.csv"
+    return StreamingResponse(rows(), media_type="text/csv", headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+
+
 def customer_read(customer: Customer) -> CustomerRead:
     return CustomerRead(id=customer.id, name=customer.name, phone=customer.phone, email=customer.email, notes=customer.notes, points=customer.points, is_active=customer.is_active, created_at=customer.created_at, shopper_id=customer.shopper_id)
 

@@ -319,6 +319,14 @@ export const api = {
     const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== undefined && value !== null && value !== ""));
     return request(`/reports/summary${query.toString() ? `?${query}` : ""}`, { token, storeId });
   },
+  reportTransactionsCsv: (token, storeId, params = {}) => {
+    const query = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => {
+      if (Array.isArray(value)) value.forEach((entry) => query.append(key, entry));
+      else if (value !== undefined && value !== null && value !== "") query.append(key, value);
+    });
+    return request(`/reports/transactions.csv${query.toString() ? `?${query}` : ""}`, { token, storeId });
+  },
   marginReport: (token, storeId, params = {}) => {
     const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== undefined && value !== null && value !== ""));
     return request(`/reports/margin${query.toString() ? `?${query}` : ""}`, { token, storeId });
