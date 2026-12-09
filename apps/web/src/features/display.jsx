@@ -6,6 +6,8 @@ import { DISPLAY_STATUS, subscribeToDisplay } from "../lib/customerDisplay";
 
 const EMPTY_SNAPSHOT = { items: [], currency: "USD", itemCount: 0, total: 0 };
 
+const TENDER_LABELS = { cash: "Cash", khqr: "KHQR", trade_in: "Trade-in credit" };
+
 function AmountRow({ label, text, value, currency, strong = false }) {
   return (
     <div className={`flex min-w-0 items-center justify-between gap-4 ${strong ? "text-2xl font-extrabold tracking-[-.04em] text-[#17181c]" : "text-base font-semibold text-[#6b6c76]"}`}>
@@ -100,13 +102,20 @@ function PaymentPanel({ snapshot }) {
   const payment = snapshot.payment || {};
   const currency = payment.currency || snapshot.currency;
   const amount = payment.amount ?? snapshot.total;
+  const settled = Array.isArray(payment.settled) ? payment.settled : [];
+  const split = settled.length > 0;
+  const covered = amount + settled.reduce((sum, tender) => sum + (Number(tender.amount) || 0), 0);
+  const coversTotal = Math.abs(covered - snapshot.total) < 0.01;
   return (
     <div className="flex flex-1 flex-col items-center justify-center text-center">
       <div className="flex items-center gap-2 text-[#465142]">
         <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#ed2939] text-[10px] font-extrabold text-white">KH</span>
         <span className="text-base font-extrabold">KHQR</span>
       </div>
-      <p className="mt-3 text-3xl font-extrabold tracking-[-.04em] text-[#202128]">{formatCurrencyAmount(amount, currency)}</p>
+      <p className="mt-3 text-[11px] font-bold uppercase tracking-[.14em] text-[#92939d]">
+        {split ? "Pay this amount by KHQR" : "Amount to pay"}
+      </p>
+      <p className="mt-1 text-3xl font-extrabold tracking-[-.04em] text-[#202128]">{formatCurrencyAmount(amount, currency)}</p>
       <p className="mt-1 text-base text-[#858690]">Scan with any Bakong-enabled banking app</p>
       <div className="mt-6 rounded-3xl border-[10px] border-white bg-white p-3 shadow-[0_18px_50px_rgba(20,21,28,.14)]">
         {payment.qrString ? (
@@ -117,6 +126,30 @@ function PaymentPanel({ snapshot }) {
           </div>
         )}
       </div>
+      {split && (
+        <div className="mt-5 w-full max-w-[360px] rounded-2xl border border-[#e9e9ef] bg-[#fafafd] p-4 text-left">
+          <div className="flex items-center justify-between text-xs font-semibold text-[#6b6c76]">
+            <span>Order total</span>
+            <span>{formatCurrencyAmount(snapshot.total, currency)}</span>
+          </div>
+          {settled.map((tender) => (
+            <div key={`${tender.method}-${tender.amount}`} className="mt-1 flex items-center justify-between text-xs font-semibold text-[#5c9c39]">
+              <span className="flex items-center gap-1.5"><CheckCircle2 size={13} /> {TENDER_LABELS[tender.method] || "Paid"}</span>
+              <span>{formatCurrencyAmount(tender.amount, currency)}</span>
+            </div>
+          ))}
+          {!coversTotal && (
+            <div className="mt-1 flex items-center justify-between text-xs font-semibold text-[#6b6c76]">
+              <span>Paying now</span>
+              <span>{formatCurrencyAmount(covered, currency)}</span>
+            </div>
+          )}
+          <div className="mt-2 flex items-center justify-between border-t border-[#e9e9ef] pt-2 text-sm font-extrabold text-[#202128]">
+            <span>KHQR now</span>
+            <span>{formatCurrencyAmount(amount, currency)}</span>
+          </div>
+        </div>
+      )}
       <p className="mt-5 flex items-center gap-2 text-sm font-semibold text-[#92939d]">
         <Clock3 size={15} /> Waiting for payment…
       </p>
