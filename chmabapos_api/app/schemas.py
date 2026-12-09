@@ -3005,6 +3005,9 @@ class ReportSummary(APIModel):
     category_sales: list[dict[str, Any]] = Field(default_factory=list)
     payment_methods: list[dict[str, Any]] = Field(default_factory=list)
     transactions_detail: list[ReportTransactionRead] = Field(default_factory=list)
+    # True when the window has more paid orders than the detail preview carries.
+    # ``transactions`` above remains the true count.
+    transactions_detail_truncated: bool = False
 
 
 class AdminUserRead(APIModel):
