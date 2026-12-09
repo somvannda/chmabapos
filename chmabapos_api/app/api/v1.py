@@ -11515,7 +11515,8 @@ def _local_day(store: Store, when: datetime) -> str:
 
 
 # The transaction table is a preview; the totals above it cover the whole window.
-REPORT_TRANSACTION_DETAIL_LIMIT = 500
+# 5,000 covers a busy month, so a normal CSV export stays complete.
+REPORT_TRANSACTION_DETAIL_LIMIT = 5000
 
 
 def _report_window(store: Store, from_date: date | None, to_date: date | None) -> tuple[date, date, datetime, datetime]:
