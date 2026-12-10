@@ -9155,7 +9155,11 @@ async def collect_order(order_id: UUID, payload: OrderCollectRequest, context: S
     # Cash and accepted trade-in credit settle immediately. KHQR issues a balance
     # QR on the order and settles asynchronously through the webhook / reconcile
     # path, exactly like a normal KHQR sale.
-    order = await order_by_id(db, order_id)
+    # Lock the order: two collections at once would each read the same balance,
+    # add a payment and complete the sale, taking the money twice (and deadlocking
+    # on the completion path). The second waits, then sees it is no longer
+    # awaiting pickup and is refused.
+    order = await order_by_id(db, order_id, for_update=True)
     if order.store_id != context.store.id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
     if order.status != "pending_pickup":
@@ -9702,7 +9706,10 @@ async def _restore_batch_quantity(db: AsyncSession, store_id: UUID, product_id: 
 
 async def _refund_order(db: AsyncSession, context: StoreContext, membership: Membership, order_id: UUID, payload: RefundCreateRequest) -> RefundRead:
     await require_plan_feature(db, context.membership.company_id, "refunds")
-    order = await order_by_id(db, order_id)
+    # Lock the order row: two cashiers refunding the same line at the same time
+    # would both read the pre-refund quantities and refund it twice. The lock
+    # serialises them, so the second sees the first refund and is refused.
+    order = await order_by_id(db, order_id, for_update=True)
     if order.store_id != context.store.id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
     if order.status != "paid":
