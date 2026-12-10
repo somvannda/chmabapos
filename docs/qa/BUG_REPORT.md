@@ -25,6 +25,8 @@ No application code has been changed by this program.
 | PM-002 | Reservations create/update/delete require `dining.operate` (owner/manager/cashier) | `test_permission_gaps.py` |
 | PM-003 | The deprecated `POST /customers/{id}/redeem` requires `loyalty.redeem` | `test_permission_matrix.py` |
 | PM-004 | Emailing a receipt and rescheduling a pickup require `sales.create`; an inventory manager cannot touch a sale | `test_permission_gaps.py` |
+| BUG-024 | Two parallel refunds of the same line both succeeded (double refund); `_refund_order` now locks the order row and the second is refused | `test_stock_concurrency.py` |
+| BUG-025 | Two parallel balance collections both completed the sale (double collect, plus a deadlock); `collect_order` now locks the order row | `test_stock_concurrency.py` |
 | BUG-004 | Refund steppers have `aria-label` increase/decrease | UI |
 | BUG-005 | Tender seed is rounded to cents before it reaches the input | UI |
 | BUG-008 | Dashboard greeting uses the signed-in person's first name | UI |
