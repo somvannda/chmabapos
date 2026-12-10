@@ -84,6 +84,10 @@ after this fix or the catalogue passes ~200k rows. Full numbers in
 - **Stale sale warning:** once a queued sale has waited 15 minutes the POS header
   says "oldest over 15 min", so a stuck replay is visible instead of a permanent
   count. The check is an exported helper with unit coverage.
+- **Concurrent cashiers:** five rounds of fifteen parallel sales against five
+  units sold exactly five each time, refused the rest with 409 and left stock at
+  zero; two parallel sales of one serial allowed exactly one. Covered by
+  `tests/test_stock_concurrency.py`.
 
 ## 6. Onboarding — the restaurant floor is part of setup (#1153)
 
