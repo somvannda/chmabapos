@@ -1481,6 +1481,10 @@ class WarrantyClaimCreateRequest(BaseModel):
     issue: str = Field(min_length=1, max_length=180)
     description: str | None = Field(default=None, max_length=2000)
     customer_id: UUID | None = None
+    # When the customer actually reported the fault. Omit for "now". A date with
+    # no timezone is read as the store's local day, so a late filing lands in the
+    # period it belongs to instead of the day it was typed in.
+    claimed_at: datetime | None = None
 
 
 class WarrantyClaimDecideRequest(BaseModel):

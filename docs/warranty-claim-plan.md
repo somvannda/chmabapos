@@ -73,7 +73,11 @@ New company/store-scoped table:
 
 1. **File** — at the serial (Serial drawer → "File warranty claim"): checks the
    unit is `sold` and within `customer_warranty_until` (a warning, not a hard
-   block, when expired). Creates the claim `open`.
+   block, when expired). Creates the claim `open`. The claim date defaults to
+   now; a late filing can be dated back up to 7 days (never before the sale,
+   never in the future) so the warranty-cost report shows it in the period it
+   belongs to. A date without a timezone is read as the store's local day, and
+   the change is written to the audit log.
 2. **Decide** — approve or deny. Approval may require a manager per the
    existing approval policy when `cost`/value crosses a threshold.
 3. **Resolve** — one of:

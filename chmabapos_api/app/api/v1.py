@@ -5447,6 +5447,36 @@ async def _load_warranty_claim(db: AsyncSession, claim_id: UUID, store_id: UUID)
     return claim
 
 
+# A late claim is normal - the customer walked in last week and the paperwork is
+# only being keyed now. Rewriting a claim's date months afterwards is an admin
+# correction, not a daily action, and it moves the warranty-cost figure between
+# report periods, so the window stays deliberately short.
+CLAIM_BACKDATE_DAYS = 7
+
+
+def _claim_date(value: datetime | None, serial: ProductSerial, store: Store) -> datetime:
+    """Resolve the claim date, reading a naive value as the store's local day.
+
+    A date-only input (``2026-12-10``) must mean that local day, not midnight
+    UTC: a store west of Greenwich would otherwise report the claim on the day
+    before.
+    """
+    now = now_utc()
+    if value is None:
+        return now
+    if value.tzinfo is None:
+        claimed_at = value.replace(tzinfo=_store_timezone(store)).astimezone(timezone.utc)
+    else:
+        claimed_at = value.astimezone(timezone.utc)
+    if claimed_at > now + timedelta(minutes=5):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="The claim date cannot be in the future")
+    if claimed_at < now - timedelta(days=CLAIM_BACKDATE_DAYS):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"A claim can be dated at most {CLAIM_BACKDATE_DAYS} days back")
+    if serial.sold_at and claimed_at < as_utc(serial.sold_at):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="The claim date cannot be before the unit was sold")
+    return claimed_at
+
+
 @router.post("/warranty-claims", response_model=WarrantyClaimRead, status_code=status.HTTP_201_CREATED, tags=["catalog"])
 async def create_warranty_claim(payload: WarrantyClaimCreateRequest, context: StoreContext = Depends(get_store_context), membership: Membership = warranty_roles, db: AsyncSession = Depends(get_db), _gate: None = Depends(requires_serials_warranty)) -> WarrantyClaimRead:
     serial = (await db.execute(select(ProductSerial).where(ProductSerial.id == payload.serial_id, ProductSerial.company_id == membership.company_id))).scalar_one_or_none()
@@ -5458,10 +5488,15 @@ async def create_warranty_claim(payload: WarrantyClaimCreateRequest, context: St
     customer_id = payload.customer_id
     if customer_id is None and order_id:
         customer_id = await db.scalar(select(Order.customer_id).where(Order.id == order_id))
-    claim = WarrantyClaim(company_id=membership.company_id, store_id=context.store.id, claim_number=await next_document_number(db, store_id=context.store.id, scope="warranty", prefix="WC"), serial_id=serial.id, customer_id=customer_id, order_id=order_id, order_item_id=serial.order_item_id, status="open", issue=payload.issue.strip(), description=(payload.description or "").strip() or None, created_by=context.user.id)
+    claimed_at = _claim_date(payload.claimed_at, serial, context.store)
+    claim = WarrantyClaim(company_id=membership.company_id, store_id=context.store.id, claim_number=await next_document_number(db, store_id=context.store.id, scope="warranty", prefix="WC"), serial_id=serial.id, customer_id=customer_id, order_id=order_id, order_item_id=serial.order_item_id, status="open", issue=payload.issue.strip(), description=(payload.description or "").strip() or None, claimed_at=claimed_at, created_by=context.user.id)
     db.add(claim)
     await db.flush()
     _warranty_event(db, claim, None, "open", "Claim filed", context.user.id)
+    if payload.claimed_at is not None:
+        # A backdated claim moves the warranty-cost figure between report periods,
+        # so the change is recorded even though no money moves.
+        await log_audit(db, membership, context.store.id, "warranty_claim_backdated", "warranty_claim", claim.id, {"claim_number": claim.claim_number, "claimed_at": claimed_at.isoformat()}, context.user)
     claim_id = claim.id
     await db.commit()
     return (await _warranty_claims_read(db, [await _load_warranty_claim(db, claim_id, context.store.id)]))[0]
