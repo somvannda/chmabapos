@@ -1,4 +1,4 @@
-import { Fragment, useState, useEffect } from "react";
+import { Fragment, useCallback, useState, useEffect } from "react";
 import { AlertTriangle, Check, Edit3, Eye, Package, Plus, Search, ShieldCheck, ToggleLeft, ToggleRight, Trash2, Truck, UserPlus, Users, X } from "lucide-react";
 import { api } from "../api";
 import { formatDateTime } from "../lib/dateFormat";
@@ -151,7 +151,7 @@ const purchaseStatusLabel = (status) => (status === "partially_received" ? "part
  * cost each received unit carries. That cost is the basis the margin report
  * freezes onto a sale, so this is where a surprising cost can be traced back to.
  */
-function PurchaseOrderDetailModal({ order, onClose, baseCurrency = "USD", token, storeId }) {
+function PurchaseOrderDetailModal({ order, onClose, baseCurrency = "USD", token, storeId, onChanged, notify }) {
   const items = order.items || [];
   const amount = (value) => formatCurrencyAmount(Number(value) || 0, baseCurrency);
   const { orderedUnits, receivedUnits, orderValue, receivedValue, anyCost, missingCost } = purchaseOrderTotals(items);
@@ -160,27 +160,60 @@ function PurchaseOrderDetailModal({ order, onClose, baseCurrency = "USD", token,
   // cost, supplier, warranty and whether it has since been sold.
   const [serialsByProduct, setSerialsByProduct] = useState({});
   const [serialsLoading, setSerialsLoading] = useState(false);
+  const [costEdit, setCostEdit] = useState(null);
+  const [costDraft, setCostDraft] = useState("");
+  const [costBusy, setCostBusy] = useState(false);
+  const [costError, setCostError] = useState("");
   const productKey = [...new Set(items.map((item) => item.product_id).filter(Boolean))].join("|");
-  useEffect(() => {
+  const loadSerials = useCallback(async () => {
     const productIds = productKey ? productKey.split("|") : [];
-    if (!productIds.length || !token || !storeId) return undefined;
-    let active = true;
+    if (!productIds.length || !token || !storeId) return;
     setSerialsLoading(true);
-    Promise.all(productIds.map(async (productId) => {
+    const entries = await Promise.all(productIds.map(async (productId) => {
       try {
         return [productId, await api.productSerials(token, storeId, productId, { store_id: storeId })];
       } catch {
         // A plan without serial tracking still gets the line-level detail.
         return [productId, []];
       }
-    })).then((entries) => {
-      if (active) setSerialsByProduct(Object.fromEntries(entries));
-    }).finally(() => {
-      if (active) setSerialsLoading(false);
-    });
-    return () => { active = false; };
+    }));
+    setSerialsByProduct(Object.fromEntries(entries));
+    setSerialsLoading(false);
   }, [productKey, token, storeId]);
+  useEffect(() => {
+    loadSerials();
+  }, [loadSerials]);
   const serialsFor = (item) => (serialsByProduct[item.product_id] || []).filter((serial) => String(serial.purchase_order_id || "") === String(order.id) && String(serial.variant_id || "") === String(item.variant_id || ""));
+  const lineKey = (item) => `${item.product_id}|${item.variant_id || "product"}`;
+  const startCost = (item) => {
+    setCostEdit(lineKey(item));
+    setCostDraft(item.unit_cost == null ? "" : String(item.unit_cost));
+    setCostError("");
+  };
+  // A mistyped cost is corrected on the line, not re-keyed per unit: the server
+  // restates the line snapshot, the receipt movement and every unit still on
+  // hand, and leaves already-sold units with the cost their sale was posted at.
+  const saveCost = async (item) => {
+    const value = costDraft.trim();
+    if (value === "" || Number.isNaN(Number(value)) || Number(value) < 0) {
+      setCostError("Enter the corrected unit cost");
+      return;
+    }
+    setCostBusy(true);
+    setCostError("");
+    try {
+      const updated = await api.correctPurchaseLineCost(token, storeId, order.id, { product_id: item.product_id, variant_id: item.variant_id || null, unit_cost: Number(value) });
+      setCostEdit(null);
+      if (updated?.units_sold) notify?.(`Unit cost corrected; ${updated.units_sold} sold unit${updated.units_sold === 1 ? " keeps" : "s keep"} the cost its sale was posted at`);
+      else notify?.("Unit cost corrected");
+      await loadSerials();
+      await onChanged?.(updated);
+    } catch (requestError) {
+      setCostError(requestError.message || "Could not correct the unit cost");
+    } finally {
+      setCostBusy(false);
+    }
+  };
   return <Modal open onClose={onClose} title={order.po_number} description="Ordered lines, received units and the cost they carry." width="max-w-[880px]" dismissOnBackdrop={false}>
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
       <Badge tone={purchaseStatusTone(order.status)}>{purchaseStatusLabel(order.status)}</Badge>
@@ -203,13 +236,23 @@ function PurchaseOrderDetailModal({ order, onClose, baseCurrency = "USD", token,
             const received = Number(item.received_quantity) || 0;
             const costed = hasLineCost(item);
             const units = serialsFor(item);
+            const editing = costEdit === lineKey(item);
             return <Fragment key={`${item.product_id || index}-${index}`}>
               <tr className="border-b border-[#f2f2f5] last:border-0">
                 <td className="px-3 py-3"><p className="text-xs font-extrabold text-[#34353d]">{item.product_name}</p>{item.variant_name && <p className="mt-0.5 text-[10px] text-[#92939d]">{item.variant_name}</p>}</td>
                 <td className="px-3 py-3 text-[11px] text-[#777883]">{item.sku || "—"}</td>
                 <td className="px-3 py-3 text-right text-xs font-semibold text-[#4f5059]">{ordered}</td>
                 <td className="px-3 py-3 text-right text-xs font-semibold"><span className={received >= ordered ? "text-[#4f8b32]" : received > 0 ? "text-[#ad7d1c]" : "text-[#a1a2ab]"}>{received}</span></td>
-                <td className="px-3 py-3 text-right text-xs font-extrabold text-[#34353d]">{costed ? amount(item.unit_cost) : <span className="font-semibold text-[#ad7d1c]">Not recorded</span>}</td>
+                <td className="px-3 py-3 text-right text-xs font-extrabold text-[#34353d]">
+                  {editing ? <span className="inline-flex items-center justify-end gap-1">
+                    <input type="number" min="0" step="0.01" value={costDraft} onChange={(event) => setCostDraft(event.target.value)} autoFocus aria-label={`Corrected unit cost for ${item.product_name}`} className="h-7 w-24 rounded-md border border-[#dfdfe8] px-1.5 text-right text-[11px] outline-none focus:border-[#887bf3]" />
+                    <button type="button" onClick={() => saveCost(item)} disabled={costBusy} className="rounded-md px-1.5 py-0.5 text-[10px] font-bold text-[#2f7d4f] hover:bg-[#eafaf0]">{costBusy ? "Saving..." : "Save"}</button>
+                    <button type="button" onClick={() => setCostEdit(null)} className="rounded-md px-1.5 py-0.5 text-[10px] font-bold text-[#92939d] hover:bg-[#f4f4f7]">Cancel</button>
+                  </span> : <span className="inline-flex items-center justify-end gap-1.5">
+                    {costed ? amount(item.unit_cost) : <span className="font-semibold text-[#ad7d1c]">Not recorded</span>}
+                    {received > 0 && token && storeId && <button type="button" onClick={() => startCost(item)} title="Correct unit cost" className="rounded-md p-1 text-[#aaabb4] transition hover:bg-[#f0eefe] hover:text-[#6957f5]"><Edit3 size={11} /></button>}
+                  </span>}
+                </td>
                 <td className="px-3 py-3 text-right text-xs font-extrabold text-[#34353d]">{receivedLineCost(item) != null && received > 0 ? amount(receivedLineCost(item)) : "—"}</td>
               </tr>
               {units.length > 0 && <tr className="border-b border-[#f2f2f5] bg-[#fcfcfd] last:border-0"><td colSpan="6" className="px-3 pb-3 pt-0">
@@ -233,6 +276,7 @@ function PurchaseOrderDetailModal({ order, onClose, baseCurrency = "USD", token,
         </tbody>
       </table>
     </div>
+    {costError && <p className="mt-3 flex items-start gap-2 rounded-xl border border-[#ffd7d2] bg-[#fff5f3] px-3 py-2.5 text-[11px] leading-5 text-[#c2564b]"><AlertTriangle size={14} className="mt-0.5 shrink-0" /><span>{costError}</span></p>}
     {serialsLoading && <p className="mt-2 text-[11px] text-[#92939d]">Loading received units…</p>}
     {missingCost && <p className="mt-3 flex items-start gap-2 rounded-xl border border-[#ffe9bd] bg-[#fff9ea] px-3 py-2.5 text-[11px] leading-5 text-[#96691b]"><AlertTriangle size={14} className="mt-0.5 shrink-0" /><span>A line has no recorded unit cost. Sales of that unit fall back to the product or variant cost when margin is calculated.</span></p>}
     {order.note && <div className="mt-3 rounded-xl border border-[#e9e9ef] bg-[#fcfcfd] px-3 py-2.5"><p className="text-[10px] font-bold uppercase tracking-wide text-[#a1a2ab]">Note</p><p className="mt-1 text-xs leading-5 text-[#4f5059]">{order.note}</p></div>}
@@ -243,7 +287,7 @@ function PurchaseOrderDetailModal({ order, onClose, baseCurrency = "USD", token,
 function LivePurchasingView({ token, storeId, notify, baseCurrency = "USD" }) {  const [orders, setOrders] = useState([]);
 const [detailOrder, setDetailOrder] = useState(null);
 const [createOpen, setCreateOpen] = useState(false);
-const [confirmAction, setConfirmAction] = useState(null);  const [receiveOrder, setReceiveOrder] = useState(null);  const load = async () => { try { setOrders(await api.purchases(token, storeId)); } catch { /* ignore */ } };  useEffect(() => { load(); }, [token, storeId]);  const performCancel = async () => { const order = confirmAction?.order; if (!order) return; setConfirmAction(null); try { await api.cancelPurchase(token, storeId, order.id); notify(`${order.po_number} cancelled`); await load(); } catch (error) { notify(error.message || "Could not cancel order"); } };const performDelete = async () => { const order = confirmAction?.order; if (!order) return; setConfirmAction(null); try { await api.deletePurchase(token, storeId, order.id); notify(`${order.po_number} deleted`); await load(); } catch (error) { notify(error.message || "Could not delete order"); } };  return <div className="mx-auto max-w-[1460px] p-5 lg:p-8"><div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end"><div><h2 className="text-2xl font-extrabold tracking-[-.05em]">Purchase orders</h2><p className="mt-1 text-sm text-[#898a95]">Order from suppliers and receive stock. Receiving adds the items to inventory.</p></div><Button onClick={() => setCreateOpen(true)}><Plus size={16} /> New purchase order</Button></div><div className="mt-7 grid gap-3 sm:grid-cols-3"><SmallStat label="Open orders" value={orders.filter((order) => order.status === "ordered" || order.status === "partially_received").length} detail="Waiting to be received" icon={Truck} tone="violet" /><SmallStat label="Received" value={orders.filter((order) => order.status === "received").length} detail="Stock added" icon={Package} tone="green" /><SmallStat label="Cancelled" value={orders.filter((order) => order.status === "cancelled").length} detail="Voided orders" icon={X} tone="yellow" /></div><div className="mt-5 rounded-2xl border border-[#e9e9ef] bg-white p-4 sm:p-6"><div className="app-scrollbar overflow-x-auto"><table className="mobile-table w-full border-collapse text-left"><thead><tr className="border-y border-[#f0f0f3] text-[10px] font-bold uppercase tracking-wide text-[#a1a2ab]"><th className="py-3 pl-2 font-bold">Order</th><th className="px-4 py-3 font-bold">Status</th><th className="px-4 py-3 font-bold">Supplier</th><th className="px-4 py-3 font-bold">Items</th><th className="px-4 py-3 font-bold">Created</th><th className="w-28 px-2 py-3 text-right font-bold">Actions</th></tr></thead><tbody>{orders.length === 0 ? <tr><td colSpan="6" className="py-14 text-center text-sm text-[#92939d]">No purchase orders yet. Create your first above.</td></tr> : orders.map((order) => <tr key={order.id} onClick={() => setDetailOrder(order)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setDetailOrder(order); } }} tabIndex={0} title="View purchase order details" className="cursor-pointer border-b border-[#f2f2f5] transition last:border-0 hover:bg-[#fafafd] focus:bg-[#fafafd] focus:outline-none"><td className="py-3.5 pl-2 text-xs font-extrabold text-[#34353d]">{order.po_number}</td><td className="px-4 py-3.5"><Badge tone={order.status === "received" ? "green" : order.status === "cancelled" ? "neutral" : order.status === "partially_received" ? "violet" : "yellow"}>{order.status === "partially_received" ? "part received" : order.status}</Badge></td><td className="px-4 py-3.5 text-xs text-[#777883]">{order.supplier || "—"}</td><td className="px-4 py-3.5 text-xs text-[#777883]">{(order.items || []).map((item, index) => <span key={index} className="mr-1 inline-block rounded-md bg-[#f5f5f8] px-2 py-1 text-[10px]">{item.received_quantity ? `${item.received_quantity}/${item.quantity}` : item.quantity}× {item.product_name}</span>)}</td><td className="px-4 py-3.5 text-xs text-[#92939d]">{formatDateTime(order.created_at)}</td><td className="px-2 py-3.5"><div className="flex items-center justify-end gap-1"><IconButton label="View details" onClick={(event) => { event.stopPropagation(); setDetailOrder(order); }}><Eye size={15} /></IconButton>{order.status === "ordered" || order.status === "partially_received" ? <IconButton label="Receive stock" onClick={(event) => { event.stopPropagation(); setReceiveOrder(order); }}><Truck size={15} /></IconButton> : null}{(order.status === "ordered" || order.status === "partially_received") && <IconButton label="Cancel order" onClick={(event) => { event.stopPropagation(); setConfirmAction({ type: "cancel", order }); }}><X size={15} /></IconButton>}{order.status !== "received" && order.status !== "partially_received" && <IconButton label="Delete order" onClick={(event) => { event.stopPropagation(); setConfirmAction({ type: "delete", order }); }}><Trash2 size={15} /></IconButton>}</div></td></tr>)}</tbody></table></div></div>{receiveOrder && <ReceivePurchaseModal token={token} storeId={storeId} order={receiveOrder} notify={notify} onClose={() => setReceiveOrder(null)} onReceived={async () => { setReceiveOrder(null); await load(); }} />}{createOpen && <PurchaseOrderCreateModal token={token} storeId={storeId} notify={notify} onClose={() => setCreateOpen(false)} onSaved={async () => { setCreateOpen(false); await load(); }} />}{confirmAction && <ConfirmDialog open title={confirmAction.type === "delete" ? `Delete ${confirmAction.order.po_number}?` : `Cancel ${confirmAction.order.po_number}?`} message={confirmAction.type === "delete" ? "This permanently deletes the purchase order." : confirmAction.order.status === "partially_received" ? "Units already received stay in stock; the rest of the order will not be received." : "The order will be marked cancelled and will not receive stock."} confirmLabel={confirmAction.type === "delete" ? "Delete order" : "Cancel order"} onConfirm={confirmAction.type === "delete" ? performDelete : performCancel} onCancel={() => setConfirmAction(null)} />}{detailOrder && <PurchaseOrderDetailModal order={detailOrder} onClose={() => setDetailOrder(null)} baseCurrency={baseCurrency} token={token} storeId={storeId} />}</div>;}
+const [confirmAction, setConfirmAction] = useState(null);  const [receiveOrder, setReceiveOrder] = useState(null);  const load = async () => { try { setOrders(await api.purchases(token, storeId)); } catch { /* ignore */ } };  useEffect(() => { load(); }, [token, storeId]);  const performCancel = async () => { const order = confirmAction?.order; if (!order) return; setConfirmAction(null); try { await api.cancelPurchase(token, storeId, order.id); notify(`${order.po_number} cancelled`); await load(); } catch (error) { notify(error.message || "Could not cancel order"); } };const performDelete = async () => { const order = confirmAction?.order; if (!order) return; setConfirmAction(null); try { await api.deletePurchase(token, storeId, order.id); notify(`${order.po_number} deleted`); await load(); } catch (error) { notify(error.message || "Could not delete order"); } };  return <div className="mx-auto max-w-[1460px] p-5 lg:p-8"><div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end"><div><h2 className="text-2xl font-extrabold tracking-[-.05em]">Purchase orders</h2><p className="mt-1 text-sm text-[#898a95]">Order from suppliers and receive stock. Receiving adds the items to inventory.</p></div><Button onClick={() => setCreateOpen(true)}><Plus size={16} /> New purchase order</Button></div><div className="mt-7 grid gap-3 sm:grid-cols-3"><SmallStat label="Open orders" value={orders.filter((order) => order.status === "ordered" || order.status === "partially_received").length} detail="Waiting to be received" icon={Truck} tone="violet" /><SmallStat label="Received" value={orders.filter((order) => order.status === "received").length} detail="Stock added" icon={Package} tone="green" /><SmallStat label="Cancelled" value={orders.filter((order) => order.status === "cancelled").length} detail="Voided orders" icon={X} tone="yellow" /></div><div className="mt-5 rounded-2xl border border-[#e9e9ef] bg-white p-4 sm:p-6"><div className="app-scrollbar overflow-x-auto"><table className="mobile-table w-full border-collapse text-left"><thead><tr className="border-y border-[#f0f0f3] text-[10px] font-bold uppercase tracking-wide text-[#a1a2ab]"><th className="py-3 pl-2 font-bold">Order</th><th className="px-4 py-3 font-bold">Status</th><th className="px-4 py-3 font-bold">Supplier</th><th className="px-4 py-3 font-bold">Items</th><th className="px-4 py-3 font-bold">Created</th><th className="w-28 px-2 py-3 text-right font-bold">Actions</th></tr></thead><tbody>{orders.length === 0 ? <tr><td colSpan="6" className="py-14 text-center text-sm text-[#92939d]">No purchase orders yet. Create your first above.</td></tr> : orders.map((order) => <tr key={order.id} onClick={() => setDetailOrder(order)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setDetailOrder(order); } }} tabIndex={0} title="View purchase order details" className="cursor-pointer border-b border-[#f2f2f5] transition last:border-0 hover:bg-[#fafafd] focus:bg-[#fafafd] focus:outline-none"><td className="py-3.5 pl-2 text-xs font-extrabold text-[#34353d]">{order.po_number}</td><td className="px-4 py-3.5"><Badge tone={order.status === "received" ? "green" : order.status === "cancelled" ? "neutral" : order.status === "partially_received" ? "violet" : "yellow"}>{order.status === "partially_received" ? "part received" : order.status}</Badge></td><td className="px-4 py-3.5 text-xs text-[#777883]">{order.supplier || "—"}</td><td className="px-4 py-3.5 text-xs text-[#777883]">{(order.items || []).map((item, index) => <span key={index} className="mr-1 inline-block rounded-md bg-[#f5f5f8] px-2 py-1 text-[10px]">{item.received_quantity ? `${item.received_quantity}/${item.quantity}` : item.quantity}× {item.product_name}</span>)}</td><td className="px-4 py-3.5 text-xs text-[#92939d]">{formatDateTime(order.created_at)}</td><td className="px-2 py-3.5"><div className="flex items-center justify-end gap-1"><IconButton label="View details" onClick={(event) => { event.stopPropagation(); setDetailOrder(order); }}><Eye size={15} /></IconButton>{order.status === "ordered" || order.status === "partially_received" ? <IconButton label="Receive stock" onClick={(event) => { event.stopPropagation(); setReceiveOrder(order); }}><Truck size={15} /></IconButton> : null}{(order.status === "ordered" || order.status === "partially_received") && <IconButton label="Cancel order" onClick={(event) => { event.stopPropagation(); setConfirmAction({ type: "cancel", order }); }}><X size={15} /></IconButton>}{order.status !== "received" && order.status !== "partially_received" && <IconButton label="Delete order" onClick={(event) => { event.stopPropagation(); setConfirmAction({ type: "delete", order }); }}><Trash2 size={15} /></IconButton>}</div></td></tr>)}</tbody></table></div></div>{receiveOrder && <ReceivePurchaseModal token={token} storeId={storeId} order={receiveOrder} notify={notify} onClose={() => setReceiveOrder(null)} onReceived={async () => { setReceiveOrder(null); await load(); }} />}{createOpen && <PurchaseOrderCreateModal token={token} storeId={storeId} notify={notify} onClose={() => setCreateOpen(false)} onSaved={async () => { setCreateOpen(false); await load(); }} />}{confirmAction && <ConfirmDialog open title={confirmAction.type === "delete" ? `Delete ${confirmAction.order.po_number}?` : `Cancel ${confirmAction.order.po_number}?`} message={confirmAction.type === "delete" ? "This permanently deletes the purchase order." : confirmAction.order.status === "partially_received" ? "Units already received stay in stock; the rest of the order will not be received." : "The order will be marked cancelled and will not receive stock."} confirmLabel={confirmAction.type === "delete" ? "Delete order" : "Cancel order"} onConfirm={confirmAction.type === "delete" ? performDelete : performCancel} onCancel={() => setConfirmAction(null)} />}{detailOrder && <PurchaseOrderDetailModal order={detailOrder} onClose={() => setDetailOrder(null)} baseCurrency={baseCurrency} token={token} storeId={storeId} notify={notify} onChanged={async (updated) => { if (updated?.id && updated.items) setDetailOrder((current) => (current && current.id === updated.id ? { ...current, status: updated.status, items: updated.items } : current)); await load(); }} />}</div>;}
 
 function SuppliersModal({ onClose, token, notify }) {  const [rows, setRows] = useState([]);
 const [loading, setLoading] = useState(true);
