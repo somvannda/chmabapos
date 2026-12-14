@@ -3982,6 +3982,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/purchases/{purchase_id}/lines/cost": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Correct Purchase Line Cost
+         * @description Restate what one received line actually cost.
+         *
+         *     A cost typed wrong when the order was placed (or received) is the basis the
+         *     margin report freezes onto a sale, so a manager has to be able to fix it.
+         *     This updates the line snapshot, the receipt's stock movement and - for a
+         *     serialized line - every unit still on hand, so the next sale is costed
+         *     correctly. Units already sold keep the cost their sale was posted with:
+         *     rewriting that would restate a completed sale.
+         */
+        patch: operations["correct_purchase_line_cost_api_v1_purchases__purchase_id__lines_cost_patch"];
+        trace?: never;
+    };
     "/api/v1/products/import": {
         parameters: {
             query?: never;
@@ -15277,6 +15304,25 @@ export interface components {
             verticals?: string[];
         };
         /**
+         * PurchaseOrderLineCostRequest
+         * @description Restate the unit cost recorded for one received purchase-order line.
+         *
+         *     The cost frozen at receipt is the basis the margin report puts on a sale, so
+         *     a mistyped figure has to be correctable. The line is identified by its
+         *     product and variant, exactly as the order snapshot stores it.
+         */
+        PurchaseOrderLineCostRequest: {
+            /**
+             * Product Id
+             * Format: uuid
+             */
+            product_id: string;
+            /** Variant Id */
+            variant_id?: string | null;
+            /** Unit Cost */
+            unit_cost: number | string;
+        };
+        /**
          * PurchaseOrderReceiveItem
          * @description How many units of one ordered line arrived, and their serials if needed.
          *
@@ -26471,6 +26517,45 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    correct_purchase_line_cost_api_v1_purchases__purchase_id__lines_cost_patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Store-ID"?: string | null;
+            };
+            path: {
+                purchase_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PurchaseOrderLineCostRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             /** @description Validation Error */

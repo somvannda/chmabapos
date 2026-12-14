@@ -14350,6 +14350,84 @@
         }
       }
     },
+    "/api/v1/purchases/{purchase_id}/lines/cost": {
+      "patch": {
+        "tags": [
+          "purchases"
+        ],
+        "summary": "Correct Purchase Line Cost",
+        "description": "Restate what one received line actually cost.\n\nA cost typed wrong when the order was placed (or received) is the basis the\nmargin report freezes onto a sale, so a manager has to be able to fix it.\nThis updates the line snapshot, the receipt's stock movement and - for a\nserialized line - every unit still on hand, so the next sale is costed\ncorrectly. Units already sold keep the cost their sale was posted with:\nrewriting that would restate a completed sale.",
+        "operationId": "correct_purchase_line_cost_api_v1_purchases__purchase_id__lines_cost_patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "purchase_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Purchase Id"
+            }
+          },
+          {
+            "name": "X-Store-ID",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Store-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PurchaseOrderLineCostRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Correct Purchase Line Cost Api V1 Purchases  Purchase Id  Lines Cost Patch"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/products/import": {
       "post": {
         "tags": [
@@ -45478,6 +45556,47 @@
         },
         "type": "object",
         "title": "PublicStoreDirectoryRead"
+      },
+      "PurchaseOrderLineCostRequest": {
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Product Id"
+          },
+          "variant_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variant Id"
+          },
+          "unit_cost": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,10}|(?=[\\d.]{1,13}0*$)\\d{0,10}\\.\\d{0,2}0*$)"
+              }
+            ],
+            "title": "Unit Cost"
+          }
+        },
+        "type": "object",
+        "required": [
+          "product_id",
+          "unit_cost"
+        ],
+        "title": "PurchaseOrderLineCostRequest",
+        "description": "Restate the unit cost recorded for one received purchase-order line.\n\nThe cost frozen at receipt is the basis the margin report puts on a sale, so\na mistyped figure has to be correctable. The line is identified by its\nproduct and variant, exactly as the order snapshot stores it."
       },
       "PurchaseOrderReceiveItem": {
         "properties": {

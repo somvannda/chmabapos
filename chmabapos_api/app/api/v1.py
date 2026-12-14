@@ -292,6 +292,7 @@ from app.schemas import (
     SupplierPriceInput,
     SupplierPriceRead,
     SupplierPricesSetRequest,
+    PurchaseOrderLineCostRequest,
     PurchaseOrderReceiveItem,
     PurchaseOrderReceiveRequest,
     PasswordResetConfirmRequest,
@@ -13270,6 +13271,53 @@ async def receive_purchase(purchase_id: UUID, payload: PurchaseOrderReceiveReque
     po.received_at = now_utc() if po.status == "received" else None
     await db.commit()
     return {"id": str(po.id), "po_number": po.po_number, "status": po.status, "items": lines}
+
+
+@router.patch("/purchases/{purchase_id}/lines/cost", tags=["purchases"])
+async def correct_purchase_line_cost(purchase_id: UUID, payload: PurchaseOrderLineCostRequest, membership: Membership = purchasing_roles, context: StoreContext = Depends(get_store_context), db: AsyncSession = Depends(get_db)) -> dict:
+    """Restate what one received line actually cost.
+
+    A cost typed wrong when the order was placed (or received) is the basis the
+    margin report freezes onto a sale, so a manager has to be able to fix it.
+    This updates the line snapshot, the receipt's stock movement and - for a
+    serialized line - every unit still on hand, so the next sale is costed
+    correctly. Units already sold keep the cost their sale was posted with:
+    rewriting that would restate a completed sale.
+    """
+    await require_plan_feature(db, context.membership.company_id, "purchasing")
+    po = (await db.execute(select(PurchaseOrder).where(PurchaseOrder.id == purchase_id, PurchaseOrder.store_id == context.store.id).with_for_update())).scalar_one_or_none()
+    if not po:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Purchase order not found")
+    key = (str(payload.product_id), str(payload.variant_id) if payload.variant_id else None)
+    lines = [dict(line) for line in (po.items or [])]
+    line = next((entry for entry in lines if _purchase_line_key(entry) == key), None)
+    if line is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="That line is not on this purchase order")
+    if int(line.get("received_quantity") or 0) <= 0:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Only a line with received units has a cost to correct")
+    product = (await db.execute(select(Product).where(Product.id == payload.product_id, Product.company_id == context.membership.company_id))).scalar_one_or_none()
+    previous_cost = line.get("unit_cost")
+    updated_units = 0
+    sold_units = 0
+    if product is not None and product.track_serials:
+        serials = (await db.execute(select(ProductSerial).where(ProductSerial.purchase_order_id == po.id, ProductSerial.product_id == payload.product_id, ProductSerial.variant_id == payload.variant_id, ProductSerial.store_id == context.store.id))).scalars().all()
+        sold_units = sum(1 for serial in serials if serial.status == "sold")
+        for serial in serials:
+            if serial.status != "sold":
+                serial.cost_price = payload.unit_cost
+                updated_units += 1
+        if updated_units == 0:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Every unit on this line has been sold; its cost is already frozen in those sales")
+    # Weighted-average costing reads the receipt movement, so correcting the line
+    # must correct the layer it left behind or the two figures would disagree.
+    movements = (await db.execute(select(StockMovement).where(StockMovement.store_id == context.store.id, StockMovement.product_id == payload.product_id, StockMovement.variant_id == payload.variant_id, StockMovement.movement_type == "purchase", StockMovement.reference_id == po.po_number))).scalars().all()
+    for movement in movements:
+        movement.unit_cost = payload.unit_cost
+    line["unit_cost"] = str(payload.unit_cost)
+    po.items = lines
+    await log_audit(db, membership, context.store.id, "purchase_cost_corrected", "purchase_order", entity_id=po.id, details={"po_number": po.po_number, "product": product.name if product else line.get("product_name"), "previous_unit_cost": previous_cost, "unit_cost": str(payload.unit_cost), "units_updated": updated_units, "units_sold": sold_units}, user=context.user)
+    await db.commit()
+    return {"id": str(po.id), "po_number": po.po_number, "status": po.status, "items": lines, "units_updated": updated_units, "units_sold": sold_units}
 
 
 @router.get("/products/export.csv", include_in_schema=False, tags=["catalog"])

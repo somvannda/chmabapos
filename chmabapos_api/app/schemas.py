@@ -1780,6 +1780,19 @@ class PurchaseOrderReceiveRequest(BaseModel):
     items: list[PurchaseOrderReceiveItem] = Field(default_factory=list, max_length=200)
 
 
+class PurchaseOrderLineCostRequest(BaseModel):
+    """Restate the unit cost recorded for one received purchase-order line.
+
+    The cost frozen at receipt is the basis the margin report puts on a sale, so
+    a mistyped figure has to be correctable. The line is identified by its
+    product and variant, exactly as the order snapshot stores it.
+    """
+
+    product_id: UUID
+    variant_id: UUID | None = None
+    unit_cost: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
+
+
 class StockTransferItemRequest(BaseModel):
     product_id: UUID
     variant_id: UUID | None = None
