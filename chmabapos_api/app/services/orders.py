@@ -585,6 +585,7 @@ async def complete_order(db: AsyncSession, order_id: UUID, approved_at: datetime
             # The customer warranty clock starts at the moment of sale, not at
             # the moment the unit was received from the supplier.
             serial.sold_at = completed_at
+            serial.warranty_anchor_at = completed_at
             if serial.customer_warranty_months:
                 serial.customer_warranty_until = add_months(completed_at, serial.customer_warranty_months)
         # Snapshot the unit grade onto the line when every sold serial agrees on

@@ -673,6 +673,11 @@ class ProductSerial(Base):
     # unit is actually sold (``sold_at``).
     customer_warranty_months: Mapped[int | None] = mapped_column(Integer, nullable=True)
     customer_warranty_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Which date anchors the customer term. A replacement unit sold by a warranty
+    # claim can be anchored on the exchange instead of the original purchase, so
+    # a later edit of the months never silently re-anchors the clock. Null means
+    # the ordinary sale date (``sold_at``).
+    warranty_anchor_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     sold_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # Per-unit condition for used / refurbished electronics. All nullable: serials
     # that pre-date this field, and non-electronics verticals, stay unassessed.
@@ -811,6 +816,15 @@ class WarrantyClaim(Base):
     claimed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # The day the customer actually walked out with the replacement unit. It is
+    # not a sale date: the sale stays anchored on the original ``sold_at``.
+    exchanged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # How the replacement's warranty was derived: ``carry_over`` keeps the
+    # original expiry, ``reset`` starts a fresh term at ``exchanged_at``.
+    warranty_policy: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    # Snapshot of the term granted, so the claim document stands on its own even
+    # if the replacement unit is later resold and re-dated.
+    warranty_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     decided_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
 

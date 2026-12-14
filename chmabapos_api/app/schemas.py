@@ -1493,8 +1493,19 @@ class WarrantyClaimResolveRequest(BaseModel):
     resolution: Literal["repair", "replace", "refund", "deny"]
     note: str | None = Field(default=None, max_length=1000)
     cost: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)
-    replacement_serial_number: str | None = Field(default=None, max_length=120)
-    replacement_imei: str | None = Field(default=None, max_length=40)
+    # A replacement is an existing unit of the same product and variant, taken
+    # out of stock. It is never a new serial number typed by hand: that minted a
+    # second unit whose stock and purchase provenance did not exist.
+    replacement_serial_id: UUID | None = None
+    # How the replacement's warranty is derived, and the term a ``reset`` uses.
+    warranty_policy: Literal["carry_over", "reset"] | None = None
+    warranty_months: int | None = Field(default=None, ge=0, le=1200)
+    # The day the customer actually collected the replacement. Defaults to now;
+    # it can be set back to when the swap really happened.
+    exchanged_at: datetime | None = None
+    # What the returned unit becomes. A faulty unit must never go back on the
+    # shelf, so the default is the non-sellable bucket.
+    returned_unit_status: Literal["defective", "returned"] = "defective"
     refund_id: UUID | None = None
 
 
@@ -1513,6 +1524,12 @@ class WarrantyClaimRead(APIModel):
     claim_number: str
     serial_id: UUID
     serial_number: str | None = None
+    # The claimed unit's product/variant, so the client can offer only units of
+    # the same product as a replacement.
+    product_id: UUID | None = None
+    variant_id: UUID | None = None
+    product_name: str | None = None
+    variant_name: str | None = None
     customer_id: UUID | None = None
     order_id: UUID | None = None
     status: str
@@ -1521,6 +1538,10 @@ class WarrantyClaimRead(APIModel):
     description: str | None = None
     cost: Decimal | None = None
     replacement_serial_id: UUID | None = None
+    replacement_serial_number: str | None = None
+    exchanged_at: datetime | None = None
+    warranty_policy: str | None = None
+    warranty_until: datetime | None = None
     refund_id: UUID | None = None
     service_ticket_id: UUID | None = None
     claimed_at: datetime
