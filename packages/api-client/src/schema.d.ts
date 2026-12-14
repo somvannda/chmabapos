@@ -18383,6 +18383,14 @@ export interface components {
             serial_id: string;
             /** Serial Number */
             serial_number?: string | null;
+            /** Product Id */
+            product_id?: string | null;
+            /** Variant Id */
+            variant_id?: string | null;
+            /** Product Name */
+            product_name?: string | null;
+            /** Variant Name */
+            variant_name?: string | null;
             /** Customer Id */
             customer_id?: string | null;
             /** Order Id */
@@ -18399,6 +18407,14 @@ export interface components {
             cost?: string | null;
             /** Replacement Serial Id */
             replacement_serial_id?: string | null;
+            /** Replacement Serial Number */
+            replacement_serial_number?: string | null;
+            /** Exchanged At */
+            exchanged_at?: string | null;
+            /** Warranty Policy */
+            warranty_policy?: string | null;
+            /** Warranty Until */
+            warranty_until?: string | null;
             /** Refund Id */
             refund_id?: string | null;
             /** Service Ticket Id */
@@ -18426,10 +18442,20 @@ export interface components {
             note?: string | null;
             /** Cost */
             cost?: number | string | null;
-            /** Replacement Serial Number */
-            replacement_serial_number?: string | null;
-            /** Replacement Imei */
-            replacement_imei?: string | null;
+            /** Replacement Serial Id */
+            replacement_serial_id?: string | null;
+            /** Warranty Policy */
+            warranty_policy?: ("carry_over" | "reset") | null;
+            /** Warranty Months */
+            warranty_months?: number | null;
+            /** Exchanged At */
+            exchanged_at?: string | null;
+            /**
+             * Returned Unit Status
+             * @default defective
+             * @enum {string}
+             */
+            returned_unit_status: "defective" | "returned";
             /** Refund Id */
             refund_id?: string | null;
         };

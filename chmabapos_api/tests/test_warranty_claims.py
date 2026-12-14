@@ -61,10 +61,10 @@ async def test_warranty_claim_repair_lifecycle() -> None:
             resolved = await client.post(f"/api/v1/warranty-claims/{body['id']}/resolve", headers=store_headers, json={"resolution": "repair", "cost": "25.00", "note": "Battery replaced"})
             assert resolved.status_code == 200, resolved.text
             final = resolved.json()
-            assert final["status"] == "closed"
+            assert final["status"] == "repaired"
             assert final["resolution"] == "repair"
             assert final["service_ticket_id"]
-            assert [event["to_status"] for event in final["events"]] == ["open", "approved", "closed"]
+            assert [event["to_status"] for event in final["events"]] == ["open", "approved", "repaired"]
     finally:
         await cleanup_company(company_id, [email] if email else [])
 

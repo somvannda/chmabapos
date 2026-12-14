@@ -54233,6 +54233,52 @@
             ],
             "title": "Serial Number"
           },
+          "product_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Id"
+          },
+          "variant_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variant Id"
+          },
+          "product_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Name"
+          },
+          "variant_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variant Name"
+          },
           "customer_id": {
             "anyOf": [
               {
@@ -54310,6 +54356,52 @@
               }
             ],
             "title": "Replacement Serial Id"
+          },
+          "replacement_serial_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replacement Serial Number"
+          },
+          "exchanged_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exchanged At"
+          },
+          "warranty_policy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warranty Policy"
+          },
+          "warranty_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warranty Until"
           },
           "refund_id": {
             "anyOf": [
@@ -54424,29 +54516,66 @@
             ],
             "title": "Cost"
           },
-          "replacement_serial_number": {
+          "replacement_serial_id": {
             "anyOf": [
               {
                 "type": "string",
-                "maxLength": 120
+                "format": "uuid"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Replacement Serial Number"
+            "title": "Replacement Serial Id"
           },
-          "replacement_imei": {
+          "warranty_policy": {
             "anyOf": [
               {
                 "type": "string",
-                "maxLength": 40
+                "enum": [
+                  "carry_over",
+                  "reset"
+                ]
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Replacement Imei"
+            "title": "Warranty Policy"
+          },
+          "warranty_months": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1200.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warranty Months"
+          },
+          "exchanged_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exchanged At"
+          },
+          "returned_unit_status": {
+            "type": "string",
+            "enum": [
+              "defective",
+              "returned"
+            ],
+            "title": "Returned Unit Status",
+            "default": "defective"
           },
           "refund_id": {
             "anyOf": [

@@ -5374,13 +5374,39 @@ async def void_trade_in(trade_in_id: UUID, context: StoreContext = Depends(get_s
     return trade_in_read(trade_in, product_name or "")
 
 
-def warranty_claim_read(claim: WarrantyClaim, serial_number: str | None = None) -> WarrantyClaimRead:
+async def _serial_infos(db: AsyncSession, ids: set[UUID]) -> dict[UUID, tuple[ProductSerial, str | None, str | None]]:
+    """Serial rows with their product/variant names, keyed by serial id.
+
+    A claim payload needs the claimed unit *and* the replacement unit that took
+    its place; loading both in one query keeps the claim list from turning into
+    two extra queries per row.
+    """
+    if not ids:
+        return {}
+    rows = (
+        await db.execute(
+            select(ProductSerial, Product.name, ProductVariant.name)
+            .join(Product, Product.id == ProductSerial.product_id)
+            .outerjoin(ProductVariant, ProductVariant.id == ProductSerial.variant_id)
+            .where(ProductSerial.id.in_(ids))
+        )
+    ).all()
+    return {serial.id: (serial, product_name, variant_name) for serial, product_name, variant_name in rows}
+
+
+def warranty_claim_read(claim: WarrantyClaim, infos: dict[UUID, tuple[ProductSerial, str | None, str | None]]) -> WarrantyClaimRead:
+    serial, product_name, variant_name = infos.get(claim.serial_id, (None, None, None))
+    replacement = infos.get(claim.replacement_serial_id) if claim.replacement_serial_id else None
     return WarrantyClaimRead(
         id=claim.id,
         store_id=claim.store_id,
         claim_number=claim.claim_number,
         serial_id=claim.serial_id,
-        serial_number=serial_number,
+        serial_number=serial.serial_number if serial else None,
+        product_id=serial.product_id if serial else None,
+        variant_id=serial.variant_id if serial else None,
+        product_name=product_name,
+        variant_name=variant_name,
         customer_id=claim.customer_id,
         order_id=claim.order_id,
         status=claim.status,
@@ -5389,6 +5415,10 @@ def warranty_claim_read(claim: WarrantyClaim, serial_number: str | None = None) 
         description=claim.description,
         cost=claim.cost,
         replacement_serial_id=claim.replacement_serial_id,
+        replacement_serial_number=replacement[0].serial_number if replacement else None,
+        exchanged_at=claim.exchanged_at,
+        warranty_policy=claim.warranty_policy,
+        warranty_until=claim.warranty_until,
         refund_id=claim.refund_id,
         service_ticket_id=claim.service_ticket_id,
         claimed_at=claim.claimed_at,
@@ -5396,6 +5426,12 @@ def warranty_claim_read(claim: WarrantyClaim, serial_number: str | None = None) 
         resolved_at=claim.resolved_at,
         events=[WarrantyClaimEventRead.model_validate(event) for event in sorted(claim.events, key=lambda row: row.created_at)],
     )
+
+
+async def _warranty_claims_read(db: AsyncSession, claims: list[WarrantyClaim]) -> list[WarrantyClaimRead]:
+    ids = {value for claim in claims for value in (claim.serial_id, claim.replacement_serial_id) if value}
+    infos = await _serial_infos(db, ids)
+    return [warranty_claim_read(claim, infos) for claim in claims]
 
 
 def _warranty_event(db: AsyncSession, claim: WarrantyClaim, from_status: str | None, to_status: str, note: str | None, actor_id: UUID | None) -> None:
@@ -5427,22 +5463,20 @@ async def create_warranty_claim(payload: WarrantyClaimCreateRequest, context: St
     await db.flush()
     _warranty_event(db, claim, None, "open", "Claim filed", context.user.id)
     claim_id = claim.id
-    serial_number = serial.serial_number
     await db.commit()
-    return warranty_claim_read(await _load_warranty_claim(db, claim_id, context.store.id), serial_number)
+    return (await _warranty_claims_read(db, [await _load_warranty_claim(db, claim_id, context.store.id)]))[0]
 
 
 @router.get("/warranty-claims", response_model=list[WarrantyClaimRead], tags=["catalog"])
 async def list_warranty_claims(context: StoreContext = Depends(get_store_context), db: AsyncSession = Depends(get_db), _gate: None = Depends(requires_serials_warranty)) -> list[WarrantyClaimRead]:
-    rows = (await db.execute(select(WarrantyClaim, ProductSerial.serial_number).join(ProductSerial, ProductSerial.id == WarrantyClaim.serial_id).where(WarrantyClaim.store_id == context.store.id).options(selectinload(WarrantyClaim.events)).order_by(WarrantyClaim.claimed_at.desc()))).all()
-    return [warranty_claim_read(claim, serial_number) for claim, serial_number in rows]
+    claims = (await db.execute(select(WarrantyClaim).where(WarrantyClaim.store_id == context.store.id).options(selectinload(WarrantyClaim.events)).order_by(WarrantyClaim.claimed_at.desc()))).scalars().all()
+    return await _warranty_claims_read(db, list(claims))
 
 
 @router.get("/warranty-claims/{claim_id}", response_model=WarrantyClaimRead, tags=["catalog"])
 async def get_warranty_claim(claim_id: UUID, context: StoreContext = Depends(get_store_context), db: AsyncSession = Depends(get_db), _gate: None = Depends(requires_serials_warranty)) -> WarrantyClaimRead:
     claim = await _load_warranty_claim(db, claim_id, context.store.id)
-    serial_number = await db.scalar(select(ProductSerial.serial_number).where(ProductSerial.id == claim.serial_id))
-    return warranty_claim_read(claim, serial_number)
+    return (await _warranty_claims_read(db, [claim]))[0]
 
 
 @router.post("/warranty-claims/{claim_id}/decide", response_model=WarrantyClaimRead, tags=["catalog"])
@@ -5462,10 +5496,8 @@ async def decide_warranty_claim(claim_id: UUID, payload: WarrantyClaimDecideRequ
         claim.resolved_at = utcnow()
         _warranty_event(db, claim, "open", "denied", payload.note or "Denied", context.user.id)
     claim_id = claim.id
-    serial_id = claim.serial_id
     await db.commit()
-    serial_number = await db.scalar(select(ProductSerial.serial_number).where(ProductSerial.id == serial_id))
-    return warranty_claim_read(await _load_warranty_claim(db, claim_id, context.store.id), serial_number)
+    return (await _warranty_claims_read(db, [await _load_warranty_claim(db, claim_id, context.store.id)]))[0]
 
 
 @router.post("/warranty-claims/{claim_id}/resolve", response_model=WarrantyClaimRead, tags=["catalog"])
@@ -5474,32 +5506,122 @@ async def resolve_warranty_claim(claim_id: UUID, payload: WarrantyClaimResolveRe
     if claim.status not in ("open", "approved"):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Claim is not open for resolution")
     previous = claim.status
+    resolved_at = utcnow()
+    original = (await db.execute(select(ProductSerial).where(ProductSerial.id == claim.serial_id).with_for_update())).scalar_one_or_none()
+    if original is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="The claimed unit no longer exists")
+    # Any resolution that moves units is recorded with the swap date, so the
+    # warranty document and the report period both describe the real event.
+    exchanged_at = as_utc(payload.exchanged_at)
+    if payload.exchanged_at is not None:
+        if exchanged_at > now_utc() + timedelta(minutes=5):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="The exchange date cannot be in the future")
+        if original.sold_at and exchanged_at < original.sold_at:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="The exchange cannot predate the original sale")
+
     if payload.resolution == "repair":
-        ticket = SerialServiceTicket(company_id=claim.company_id, serial_id=claim.serial_id, store_id=context.store.id, ticket_type="repair", status="resolved", summary=claim.issue[:180], description=payload.note, cost=payload.cost, created_by=context.user.id, resolved_at=utcnow())
+        ticket = SerialServiceTicket(company_id=claim.company_id, serial_id=claim.serial_id, store_id=context.store.id, ticket_type="repair", status="resolved", summary=claim.issue[:180], description=payload.note, cost=payload.cost, created_by=context.user.id, resolved_at=resolved_at)
         db.add(ticket)
         await db.flush()
         claim.service_ticket_id = ticket.id
         claim.cost = payload.cost
+        claim.status = "repaired"
+        note = payload.note or "Resolved: repair"
     elif payload.resolution == "replace":
-        serial = (await db.execute(select(ProductSerial).where(ProductSerial.id == claim.serial_id))).scalar_one_or_none()
-        if not payload.replacement_serial_number:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Provide the replacement serial number")
-        replacement = ProductSerial(company_id=claim.company_id, product_id=serial.product_id, variant_id=serial.variant_id, store_id=context.store.id, serial_number=payload.replacement_serial_number.strip(), imei=(payload.replacement_imei or "").strip() or None, status="sold", cost_price=serial.cost_price, condition_grade=serial.condition_grade, customer_warranty_months=serial.customer_warranty_months, customer_warranty_until=serial.customer_warranty_until, sold_at=utcnow())
-        db.add(replacement)
-        await db.flush()
+        replacement, policy = await _consume_replacement_unit(db, claim, original, payload, store_id=context.store.id, user_id=context.user.id, exchanged_at=exchanged_at)
         claim.replacement_serial_id = replacement.id
-        claim.cost = payload.cost
+        claim.exchanged_at = exchanged_at
+        claim.warranty_policy = policy
+        claim.warranty_until = replacement.customer_warranty_until
+        # The shop bears the replacement machine's cost unless a supplier credit
+        # or an explicit override says otherwise.
+        claim.cost = payload.cost if payload.cost is not None else replacement.cost_price
+        claim.status = "replaced"
+        note = payload.note or f"Resolved: replaced with {replacement.serial_number} ({policy.replace('_', ' ')})"
     elif payload.resolution == "refund":
-        claim.refund_id = payload.refund_id
-    claim.status = "denied" if payload.resolution == "deny" else "closed"
+        if payload.refund_id is None:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Record the refund on the order first, then link it to the claim")
+        refund = (await db.execute(select(Refund).where(Refund.id == payload.refund_id, Refund.store_id == context.store.id))).scalar_one_or_none()
+        if refund is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Refund not found")
+        if claim.order_id and refund.order_id != claim.order_id:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="That refund belongs to a different order")
+        claim.refund_id = refund.id
+        claim.cost = payload.cost
+        claim.status = "refunded"
+        note = payload.note or "Resolved: refunded"
+    elif payload.resolution == "deny":
+        claim.cost = None
+        claim.status = "denied"
+        note = payload.note or "Denied"
+    else:  # pragma: no cover - the schema limits the values
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Unsupported resolution")
     claim.resolution = payload.resolution
-    claim.resolved_at = utcnow()
-    _warranty_event(db, claim, previous, claim.status, payload.note or f"Resolved: {payload.resolution}", context.user.id)
+    claim.resolved_at = resolved_at
+    _warranty_event(db, claim, previous, claim.status, note, context.user.id)
     claim_id = claim.id
-    serial_id = claim.serial_id
     await db.commit()
-    serial_number = await db.scalar(select(ProductSerial.serial_number).where(ProductSerial.id == serial_id))
-    return warranty_claim_read(await _load_warranty_claim(db, claim_id, context.store.id), serial_number)
+    return (await _warranty_claims_read(db, [await _load_warranty_claim(db, claim_id, context.store.id)]))[0]
+
+
+async def _consume_replacement_unit(db: AsyncSession, claim: WarrantyClaim, original: ProductSerial, payload: WarrantyClaimResolveRequest, *, store_id: UUID, user_id: UUID, exchanged_at: datetime) -> tuple[ProductSerial, str]:
+    """Turn an in-stock unit into the customer's replacement.
+
+    The replacement is never a new serial number typed by hand: it must already
+    exist in stock as the same product and variant, so the shelf count, the
+    purchase cost and the supplier trail all stay true. The returned unit is
+    parked in a non-sellable bucket and the claim keeps the pairing.
+    """
+    if payload.replacement_serial_id is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Choose the replacement unit from stock")
+    replacement = (await db.execute(select(ProductSerial).where(ProductSerial.id == payload.replacement_serial_id, ProductSerial.company_id == claim.company_id).with_for_update())).scalar_one_or_none()
+    if replacement is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Replacement unit not found")
+    if replacement.id == original.id:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="A unit cannot replace itself")
+    if replacement.product_id != original.product_id or replacement.variant_id != original.variant_id:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="The replacement must be the same product and variant as the claimed unit")
+    if replacement.status != "in_stock":
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="That unit is no longer in stock")
+    if replacement.store_id not in (None, store_id):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="That unit belongs to another store")
+    product = (await db.execute(select(Product).where(Product.id == replacement.product_id))).scalar_one_or_none()
+    if product is None:  # pragma: no cover - the FK guarantees the product
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="The replacement unit's product no longer exists")
+
+    policy = payload.warranty_policy or "carry_over"
+    if policy == "reset":
+        months = payload.warranty_months or replacement.customer_warranty_months or original.customer_warranty_months
+        if not months:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Choose a warranty term in months for the reset replacement")
+        anchor_at = exchanged_at
+        until = add_months(anchor_at, months)
+    else:
+        months = original.customer_warranty_months
+        anchor_at = original.warranty_anchor_at or original.sold_at or exchanged_at
+        until = original.customer_warranty_until
+        if until is None and months:
+            until = add_months(anchor_at, months)
+        if until is not None and until <= exchanged_at:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="The original warranty has already expired; resolve as a reset replacement or a refund instead")
+
+    # The machine leaves the shelf: draw the balance down and record why.
+    await adjust_serial_stock(db, replacement.store_id or store_id, product, replacement.variant_id, -1, "warranty_replacement", "warranty_out", user_id, unit_cost=replacement.cost_price)
+    replacement.status = "sold"
+    # The customer's ownership continues from the original purchase: the swap is
+    # not a second sale and must not restart the clock by itself.
+    replacement.sold_at = original.sold_at or exchanged_at
+    replacement.order_item_id = original.order_item_id
+    replacement.customer_warranty_months = months
+    replacement.warranty_anchor_at = anchor_at
+    replacement.customer_warranty_until = until
+
+    # The returned unit comes back to the shop, never to the sellable shelf.
+    original.status = payload.returned_unit_status
+    original.sold_at = None
+    original.warranty_anchor_at = None
+    original.customer_warranty_until = None
+    return replacement, policy
 
 
 async def _public_merchant_payment_context(db: AsyncSession, store: Store, currency: str = "USD") -> tuple[str | None, str | None, str]:
@@ -6867,8 +6989,12 @@ async def update_product_serial(serial_id: UUID, payload: ProductSerialUpdateReq
         serial.supplier_warranty_until = add_months(anchor, payload.supplier_warranty_months) if payload.supplier_warranty_months else None
     if payload.customer_warranty_months is not None:
         serial.customer_warranty_months = payload.customer_warranty_months
-        if serial.sold_at and payload.customer_warranty_months:
-            serial.customer_warranty_until = add_months(serial.sold_at, payload.customer_warranty_months)
+        # Re-anchor on the date the term actually started. An exchange-anchored
+        # replacement must not silently drift back to the purchase date (or to
+        # today) when its months are edited later.
+        anchor = serial.warranty_anchor_at or serial.sold_at
+        if serial.sold_at and anchor and payload.customer_warranty_months:
+            serial.customer_warranty_until = add_months(anchor, payload.customer_warranty_months)
         else:
             serial.customer_warranty_until = None
     condition_changed = False
