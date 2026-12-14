@@ -18331,6 +18331,8 @@ export interface components {
             description?: string | null;
             /** Customer Id */
             customer_id?: string | null;
+            /** Claimed At */
+            claimed_at?: string | null;
         };
         /** WarrantyClaimDecideRequest */
         WarrantyClaimDecideRequest: {
