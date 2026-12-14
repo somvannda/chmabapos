@@ -8311,6 +8311,7 @@ def order_read(order: Order) -> OrderRead:
         delivered_at=order.delivered_at,
         created_at=order.created_at,
         paid_at=order.paid_at,
+        recorded_at=order.recorded_at,
         refunded_amount=sum((refund.total for refund in order.refunds), Decimal("0.00")),
         customer=CustomerBriefRead(id=order.customer.id, name=order.customer.name, phone=order.customer.phone, email=order.customer.email) if order.customer else None,
         items=[{"id": item.id, "product_id": item.product_id, "variant_id": item.variant_id, "variant_name": item.variant_name, "attributes": item.attributes, "modifiers": item.modifiers, "serials": [serial.serial_number for serial in item.serials], "condition_grade": item.condition_grade, "product_name": item.product_name, "sku": item.sku, "unit_price": item.unit_price, "quantity": item.quantity, "line_total": item.line_total, "combo_id": item.combo_id, "combo_name": item.combo_name, "combo_components": item.combo_components, "seat": item.seat, "course": item.course} for item in order.items],
@@ -8332,6 +8333,36 @@ async def order_by_id(db: AsyncSession, order_id: UUID, *, for_update: bool = Fa
     if not order:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
     return order
+
+
+# A missed sale is usually keyed the next working day; anything older is a data
+# correction, and backdating moves revenue between tax periods.
+SALE_BACKDATE_DAYS = 3
+
+
+async def _backdated_sale_at(payload: OrderCreateRequest, context: StoreContext, db: AsyncSession) -> datetime | None:
+    """Resolve ``sale_date`` into the instant the sale should carry.
+
+    The time of day is kept so the sale sits inside the trading day rather than
+    at midnight, which can fall outside a same-day report window in some
+    timezones.
+    """
+    if payload.sale_date is None:
+        return None
+    permitted = context.membership.role in ("owner", "manager")
+    if not permitted:
+        permitted = "sales.backdate" in set(await member_permissions(db, context.membership))
+    if not permitted:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Your role cannot backdate a sale")
+    if not (payload.backdate_reason or "").strip():
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Give a reason for the backdated sale")
+    tz = _store_timezone(context.store)
+    today = datetime.now(tz).date()
+    if payload.sale_date > today:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="A sale cannot be dated in the future")
+    if payload.sale_date < today - timedelta(days=SALE_BACKDATE_DAYS):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"A sale can be dated at most {SALE_BACKDATE_DAYS} days back")
+    return datetime.combine(payload.sale_date, datetime.now(tz).timetz()).astimezone(timezone.utc)
 
 
 @router.post("/orders", response_model=OrderRead, status_code=status.HTTP_201_CREATED, tags=["orders"])
@@ -8594,6 +8625,12 @@ async def create_order(payload: OrderCreateRequest, context: StoreContext = Depe
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Payment method or tenders are required")
 
     has_khqr = any(tender.method == "khqr" for tender in tender_specs)
+    # A backdated sale must have settled in full now: a QR payment happens when
+    # the provider says so, so it cannot be dated by hand. Validate before the
+    # provider is contacted, so the caller gets the real reason.
+    sale_at = await _backdated_sale_at(payload, context, db)
+    if sale_at is not None and has_khqr:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Only a sale paid in full now can be backdated")
     if has_khqr:
         await require_plan_feature(db, context.membership.company_id, "khqr_payments")
     pos_currency = (context.store.currency_code or "USD").upper()
@@ -8647,6 +8684,10 @@ async def create_order(payload: OrderCreateRequest, context: StoreContext = Depe
     # a pickup date with the full total is an ordinary prepaid sale.
     is_reservation = pickup_at is not None and tendered_base < total
     hold_stock = bool(is_reservation and payload.hold_stock)
+    # A deposit is collected later, so it cannot carry a date the money did not
+    # follow either.
+    if sale_at is not None and is_reservation:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Only a sale paid in full now can be backdated")
     if is_reservation:
         if tendered_base <= 0:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="A reservation needs a deposit")
@@ -8757,7 +8798,11 @@ async def create_order(payload: OrderCreateRequest, context: StoreContext = Depe
     elif not has_khqr:
         db.add(Payment(order_id=order.id, provider=payment_method, status="paid", amount=total, currency_code=order.currency_code, reference_id=order.order_number, provider_metadata=split_breakdown, approved_at=now_utc()))
         await db.flush()
-        await complete_order(db, order.id)
+        await complete_order(db, order.id, completed_at_override=sale_at)
+        if sale_at is not None:
+            # A backdated sale moves revenue between report periods, so the
+            # correction is recorded even though the cash is real.
+            await log_audit(db, context.membership, context.store.id, "sale_backdated", "order", order.id, {"order_number": order.order_number, "sale_date": payload.sale_date.isoformat(), "reason": (payload.backdate_reason or "").strip()}, context.user)
     else:
         # Split or full KHQR: settle any cash/trade-in part immediately and let
         # the QR settle asynchronously. The webhook/reconcile completes the order
@@ -12951,7 +12996,7 @@ def shift_read(shift: Shift, cashier_name: str | None = None) -> ShiftRead:
 async def apply_shift_totals(db: AsyncSession, shift: Shift, end_at: datetime) -> None:
     # Include fully refunded orders: their cash came in during the shift, and the
     # matching refund is subtracted below, so both sides must be counted.
-    orders = (await db.execute(select(Order).where(Order.store_id == shift.store_id, Order.created_by == shift.user_id, Order.status.in_(["paid", "refunded"]), Order.paid_at >= shift.opened_at, Order.paid_at < end_at).options(selectinload(Order.tenders)))).scalars().unique().all()
+    orders = (await db.execute(select(Order).where(Order.store_id == shift.store_id, Order.created_by == shift.user_id, Order.status.in_(["paid", "refunded"]), func.coalesce(Order.recorded_at, Order.paid_at) >= shift.opened_at, func.coalesce(Order.recorded_at, Order.paid_at) < end_at).options(selectinload(Order.tenders)))).scalars().unique().all()
     sales_total = sum((order.total for order in orders), Decimal("0.00"))
     cash_received = sum((tender.base_amount for order in orders for tender in order.tenders if tender.kind == "payment" and tender.method == "cash"), Decimal("0.00"))
     refund_rows = (await db.execute(select(Refund).where(Refund.store_id == shift.store_id, Refund.created_by == shift.user_id, Refund.created_at >= shift.opened_at, Refund.created_at < end_at))).scalars().all()

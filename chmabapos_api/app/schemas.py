@@ -2066,6 +2066,12 @@ class OrderCreateRequest(BaseModel):
     pickup_at: datetime | None = None
     pickup_note: str | None = Field(default=None, max_length=500)
     hold_stock: bool = True
+    # A sale that happened earlier but is only being keyed now (power cut, offline
+    # till). Only a sale paid in full immediately can be backdated; the reason is
+    # required and the whole thing is audited. Reports use the sale date, shifts
+    # still see the cash in the drawer that took it.
+    sale_date: date | None = None
+    backdate_reason: str | None = Field(default=None, max_length=255)
 
     @field_validator("items")
     @classmethod
@@ -2219,6 +2225,9 @@ class OrderRead(APIModel):
     delivered_at: datetime | None = None
     created_at: datetime
     paid_at: datetime | None
+    # When the sale was keyed in, which is what a shift reconciles against. It
+    # differs from ``paid_at`` only on a backdated sale.
+    recorded_at: datetime | None = None
     refunded_amount: Decimal = Decimal("0.00")
     customer: CustomerBriefRead | None = None
     items: list[OrderItemRead]

@@ -43182,6 +43182,30 @@
             "type": "boolean",
             "title": "Hold Stock",
             "default": true
+          },
+          "sale_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sale Date"
+          },
+          "backdate_reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backdate Reason"
           }
         },
         "type": "object",
@@ -43747,6 +43771,18 @@
               }
             ],
             "title": "Paid At"
+          },
+          "recorded_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recorded At"
           },
           "refunded_amount": {
             "type": "string",

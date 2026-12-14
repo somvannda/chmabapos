@@ -1049,6 +1049,10 @@ class Order(Base):
     delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # When the sale was actually keyed in. ``paid_at`` is the business date of the
+    # sale and can be backdated, so a shift reconciles against this one instead:
+    # a sale dated last Friday still belongs in the drawer that took the cash.
+    recorded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     customer: Mapped[Customer | None] = relationship()
     items: Mapped[list[OrderItem]] = relationship(back_populates="order", cascade="all, delete-orphan")
