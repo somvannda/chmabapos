@@ -1,8 +1,8 @@
 # Warranty-claim lifecycle
 
-Status: Implemented — file → decide → resolve (repair/replace/refund) shipped with an event log and cost reporting (#408/#411/#413).
+Status: Implemented — file → decide → resolve (repair/replace/refund) shipped with an event log and cost reporting (#408/#411/#413). Replacement integrity (an exchange, not a second sale) shipped 2026-12-14.
 Owners: Engineering
-Scope: design only — no code changes in this document's PR.
+Scope: design + the replacement-integrity follow-up; the phases below remain.
 
 Related: `docs/capabilities-and-gaps.md` (G8), `docs/serial-condition-report.md`,
 `chmabapos_api/app/models.py` (`ProductSerial`, `SerialServiceTicket`,
@@ -51,11 +51,14 @@ New company/store-scoped table:
 - `serial_id` (FK `product_serials`) — the unit under claim
 - `customer_id` (nullable FK) — snapshotted from the serial's sale
 - `order_id` / `order_item_id` (nullable FKs) — the original sale
-- `status` — `open | approved | denied | in_repair | replaced | refunded | closed`
+- `status` — `open | approved | denied | repaired | replaced | refunded`
 - `resolution` — `repair | replace | refund | deny` (set at decision time)
 - `issue` (short summary), `description` (Text)
-- `claimed_at`, `decided_at`, `resolved_at` (nullable)
-- `cost` (`Numeric(12,2)`, nullable) — repair/replacement cost borne by the shop
+- `claimed_at`, `decided_at`, `resolved_at`, `exchanged_at` (nullable)
+- `cost` (`Numeric(12,2)`, nullable) — repair/replacement cost borne by the shop;
+  a replacement defaults to the replacement unit's own cost
+- `warranty_policy` — `carry_over | reset`; `warranty_until` snapshots the term
+  granted so the claim document stands on its own
 - `replacement_serial_id` (nullable FK `product_serials`)
 - `refund_id` (nullable FK `refunds`)
 - `service_ticket_id` (nullable FK `serial_service_tickets`)
@@ -74,15 +77,25 @@ New company/store-scoped table:
 2. **Decide** — approve or deny. Approval may require a manager per the
    existing approval policy when `cost`/value crosses a threshold.
 3. **Resolve** — one of:
-   - **Repair**: create/attach a `SerialServiceTicket`; unit leaves and returns;
-     set `in_repair` → `closed`.
-   - **Replace**: intake a new serial for the same product/variant (stock
-     movement, like a trade-in); set the replacement's `customer_warranty_until`
-     to the remainder of the claim's warranty or a fresh term (decision §10);
-     set `replaced`.
-   - **Refund**: run the existing refund flow for the order line; set `refunded`.
+   - **Repair**: create/attach a `SerialServiceTicket`; the unit stays with the
+     customer; set `repaired` and record the cost on the claim.
+   - **Replace**: hand over an **in-stock unit of the same product and variant**
+     (`replacement_serial_id`). It is not a new serial and not a new sale:
+     - the replacement inherits the original `sold_at`, so the sale date and
+       revenue do not move;
+     - the exchange is dated by `exchanged_at`;
+     - `warranty_policy = carry_over` keeps the customer's original expiry,
+       `reset` starts a fresh term of `warranty_months` at the swap;
+     - the balance drops by one with a `warranty_replacement` / `warranty_out`
+       stock movement, and `cost` defaults to the replacement unit's own cost;
+     - the returned unit becomes `defective` (or `returned`), never `in_stock`;
+     - set `replaced`.
+   - **Refund**: run the existing refund flow on the order line first, then link
+     `refund_id`; a claim cannot be `refunded` without a real refund; set
+     `refunded`.
    - **Deny**: close with a reason.
-4. **Close** — the terminal state; events capture the full transition trail.
+4. **Close** — repaired / replaced / refunded / denied are terminal; events
+   capture the full transition trail.
 
 ## 6. API
 
@@ -126,8 +139,10 @@ chained to the current single head. No changes to `product_serials`.
    a **new claim table** that can *link* a service ticket — the ticket is a
    repair artifact, not the claim lifecycle; keeping them separate keeps the
    existing repair log intact.
-2. **Replacement warranty term.** Recommendation: carry over the **remaining**
-   customer warranty (no warranty extension abuse), with a configurable reset.
+2. **Replacement warranty term.** Resolved: both, chosen per claim —
+   `carry_over` (default, no free extension) or `reset` (a fresh term from the
+   swap). The choice is stored on the claim and anchored on the replacement unit,
+   so editing the months later cannot silently re-anchor the clock.
 3. **Supplier recovery.** Out of scope for v1 beyond storing cost; a supplier RMA
    link is a later phase.
 
