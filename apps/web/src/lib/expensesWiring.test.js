@@ -55,3 +55,11 @@ test("budget: the ledger can plan a month and compare it with spend", () => {
   assert.match(expenses, /Budget vs actual/, "the page must show the variance card");
   assert.match(expenses, /over budget/i, "an overspent category must be called out");
 });
+
+test("cash flow: reports fetch and render the cash statement", () => {
+  assert.match(apiSource, /cashFlow:\s*\(token, storeId, params = \{\}\)/, "api.js must expose the cash-flow report");
+  assert.match(reports, /setCashFlow\(await api\.cashFlow\(token, storeId, params\)\)/, "reports must load cash flow");
+  assert.match(reports, /<CashFlowSection report=\{cashFlow\}/, "reports must render the cash statement");
+  assert.match(reports, /Cash buybacks/, "the statement must name buyback payouts");
+  assert.match(reports, /Cash only/, "the card must say that it excludes digital settlements");
+});
