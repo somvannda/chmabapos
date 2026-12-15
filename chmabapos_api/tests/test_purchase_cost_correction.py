@@ -141,6 +141,82 @@ async def test_a_line_with_nothing_received_has_no_cost_to_correct() -> None:
             await cleanup_company(company_id, [email] if email else [])
 
 
+async def _margin_row(client: AsyncClient, headers: dict[str, str], product_id: str) -> dict:
+    report = await client.get("/api/v1/reports/margin", headers=headers)
+    assert report.status_code == 200, report.text
+    return next(item for item in report.json()["rows"] if item["product_id"] == product_id)
+
+
+@pytest.mark.asyncio
+async def test_a_sale_after_a_correction_is_margined_at_the_corrected_cost() -> None:
+    """The promise of a correction is the *next* sale's margin, not just the row."""
+    company_id = None
+    email = None
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            ctx = await register_and_setup(client, "Cost Margin Serial", "Main", plan="starter", email_prefix="cost-margin-serial")
+            email, company_id, headers = ctx["email"], ctx["company_id"], ctx["store_headers"]
+            product_id = await _product(client, headers, serials=True)
+            serial_number = f"MARGIN-{uuid.uuid4().hex[:8]}"
+            purchase = await _receive(client, headers, product_id, quantity=1, unit_cost="1480.14", serial=serial_number)
+
+            corrected = await client.patch(
+                f"/api/v1/purchases/{purchase['id']}/lines/cost",
+                headers=headers,
+                json={"product_id": product_id, "unit_cost": "1300.00"},
+            )
+            assert corrected.status_code == 200, corrected.text
+
+            sale = await client.post(
+                "/api/v1/orders",
+                headers=headers,
+                json={"items": [{"product_id": product_id, "quantity": 1, "serial_numbers": [serial_number]}], "payment_method": "cash"},
+            )
+            assert sale.status_code == 201, sale.text
+
+            row = await _margin_row(client, headers, product_id)
+            # A serialized unit is costed from itself, so the corrected figure is the margin basis.
+            assert Decimal(str(row["cost"])) == Decimal("1300.00"), row
+            assert Decimal(str(row["revenue"])) == Decimal("1500.00"), row
+    finally:
+        if company_id:
+            await cleanup_company(company_id, [email] if email else [])
+
+
+@pytest.mark.asyncio
+async def test_a_plain_sale_after_a_correction_uses_the_corrected_weighted_average() -> None:
+    company_id = None
+    email = None
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            ctx = await register_and_setup(client, "Cost Margin Plain", "Main", plan="starter", email_prefix="cost-margin-plain")
+            email, company_id, headers = ctx["email"], ctx["company_id"], ctx["store_headers"]
+            product_id = await _product(client, headers, serials=False)
+            purchase = await _receive(client, headers, product_id, quantity=5, unit_cost="2.00", serial=None)
+
+            corrected = await client.patch(
+                f"/api/v1/purchases/{purchase['id']}/lines/cost",
+                headers=headers,
+                json={"product_id": product_id, "unit_cost": "2.50"},
+            )
+            assert corrected.status_code == 200, corrected.text
+
+            sale = await client.post(
+                "/api/v1/orders",
+                headers=headers,
+                json={"items": [{"product_id": product_id, "quantity": 1}], "payment_method": "cash"},
+            )
+            assert sale.status_code == 201, sale.text
+
+            row = await _margin_row(client, headers, product_id)
+            # The only costed inflow is the corrected receipt, so weighted average is 2.50.
+            assert Decimal(str(row["cost"])) == Decimal("2.50"), row
+            assert Decimal(str(row["revenue"])) == Decimal("10.00"), row
+    finally:
+        if company_id:
+            await cleanup_company(company_id, [email] if email else [])
+
+
 @pytest.mark.asyncio
 async def test_a_sold_unit_keeps_the_cost_its_sale_was_posted_with() -> None:
     company_id = None
