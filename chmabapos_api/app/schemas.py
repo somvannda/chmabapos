@@ -1516,6 +1516,16 @@ class WarrantyClaimResolveRequest(BaseModel):
     refund_id: UUID | None = None
 
 
+class WarrantyClaimSupplierCreditRequest(BaseModel):
+    """What the supplier reimbursed for a resolved claim, and when."""
+
+    amount: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
+    # Omit for "now". A credit recorded a few days after the supplier sent it
+    # keeps its own date, so it reports in the right period.
+    received_at: datetime | None = None
+    note: str | None = Field(default=None, max_length=1000)
+
+
 class WarrantyClaimEventRead(APIModel):
     id: UUID
     from_status: str | None = None
@@ -1549,6 +1559,8 @@ class WarrantyClaimRead(APIModel):
     exchanged_at: datetime | None = None
     warranty_policy: str | None = None
     warranty_until: datetime | None = None
+    supplier_credit: Decimal | None = None
+    supplier_credit_at: datetime | None = None
     refund_id: UUID | None = None
     service_ticket_id: UUID | None = None
     claimed_at: datetime
@@ -5956,6 +5968,7 @@ class ProfitLossPoint(APIModel):
     revenue: Decimal
     cost_of_goods: Decimal
     warranty_claims: Decimal = Decimal("0.00")
+    warranty_supplier_credits: Decimal = Decimal("0.00")
     write_offs: Decimal = Decimal("0.00")
     expenses: Decimal
     net_profit: Decimal
@@ -5988,6 +6001,7 @@ class ProfitLossComparison(APIModel):
     cost_of_goods: Decimal
     gross_profit: Decimal
     warranty_claims: Decimal = Decimal("0.00")
+    warranty_supplier_credits: Decimal = Decimal("0.00")
     write_offs: Decimal = Decimal("0.00")
     contribution_profit: Decimal = Decimal("0.00")
     expenses: Decimal
@@ -6005,6 +6019,7 @@ class ProfitLossReport(APIModel):
     gross_profit: Decimal
     gross_margin_percent: float
     warranty_claims: Decimal = Decimal("0.00")
+    warranty_supplier_credits: Decimal = Decimal("0.00")
     write_offs: Decimal = Decimal("0.00")
     contribution_profit: Decimal = Decimal("0.00")
     contribution_margin_percent: float = 0.0

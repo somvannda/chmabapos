@@ -276,6 +276,7 @@ from app.schemas import (
     WarrantyClaimEventRead,
     WarrantyClaimRead,
     WarrantyClaimResolveRequest,
+    WarrantyClaimSupplierCreditRequest,
     PublicMenuRead,
     PublicOrderStatusRead,
     ShopperCodeRequest,
@@ -5442,6 +5443,8 @@ def warranty_claim_read(claim: WarrantyClaim, infos: dict[UUID, tuple[ProductSer
         exchanged_at=claim.exchanged_at,
         warranty_policy=claim.warranty_policy,
         warranty_until=claim.warranty_until,
+        supplier_credit=claim.supplier_credit,
+        supplier_credit_at=claim.supplier_credit_at,
         refund_id=claim.refund_id,
         service_ticket_id=claim.service_ticket_id,
         claimed_at=claim.claimed_at,
@@ -5685,6 +5688,43 @@ async def _consume_replacement_unit(db: AsyncSession, claim: WarrantyClaim, orig
     original.cost_price = Decimal("0.00")
     original.refurb_cost = None
     return replacement, policy
+
+
+@router.post("/warranty-claims/{claim_id}/supplier-credit", response_model=WarrantyClaimRead, tags=["catalog"])
+async def record_warranty_supplier_credit(claim_id: UUID, payload: WarrantyClaimSupplierCreditRequest, context: StoreContext = Depends(get_store_context), membership: Membership = warranty_roles, db: AsyncSession = Depends(get_db), _gate: None = Depends(requires_serials_warranty)) -> WarrantyClaimRead:
+    """Record what the supplier reimbursed for a resolved claim.
+
+    The claim's cost stays the gross expense on the day it was resolved; the
+    credit is recognised on the day it was received, so the profit and loss
+    shows the net warranty cost the shop actually bore without rewriting a
+    closed period.
+    """
+    claim = await _load_warranty_claim(db, claim_id, context.store.id)
+    if claim.status in ("open", "approved", "denied"):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Record the supplier credit after the claim is resolved")
+    received_at = as_utc(payload.received_at)
+    if payload.received_at is not None:
+        if received_at > now_utc() + timedelta(minutes=5):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="The credit date cannot be in the future")
+        if received_at < now_utc() - timedelta(days=CLAIM_BACKDATE_DAYS):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"A supplier credit can be dated at most {CLAIM_BACKDATE_DAYS} days back")
+    previous_credit = claim.supplier_credit
+    claim.supplier_credit = payload.amount
+    claim.supplier_credit_at = received_at if payload.amount > 0 else None
+    _warranty_event(db, claim, claim.status, claim.status, payload.note or f"Supplier credit {payload.amount}", context.user.id)
+    await log_audit(
+        db,
+        membership,
+        context.store.id,
+        "warranty_supplier_credit",
+        "warranty_claim",
+        claim.id,
+        {"claim_number": claim.claim_number, "previous": str(previous_credit) if previous_credit is not None else None, "amount": str(payload.amount), "received_at": claim.supplier_credit_at.isoformat() if claim.supplier_credit_at else None},
+        context.user,
+    )
+    claim_id = claim.id
+    await db.commit()
+    return (await _warranty_claims_read(db, [await _load_warranty_claim(db, claim_id, context.store.id)]))[0]
 
 
 async def _public_merchant_payment_context(db: AsyncSession, store: Store, currency: str = "USD") -> tuple[str | None, str | None, str]:
@@ -11944,7 +11984,17 @@ async def report_summary(
     # is incurred — not when it was filed or when the unit was first sold.
     warranty_agg = await db.execute(select(func.count(WarrantyClaim.id), func.coalesce(func.sum(WarrantyClaim.cost), 0)).where(WarrantyClaim.store_id == context.store.id, WarrantyClaim.resolved_at >= start_at, WarrantyClaim.resolved_at < end_at))
     warranty_claim_count, warranty_claim_cost = warranty_agg.one()
-    warranty_claim_cost = Decimal(str(warranty_claim_cost)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    warranty_claim_cost = Decimal(str(warranty_claim_cost))
+    # Supplier credits reduce the warranty cost the shop actually bore, on the
+    # day each credit was received.
+    warranty_credit = await db.scalar(
+        select(func.coalesce(func.sum(WarrantyClaim.supplier_credit), 0)).where(
+            WarrantyClaim.store_id == context.store.id,
+            WarrantyClaim.supplier_credit_at >= start_at,
+            WarrantyClaim.supplier_credit_at < end_at,
+        )
+    )
+    warranty_claim_cost = (warranty_claim_cost - Decimal(str(warranty_credit or 0))).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     # Forward-looking run rate from the selected period. Estimates only; the UI
     # presents these separately from actuals.
     days_in_period = (end_date - start_date).days + 1
@@ -15453,13 +15503,14 @@ async def delete_expense(
     return {"ok": True}
 
 
-async def _warranty_and_writeoff_events(db: AsyncSession, store_id: UUID, start_at: datetime, end_at: datetime) -> tuple[Decimal, Decimal, list[tuple[datetime, str, Decimal]]]:
-    """Warranty claims resolved and stock written off inside a window.
+async def _warranty_and_writeoff_events(db: AsyncSession, store_id: UUID, start_at: datetime, end_at: datetime) -> tuple[Decimal, Decimal, Decimal, list[tuple[datetime, str, Decimal]]]:
+    """Warranty claims resolved, supplier credits received and stock written off.
 
     Warranty cost is recognised when the claim is resolved - the day the cost is
     incurred - never on the original sale date and not on the day the fault was
-    reported. Write-offs are scrapped units at their book basis plus downward
-    manual adjustments on non-serialised stock.
+    reported. A supplier credit is recognised when it is received. Write-offs
+    are scrapped units at their book basis plus downward manual adjustments on
+    non-serialised stock.
     """
     events: list[tuple[datetime, str, Decimal]] = []
     warranty_rows = (
@@ -15480,6 +15531,28 @@ async def _warranty_and_writeoff_events(db: AsyncSession, store_id: UUID, start_
             continue
         warranty_total += amount
         events.append((resolved_at, "warranty", amount))
+
+    # What the supplier reimbursed is recognised when it is received, so a
+    # credit that arrives later lands in its own period. The claim's gross cost
+    # stays in the period it was resolved.
+    credit_rows = (
+        await db.execute(
+            select(WarrantyClaim.supplier_credit_at, WarrantyClaim.supplier_credit).where(
+                WarrantyClaim.store_id == store_id,
+                WarrantyClaim.supplier_credit_at.is_not(None),
+                WarrantyClaim.supplier_credit_at >= start_at,
+                WarrantyClaim.supplier_credit_at < end_at,
+                WarrantyClaim.supplier_credit.is_not(None),
+            )
+        )
+    ).all()
+    credits_total = Decimal("0.00")
+    for credited_at, credit in credit_rows:
+        amount = Decimal(str(credit))
+        if amount <= 0:
+            continue
+        credits_total += amount
+        events.append((credited_at, "warranty_credit", amount))
 
     writeoff_total = Decimal("0.00")
     scrapped_rows = (
@@ -15525,7 +15598,7 @@ async def _warranty_and_writeoff_events(db: AsyncSession, store_id: UUID, start_
             continue
         writeoff_total += amount
         events.append((created_at, "writeoff", amount))
-    return warranty_total, writeoff_total, events
+    return warranty_total, credits_total, writeoff_total, events
 
 
 @router.get("/reports/profit-loss", response_model=ProfitLossReport, tags=["reports"])
@@ -15559,9 +15632,9 @@ async def report_profit_loss(
         return float((numerator / denominator * Decimal("100")).quantize(Decimal("0.01"))) if denominator else 0.0
 
     expenses_total = sum((row.amount for row in posted), Decimal("0.00"))
-    warranty_cost, write_off_cost, cost_events = await _warranty_and_writeoff_events(db, context.store.id, start_at, end_at)
+    warranty_cost, warranty_credits, write_off_cost, cost_events = await _warranty_and_writeoff_events(db, context.store.id, start_at, end_at)
     gross_profit = figures.net_revenue - figures.cost_of_goods
-    contribution_profit = gross_profit - warranty_cost - write_off_cost
+    contribution_profit = gross_profit - warranty_cost + warranty_credits - write_off_cost
     net_profit = contribution_profit - expenses_total
 
     by_category: dict[str, dict] = {}
@@ -15623,7 +15696,7 @@ async def report_profit_loss(
     for event_at, kind, amount in cost_events:
         key = bucket_key(event_at)
         entry = buckets.setdefault(key, {"revenue": Decimal("0"), "cost": Decimal("0"), "expenses": Decimal("0")})
-        bucket = "warranty" if kind == "warranty" else "writeoffs"
+        bucket = {"warranty": "warranty", "warranty_credit": "warranty_credits", "writeoff": "writeoffs"}[kind]
         entry[bucket] = entry.get(bucket, Decimal("0")) + amount
 
     periods: list[str] = []
@@ -15641,6 +15714,7 @@ async def report_profit_loss(
     for period in periods:
         entry = buckets.get(period, {"revenue": Decimal("0"), "cost": Decimal("0"), "expenses": Decimal("0")})
         warranty_in_period = entry.get("warranty", Decimal("0"))
+        credits_in_period = entry.get("warranty_credits", Decimal("0"))
         writeoffs_in_period = entry.get("writeoffs", Decimal("0"))
         series.append(
             ProfitLossPoint(
@@ -15649,9 +15723,10 @@ async def report_profit_loss(
                 revenue=money(entry["revenue"]),
                 cost_of_goods=money(entry["cost"]),
                 warranty_claims=money(warranty_in_period),
+                warranty_supplier_credits=money(credits_in_period),
                 write_offs=money(writeoffs_in_period),
                 expenses=money(entry["expenses"]),
-                net_profit=money(entry["revenue"] - entry["cost"] - warranty_in_period - writeoffs_in_period - entry["expenses"]),
+                net_profit=money(entry["revenue"] - entry["cost"] - warranty_in_period + credits_in_period - writeoffs_in_period - entry["expenses"]),
             )
         )
 
@@ -15665,8 +15740,8 @@ async def report_profit_loss(
         previous_expenses = await expenses_service.posted_expenses(db, context.membership.company_id, context.store.id, previous_start, previous_end)
         previous_expense_total = sum((row.amount for row in previous_expenses), Decimal("0.00"))
         previous_gross = previous_figures.net_revenue - previous_figures.cost_of_goods
-        previous_warranty, previous_writeoffs, _ = await _warranty_and_writeoff_events(db, context.store.id, previous_start_at, previous_end_at)
-        previous_contribution = previous_gross - previous_warranty - previous_writeoffs
+        previous_warranty, previous_credits, previous_writeoffs, _ = await _warranty_and_writeoff_events(db, context.store.id, previous_start_at, previous_end_at)
+        previous_contribution = previous_gross - previous_warranty + previous_credits - previous_writeoffs
         previous = ProfitLossComparison(
             from_date=previous_start,
             to_date=previous_end,
@@ -15674,6 +15749,7 @@ async def report_profit_loss(
             cost_of_goods=money(previous_figures.cost_of_goods),
             gross_profit=money(previous_gross),
             warranty_claims=money(previous_warranty),
+            warranty_supplier_credits=money(previous_credits),
             write_offs=money(previous_writeoffs),
             contribution_profit=money(previous_contribution),
             expenses=money(previous_expense_total),
@@ -15691,6 +15767,7 @@ async def report_profit_loss(
         gross_profit=money(gross_profit),
         gross_margin_percent=percent(gross_profit, figures.net_revenue),
         warranty_claims=money(warranty_cost),
+        warranty_supplier_credits=money(warranty_credits),
         write_offs=money(write_off_cost),
         contribution_profit=money(contribution_profit),
         contribution_margin_percent=percent(contribution_profit, figures.net_revenue),

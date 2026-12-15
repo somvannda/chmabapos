@@ -1888,6 +1888,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/warranty-claims/{claim_id}/supplier-credit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record Warranty Supplier Credit
+         * @description Record what the supplier reimbursed for a resolved claim.
+         *
+         *     The claim's cost stays the gross expense on the day it was resolved; the
+         *     credit is recognised on the day it was received, so the profit and loss
+         *     shows the net warranty cost the shop actually bore without rewriting a
+         *     closed period.
+         */
+        post: operations["record_warranty_supplier_credit_api_v1_warranty_claims__claim_id__supplier_credit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/public/order/{token}": {
         parameters: {
             query?: never;
@@ -15416,6 +15441,11 @@ export interface components {
              */
             warranty_claims: string;
             /**
+             * Warranty Supplier Credits
+             * @default 0.00
+             */
+            warranty_supplier_credits: string;
+            /**
              * Write Offs
              * @default 0.00
              */
@@ -15458,6 +15488,11 @@ export interface components {
              */
             warranty_claims: string;
             /**
+             * Warranty Supplier Credits
+             * @default 0.00
+             */
+            warranty_supplier_credits: string;
+            /**
              * Write Offs
              * @default 0.00
              */
@@ -15498,6 +15533,11 @@ export interface components {
              * @default 0.00
              */
             warranty_claims: string;
+            /**
+             * Warranty Supplier Credits
+             * @default 0.00
+             */
+            warranty_supplier_credits: string;
             /**
              * Write Offs
              * @default 0.00
@@ -18986,6 +19026,10 @@ export interface components {
             warranty_policy?: string | null;
             /** Warranty Until */
             warranty_until?: string | null;
+            /** Supplier Credit */
+            supplier_credit?: string | null;
+            /** Supplier Credit At */
+            supplier_credit_at?: string | null;
             /** Refund Id */
             refund_id?: string | null;
             /** Service Ticket Id */
@@ -19029,6 +19073,18 @@ export interface components {
             returned_unit_status: "defective" | "returned";
             /** Refund Id */
             refund_id?: string | null;
+        };
+        /**
+         * WarrantyClaimSupplierCreditRequest
+         * @description What the supplier reimbursed for a resolved claim, and when.
+         */
+        WarrantyClaimSupplierCreditRequest: {
+            /** Amount */
+            amount: number | string;
+            /** Received At */
+            received_at?: string | null;
+            /** Note */
+            note?: string | null;
         };
         /** WorkspaceMembershipRead */
         WorkspaceMembershipRead: {
@@ -22777,6 +22833,43 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["WarrantyClaimResolveRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WarrantyClaimRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    record_warranty_supplier_credit_api_v1_warranty_claims__claim_id__supplier_credit_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Store-ID"?: string | null;
+            };
+            path: {
+                claim_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WarrantyClaimSupplierCreditRequest"];
             };
         };
         responses: {

@@ -323,6 +323,7 @@ EXPECTED: dict[tuple[str, str], tuple[str, ...]] = {
     ("GET", "/api/v1/warranty-claims/{claim_id}"): (),
     ("POST", "/api/v1/warranty-claims/{claim_id}/decide"): ('roles:inventory_manager,manager,owner+perm:warranty.manage',),
     ("POST", "/api/v1/warranty-claims/{claim_id}/resolve"): ('roles:inventory_manager,manager,owner+perm:warranty.manage',),
+    ("POST", "/api/v1/warranty-claims/{claim_id}/supplier-credit"): ('roles:inventory_manager,manager,owner+perm:warranty.manage',),
     ("POST", "/api/v1/workspace/sample-products/clear"): ('roles:inventory_manager,manager,owner+perm:catalog.manage',),
 }
 

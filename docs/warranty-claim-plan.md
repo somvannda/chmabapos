@@ -147,8 +147,11 @@ chained to the current single head. No changes to `product_serials`.
    `carry_over` (default, no free extension) or `reset` (a fresh term from the
    swap). The choice is stored on the claim and anchored on the replacement unit,
    so editing the months later cannot silently re-anchor the clock.
-3. **Supplier recovery.** Out of scope for v1 beyond storing cost; a supplier RMA
-   link is a later phase.
+3. **Supplier recovery.** Resolved for credits: `POST
+   /warranty-claims/{id}/supplier-credit` records what the supplier reimbursed
+   (defaulting to the received day, guarded like the claim date), and the P&L
+   recognises it in that period. A formal RMA workflow (documents, per-supplier
+   tracking) remains a later phase.
 
 ## 11. Out of scope
 
