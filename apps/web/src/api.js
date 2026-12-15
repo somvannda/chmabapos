@@ -342,6 +342,27 @@ export const api = {
     return request(`/reports/condition${query.toString() ? `?${query}` : ""}`, { token, storeId });
   },
   reservationsReport: (token, storeId) => request("/reports/reservations", { token, storeId }),
+  profitLoss: (token, storeId, params = {}) => {
+    const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== undefined && value !== null && value !== ""));
+    return request(`/reports/profit-loss${query.toString() ? `?${query}` : ""}`, { token, storeId });
+  },
+  expenseCategories: (token, params = {}) => {
+    const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== undefined && value !== null && value !== ""));
+    return request(`/expense-categories${query.toString() ? `?${query}` : ""}`, { token });
+  },
+  createExpenseCategory: (token, body) => request("/expense-categories", { ...json("POST", body), token }),
+  updateExpenseCategory: (token, id, body) => request(`/expense-categories/${id}`, { ...json("PATCH", body), token }),
+  deleteExpenseCategory: (token, id) => request(`/expense-categories/${id}`, { method: "DELETE", token }),
+  expenses: (token, storeId, params = {}) => {
+    const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== undefined && value !== null && value !== ""));
+    return request(`/expenses${query.toString() ? `?${query}` : ""}`, { token, storeId });
+  },
+  expense: (token, storeId, id) => request(`/expenses/${id}`, { token, storeId }),
+  createExpense: (token, storeId, body) => request("/expenses", { ...json("POST", body), token, storeId }),
+  updateExpense: (token, storeId, id, body) => request(`/expenses/${id}`, { ...json("PATCH", body), token, storeId }),
+  deleteExpense: (token, storeId, id) => request(`/expenses/${id}`, { method: "DELETE", token, storeId }),
+  submitExpense: (token, storeId, id) => request(`/expenses/${id}/submit`, { ...json("POST", {}), token, storeId }),
+  voidExpense: (token, storeId, id) => request(`/expenses/${id}/void`, { ...json("POST", {}), token, storeId }),
   consolidatedReport: (token, params = {}) => {
     const query = new URLSearchParams();
     Object.entries(params).forEach(([key, value]) => {
