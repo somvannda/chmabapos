@@ -161,6 +161,24 @@ No new P&L lines are needed: repair revenue is ordinary sales revenue and part
 cost sits in cost of goods sold, so the existing statement and contribution
 line stay the single source of truth.
 
+### 6a. Phase 3 implementation notes (as shipped)
+
+- The invoice is created at collection through the normal sale endpoint, with
+  each line priced at the amount the customer approved (`OrderItemRequest.unit_price`,
+  guarded by `sales.price_override`). Requests without an override still price
+  from the catalogue.
+- Labour and fee lines are billed through a store-configured **non-inventory
+  service product** (`repair_service_product_id` in store preferences), chosen
+  on the first collection and remembered afterwards.
+- Quote lines that map to the same product and variant are merged into one
+  invoice line with a quantity-weighted unit price, so the invoice total equals
+  the approved quote (to the cent).
+- Part lines are consumed by the sale itself: stock leaves the shelf and its
+  cost is frozen on the invoice line. **Serialised parts are refused** for now
+  (a repair line cannot capture a serial yet); sell the part at the register.
+- Cash, card and bank collection settle immediately; QR remains a point-of-sale
+  flow.
+
 ## 7. API
 
 | Method | Path | Purpose |

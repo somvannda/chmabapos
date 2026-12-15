@@ -22,9 +22,12 @@ test("repairs: the client exposes the job endpoints", () => {
 });
 
 test("repairs: the drawer offers the full lifecycle", () => {
-  for (const action of ["quote", "approve", "decline", "start", "ready", "collect", "cancel"]) {
+  for (const action of ["quote", "approve", "decline", "start", "ready", "cancel"]) {
     assert.match(repairs, new RegExp(`act\\("${action}"`), `the drawer must offer ${action}`);
   }
+  assert.match(repairs, /repairOrderAction\(token, storeId, job\.id, "collect"/, "collection must create the invoice");
+  assert.match(repairs, /labour_product_id: labourId \|\| null/, "collection must name the labour service product");
+  assert.match(repairs, /payment_method: collectMethod/, "collection must send a payment method");
   assert.match(repairs, /api\.addRepairOrderLine\(token, storeId, job\.id/, "a line must be addable");
   assert.match(repairs, /api\.removeRepairOrderLine\(token, storeId, job\.id/, "a line must be removable");
   assert.match(repairs, /linesEditable/, "lines must be locked once approved");

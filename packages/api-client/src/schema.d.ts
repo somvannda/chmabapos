@@ -2077,7 +2077,14 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Collect Repair Order */
+        /**
+         * Collect Repair Order
+         * @description Invoice a finished repair at the approved quote and take payment.
+         *
+         *     The invoice is an ordinary sale, so tax, tenders, stock draw, frozen cost and
+         *     the shift drawer work unchanged. Each quote line keeps its approved price;
+         *     labour and fee lines are billed through the configured service product.
+         */
         post: operations["collect_repair_order_api_v1_repair_orders__repair_order_id__collect_post"];
         delete?: never;
         options?: never;
@@ -14773,7 +14780,7 @@ export interface components {
             /** Items */
             items: components["schemas"]["OrderItemRequest"][];
             /** Payment Method */
-            payment_method?: ("cash" | "khqr") | null;
+            payment_method?: ("cash" | "card" | "bank" | "khqr") | null;
             /** Tenders */
             tenders?: components["schemas"]["OrderTenderRequest"][] | null;
             /** Change Currency Code */
@@ -15100,7 +15107,7 @@ export interface components {
              * Method
              * @enum {string}
              */
-            method: "cash" | "khqr" | "trade_in";
+            method: "cash" | "khqr" | "trade_in" | "card" | "bank";
             /** Currency Code */
             currency_code: string;
             /** Amount */
@@ -16550,6 +16557,22 @@ export interface components {
         };
         /** RepairOrderActionRequest */
         RepairOrderActionRequest: {
+            /** Note */
+            note?: string | null;
+        };
+        /**
+         * RepairOrderCollectRequest
+         * @description How a finished repair is invoiced and paid at the counter.
+         */
+        RepairOrderCollectRequest: {
+            /** Labour Product Id */
+            labour_product_id?: string | null;
+            /**
+             * Payment Method
+             * @default cash
+             * @enum {string}
+             */
+            payment_method: "cash" | "card" | "bank";
             /** Note */
             note?: string | null;
         };
@@ -23931,7 +23954,7 @@ export interface operations {
         };
         requestBody?: {
             content: {
-                "application/json": components["schemas"]["RepairOrderActionRequest"] | null;
+                "application/json": components["schemas"]["RepairOrderCollectRequest"] | null;
             };
         };
         responses: {
