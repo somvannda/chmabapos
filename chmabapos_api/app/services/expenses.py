@@ -206,7 +206,7 @@ async def period_figures(db: AsyncSession, store, start_at: datetime, end_at: da
     def item_cost(item: OrderItem) -> Decimal:
         if item.cost_price is not None:
             return item.cost_price * item.quantity
-        serial_costs = [serial.cost_price for serial in (item.serials or []) if serial.cost_price is not None]
+        serial_costs = [Decimal(serial.cost_price or 0) + Decimal(serial.refurb_cost or 0) for serial in (item.serials or []) if serial.cost_price is not None or serial.refurb_cost is not None]
         if serial_costs and len(serial_costs) == len(item.serials or []):
             return sum(serial_costs, Decimal("0"))
         unit_cost = variant_costs.get(item.variant_id) if item.variant_id else None

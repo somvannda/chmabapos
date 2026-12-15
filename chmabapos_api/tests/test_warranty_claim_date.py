@@ -9,6 +9,7 @@ from __future__ import annotations
 import uuid
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -100,17 +101,18 @@ async def test_backdated_claim_reports_in_the_chosen_period() -> None:
             )
             assert resolved.status_code == 200, resolved.text
 
-            # The cost is reported on the day the fault was reported, not today.
-            summary = await client.get("/api/v1/reports/summary", headers=store_headers, params={"from_date": reported_on, "to_date": reported_on})
-            assert summary.status_code == 200, summary.text
-            assert summary.json()["warranty_claim_count"] == 1
-            assert Decimal(str(summary.json()["warranty_claim_cost"])) == Decimal("25.00")
+            # The claim keeps the day the fault was reported, but the cost is
+            # recognised when the claim is resolved — the day it is incurred.
+            assert body["claimed_at"] != resolved.json()["resolved_at"]
+            reported = await client.get("/api/v1/reports/summary", headers=store_headers, params={"from_date": reported_on, "to_date": reported_on})
+            assert reported.status_code == 200, reported.text
+            assert reported.json()["warranty_claim_count"] == 0
 
             today = (datetime.now(timezone.utc).date()).isoformat()
-            if today != reported_on:
-                current = await client.get("/api/v1/reports/summary", headers=store_headers, params={"from_date": today, "to_date": today})
-                assert current.status_code == 200, current.text
-                assert current.json()["warranty_claim_count"] == 0
+            current = await client.get("/api/v1/reports/summary", headers=store_headers, params={"from_date": today, "to_date": today})
+            assert current.status_code == 200, current.text
+            assert current.json()["warranty_claim_count"] == 1
+            assert Decimal(str(current.json()["warranty_claim_cost"])) == Decimal("25.00")
     finally:
         await cleanup_company(company_id, [email] if email else [])
 
@@ -163,10 +165,11 @@ async def test_claim_date_accepts_a_date_only_value() -> None:
             day = date.today() - timedelta(days=2)
             claim = await client.post("/api/v1/warranty-claims", headers=store_headers, json={"serial_id": serial["id"], "issue": "Keyboard", "claimed_at": day.isoformat()})
             assert claim.status_code == 201, claim.text
-            # The stored instant is in UTC; what matters is that the report for
-            # that local day owns the claim, not the day before.
-            same_day = await client.get("/api/v1/reports/summary", headers=store_headers, params={"from_date": day.isoformat(), "to_date": day.isoformat()})
-            assert same_day.status_code == 200, same_day.text
-            assert same_day.json()["warranty_claim_count"] == 1
+            # The stored instant is UTC; read in the store's timezone it is the day
+            # that was picked, not the day before.
+            stores = (await client.get("/api/v1/stores", headers=headers)).json()
+            store = next(row for row in stores if row["id"] == ctx["store_id"])
+            claimed_local = datetime.fromisoformat(claim.json()["claimed_at"].replace("Z", "+00:00")).astimezone(ZoneInfo(store["timezone"]))
+            assert claimed_local.date() == day
     finally:
         await cleanup_company(company_id, [email] if email else [])

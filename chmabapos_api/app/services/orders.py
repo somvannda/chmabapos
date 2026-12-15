@@ -101,7 +101,10 @@ async def resolve_order_item_unit_cost(db: AsyncSession, order: Order, item: Ord
         # receipt cost falls back to its own variant/product cost - never to a
         # pooled stock layer, which may belong to a different unit (for example a
         # cheap trade-in) and would overstate the margin on this sale.
-        known_costs = [serial.cost_price for serial in serials if serial.cost_price is not None]
+        # A unit's basis is its receipt cost plus anything capitalised into it
+        # (refurbishment of a returned unit). A returned unit re-enters at zero
+        # cost, so only the repair is recovered on its resale.
+        known_costs = [Decimal(serial.cost_price or 0) + Decimal(serial.refurb_cost or 0) for serial in serials if serial.cost_price is not None or serial.refurb_cost is not None]
         missing = len(serials) - len(known_costs)
         total = sum(known_costs, Decimal("0"))
         if missing:

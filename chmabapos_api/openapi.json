@@ -45571,6 +45571,42 @@
             ],
             "title": "Sold At"
           },
+          "refurb_cost": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refurb Cost"
+          },
+          "scrapped_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scrapped At"
+          },
+          "write_off_cost": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Write Off Cost"
+          },
           "condition_grade": {
             "anyOf": [
               {
@@ -45726,7 +45762,8 @@
                   "in_stock",
                   "sold",
                   "returned",
-                  "defective"
+                  "defective",
+                  "scrapped"
                 ]
               },
               {
@@ -46422,6 +46459,24 @@
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Gross Profit"
           },
+          "warranty_claims": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Warranty Claims",
+            "default": "0.00"
+          },
+          "write_offs": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Write Offs",
+            "default": "0.00"
+          },
+          "contribution_profit": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Contribution Profit",
+            "default": "0.00"
+          },
           "expenses": {
             "type": "string",
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
@@ -46489,6 +46544,18 @@
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Cost Of Goods"
           },
+          "warranty_claims": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Warranty Claims",
+            "default": "0.00"
+          },
+          "write_offs": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Write Offs",
+            "default": "0.00"
+          },
           "expenses": {
             "type": "string",
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
@@ -46555,6 +46622,29 @@
           "gross_margin_percent": {
             "type": "number",
             "title": "Gross Margin Percent"
+          },
+          "warranty_claims": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Warranty Claims",
+            "default": "0.00"
+          },
+          "write_offs": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Write Offs",
+            "default": "0.00"
+          },
+          "contribution_profit": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Contribution Profit",
+            "default": "0.00"
+          },
+          "contribution_margin_percent": {
+            "type": "number",
+            "title": "Contribution Margin Percent",
+            "default": 0.0
           },
           "expenses_total": {
             "type": "string",

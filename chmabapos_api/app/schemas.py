@@ -928,6 +928,9 @@ class ProductSerialRead(APIModel):
     customer_warranty_months: int | None = None
     customer_warranty_until: datetime | None = None
     sold_at: datetime | None = None
+    refurb_cost: Decimal | None = None
+    scrapped_at: datetime | None = None
+    write_off_cost: Decimal | None = None
     condition_grade: str | None = None
     battery_health: int | None = None
     battery_cycle_count: int | None = None
@@ -968,7 +971,7 @@ class ProductSerialsSetRequest(BaseModel):
 class ProductSerialUpdateRequest(BaseModel):
     # Correcting a mistyped number is allowed only while the unit is unsold.
     serial_number: str | None = Field(default=None, min_length=1, max_length=120)
-    status: Literal["in_stock", "sold", "returned", "defective"] | None = None
+    status: Literal["in_stock", "sold", "returned", "defective", "scrapped"] | None = None
     imei: str | None = Field(default=None, max_length=40)
     cost_price: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)
     supplier_warranty_months: int | None = Field(default=None, ge=0, le=1200)
@@ -5952,6 +5955,8 @@ class ProfitLossPoint(APIModel):
     label: str
     revenue: Decimal
     cost_of_goods: Decimal
+    warranty_claims: Decimal = Decimal("0.00")
+    write_offs: Decimal = Decimal("0.00")
     expenses: Decimal
     net_profit: Decimal
 
@@ -5982,6 +5987,9 @@ class ProfitLossComparison(APIModel):
     revenue: Decimal
     cost_of_goods: Decimal
     gross_profit: Decimal
+    warranty_claims: Decimal = Decimal("0.00")
+    write_offs: Decimal = Decimal("0.00")
+    contribution_profit: Decimal = Decimal("0.00")
     expenses: Decimal
     net_profit: Decimal
 
@@ -5996,6 +6004,10 @@ class ProfitLossReport(APIModel):
     cost_of_goods: Decimal
     gross_profit: Decimal
     gross_margin_percent: float
+    warranty_claims: Decimal = Decimal("0.00")
+    write_offs: Decimal = Decimal("0.00")
+    contribution_profit: Decimal = Decimal("0.00")
+    contribution_margin_percent: float = 0.0
     expenses_total: Decimal
     net_profit: Decimal
     net_margin_percent: float

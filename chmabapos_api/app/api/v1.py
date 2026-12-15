@@ -5679,6 +5679,11 @@ async def _consume_replacement_unit(db: AsyncSession, claim: WarrantyClaim, orig
     original.sold_at = None
     original.warranty_anchor_at = None
     original.customer_warranty_until = None
+    # Its original cost was expensed at the first sale, so it re-enters the books
+    # at zero: the next sale's cost of goods is only the refurbishment capitalised
+    # onto it. Leaving the old cost_price would count the same unit twice.
+    original.cost_price = Decimal("0.00")
+    original.refurb_cost = None
     return replacement, policy
 
 
@@ -7085,6 +7090,13 @@ async def update_product_serial(serial_id: UUID, payload: ProductSerialUpdateReq
     old_variant_id = serial.variant_id
     was_in_stock = previous_status == "in_stock"
     is_in_stock = serial.status == "in_stock"
+    scrapping = serial.status == "scrapped" and previous_status != "scrapped"
+    if scrapping:
+        # Snapshot the basis while the unit is written off, so later cost edits
+        # cannot move the loss to another period.
+        serial.scrapped_at = utcnow()
+        serial.write_off_cost = (serial.cost_price or Decimal("0.00")) + (serial.refurb_cost or Decimal("0.00"))
+        serial.store_id = serial.store_id or context.store.id
     if old_variant_id != new_variant_id or was_in_stock != is_in_stock:
         product = (await db.execute(select(Product).where(Product.id == serial.product_id))).scalar_one_or_none()
         if product:
@@ -7092,7 +7104,12 @@ async def update_product_serial(serial_id: UUID, payload: ProductSerialUpdateReq
             # Release the old bucket if the unit was actually counted there. An
             # unattributed unit on a variant product never was, so leave it alone.
             if was_in_stock and (old_variant_id or not has_variants):
-                await adjust_serial_stock(db, context.store.id, product, old_variant_id, -1, "variant_transfer_out" if old_variant_id else "manual_adjustment", "serial_reassigned" if old_variant_id else "serial_status", context.user.id)
+                if scrapping:
+                    # Scrapping a unit that was on the shelf is a write-off, not a
+                    # neutral status change: the movement carries the basis.
+                    await adjust_serial_stock(db, context.store.id, product, old_variant_id, -1, "write_off", "scrapped", context.user.id, unit_cost=serial.write_off_cost)
+                else:
+                    await adjust_serial_stock(db, context.store.id, product, old_variant_id, -1, "variant_transfer_out" if old_variant_id else "manual_adjustment", "serial_reassigned" if old_variant_id else "serial_status", context.user.id)
             # Claim the new bucket if the unit is in stock now.
             if is_in_stock and (new_variant_id or not has_variants):
                 await adjust_serial_stock(db, context.store.id, product, new_variant_id, 1, "variant_transfer_in" if new_variant_id else "manual_adjustment", "serial_reassigned" if new_variant_id else "serial_status", context.user.id)
@@ -7222,8 +7239,14 @@ async def list_serial_tickets(serial_id: UUID, membership: Membership = Depends(
 
 @router.post("/serials/{serial_id}/tickets", response_model=SerialServiceTicketRead, status_code=status.HTTP_201_CREATED, tags=["catalog"])
 async def create_serial_ticket(serial_id: UUID, payload: SerialServiceTicketCreateRequest, context: StoreContext = Depends(get_store_context), membership: Membership = serials_roles, db: AsyncSession = Depends(get_db), _gate: None = Depends(requires_serials_warranty)) -> SerialServiceTicketRead:
-    await serial_for_company(db, serial_id, membership.company_id)
+    serial = await serial_for_company(db, serial_id, membership.company_id)
     ticket = SerialServiceTicket(company_id=membership.company_id, serial_id=serial_id, store_id=context.store.id, ticket_type=payload.ticket_type, status="open", summary=payload.summary.strip(), description=(payload.description.strip() if payload.description else None), cost=payload.cost, created_by=context.user.id)
+    if payload.cost and serial.status != "sold":
+        # Repairing a unit the shop owns (in stock, returned or defective) adds
+        # the cost to the unit's basis. A customer's sold unit is a warranty
+        # expense handled by the claim, not a cost of this unit.
+        serial.refurb_cost = (serial.refurb_cost or Decimal("0.00")) + payload.cost
+        ticket.capitalized_cost = payload.cost
     db.add(ticket)
     await db.commit()
     await db.refresh(ticket)
@@ -7241,6 +7264,15 @@ async def update_serial_ticket(ticket_id: UUID, payload: SerialServiceTicketUpda
         ticket.description = payload.description.strip() or None
     if payload.cost is not None:
         ticket.cost = payload.cost
+    serial = await db.get(ProductSerial, ticket.serial_id)
+    if serial is not None and serial.status != "sold":
+        # Keep the unit's refurb cost in step with the ticket without ever
+        # counting the same cost twice: only the delta is capitalised.
+        target = ticket.cost or Decimal("0.00")
+        delta = target - (ticket.capitalized_cost or Decimal("0.00"))
+        if delta:
+            serial.refurb_cost = max(Decimal("0.00"), (serial.refurb_cost or Decimal("0.00")) + delta)
+            ticket.capitalized_cost = target
     previous_status = ticket.status
     if payload.status is not None:
         ticket.status = payload.status
@@ -10211,12 +10243,19 @@ async def _apply_inventory_change(db: AsyncSession, *, store_id: UUID, membershi
             db.add(balance)
             await db.flush()
     difference = quantity - balance.on_hand
+    # Value a downward adjustment at the unit's cost so profit and loss can
+    # deduct the shrinkage; the basis is read before the balance moves.
+    write_off_basis: Decimal | None = None
+    if difference < 0:
+        write_off_basis = await weighted_average_cost(db, store_id, product.id, variant.id if variant else None)
+        if write_off_basis is None:
+            write_off_basis = variant.cost_price if variant is not None else product.cost_price
     balance.on_hand = quantity
     if difference:
         details = {"product": product.name, "quantity": str(balance.on_hand), "reason": reason}
         if variant:
             details["variant"] = variant.name
-        db.add(StockMovement(store_id=store_id, product_id=product.id, variant_id=variant.id if variant else None, quantity=difference, movement_type="manual_adjustment", reason=reason, created_by=user.id))
+        db.add(StockMovement(store_id=store_id, product_id=product.id, variant_id=variant.id if variant else None, quantity=difference, movement_type="manual_adjustment", reason=reason, unit_cost=write_off_basis, created_by=user.id))
         await log_audit(db, membership, store_id, "inventory_adjusted", "inventory", entity_id=product.id, details=details, user=user)
     if balance.on_hand <= (balance.reorder_point or 10):
         label = f"{product.name} · {variant.name}" if variant else product.name
@@ -11901,7 +11940,9 @@ async def report_summary(
     trade_in_agg = await db.execute(select(func.coalesce(func.sum(TradeIn.assessed_value), 0), func.count(TradeIn.id)).where(TradeIn.store_id == context.store.id, TradeIn.status == "accepted", TradeIn.created_at >= start_at, TradeIn.created_at < end_at))
     trade_in_value, trade_in_count = trade_in_agg.one()
     trade_in_value = Decimal(str(trade_in_value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-    warranty_agg = await db.execute(select(func.count(WarrantyClaim.id), func.coalesce(func.sum(WarrantyClaim.cost), 0)).where(WarrantyClaim.store_id == context.store.id, WarrantyClaim.claimed_at >= start_at, WarrantyClaim.claimed_at < end_at))
+    # Warranty cost is recognised when the claim is resolved — the day the cost
+    # is incurred — not when it was filed or when the unit was first sold.
+    warranty_agg = await db.execute(select(func.count(WarrantyClaim.id), func.coalesce(func.sum(WarrantyClaim.cost), 0)).where(WarrantyClaim.store_id == context.store.id, WarrantyClaim.resolved_at >= start_at, WarrantyClaim.resolved_at < end_at))
     warranty_claim_count, warranty_claim_cost = warranty_agg.one()
     warranty_claim_cost = Decimal(str(warranty_claim_cost)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     # Forward-looking run rate from the selected period. Estimates only; the UI
@@ -12045,7 +12086,7 @@ async def report_margin(
                 line_cost = item.cost_price * item.quantity
             else:
                 serials = list(item.serials or [])
-                serial_costs = [serial.cost_price for serial in serials if serial.cost_price is not None]
+                serial_costs = [Decimal(serial.cost_price or 0) + Decimal(serial.refurb_cost or 0) for serial in serials if serial.cost_price is not None or serial.refurb_cost is not None]
                 if serials and len(serial_costs) == len(serials):
                     line_cost = sum(serial_costs, Decimal("0"))
                 else:
@@ -12470,7 +12511,7 @@ async def report_condition(
                 # Cost frozen at fulfillment — historical margin is immutable.
                 entry["cost"] += item.cost_price * item.quantity
                 continue
-            serial_costs = [serial.cost_price for serial in (item.serials or []) if serial.cost_price is not None]
+            serial_costs = [Decimal(serial.cost_price or 0) + Decimal(serial.refurb_cost or 0) for serial in (item.serials or []) if serial.cost_price is not None or serial.refurb_cost is not None]
             if serial_costs and len(serial_costs) == len(item.serials or []):
                 entry["cost"] += sum(serial_costs, Decimal("0"))
             else:
@@ -15412,6 +15453,81 @@ async def delete_expense(
     return {"ok": True}
 
 
+async def _warranty_and_writeoff_events(db: AsyncSession, store_id: UUID, start_at: datetime, end_at: datetime) -> tuple[Decimal, Decimal, list[tuple[datetime, str, Decimal]]]:
+    """Warranty claims resolved and stock written off inside a window.
+
+    Warranty cost is recognised when the claim is resolved - the day the cost is
+    incurred - never on the original sale date and not on the day the fault was
+    reported. Write-offs are scrapped units at their book basis plus downward
+    manual adjustments on non-serialised stock.
+    """
+    events: list[tuple[datetime, str, Decimal]] = []
+    warranty_rows = (
+        await db.execute(
+            select(WarrantyClaim.resolved_at, WarrantyClaim.cost).where(
+                WarrantyClaim.store_id == store_id,
+                WarrantyClaim.resolved_at.is_not(None),
+                WarrantyClaim.resolved_at >= start_at,
+                WarrantyClaim.resolved_at < end_at,
+                WarrantyClaim.cost.is_not(None),
+            )
+        )
+    ).all()
+    warranty_total = Decimal("0.00")
+    for resolved_at, cost in warranty_rows:
+        amount = Decimal(str(cost))
+        if amount <= 0:
+            continue
+        warranty_total += amount
+        events.append((resolved_at, "warranty", amount))
+
+    writeoff_total = Decimal("0.00")
+    scrapped_rows = (
+        await db.execute(
+            select(ProductSerial.scrapped_at, ProductSerial.write_off_cost).where(
+                ProductSerial.store_id == store_id,
+                ProductSerial.scrapped_at.is_not(None),
+                ProductSerial.scrapped_at >= start_at,
+                ProductSerial.scrapped_at < end_at,
+            )
+        )
+    ).all()
+    for scrapped_at, cost in scrapped_rows:
+        amount = Decimal(str(cost or 0))
+        if amount <= 0:
+            continue
+        writeoff_total += amount
+        events.append((scrapped_at, "writeoff", amount))
+
+    # Non-serialised stock written down through a manual adjustment. Serialised
+    # units are counted above: parking one as defective is not a loss, scrapping
+    # it is.
+    movement_rows = (
+        await db.execute(
+            select(StockMovement.created_at, StockMovement.quantity, StockMovement.unit_cost, Product.cost_price, ProductVariant.cost_price)
+            .join(Product, Product.id == StockMovement.product_id)
+            .outerjoin(ProductVariant, ProductVariant.id == StockMovement.variant_id)
+            .where(
+                StockMovement.store_id == store_id,
+                StockMovement.created_at >= start_at,
+                StockMovement.created_at < end_at,
+                StockMovement.quantity < 0,
+                StockMovement.movement_type.in_(("manual_adjustment", "write_off")),
+                StockMovement.reason != "serial_status",
+                Product.track_serials.is_(False),
+            )
+        )
+    ).all()
+    for created_at, quantity, unit_cost, product_cost, variant_cost in movement_rows:
+        basis = unit_cost if unit_cost is not None else (variant_cost if variant_cost is not None else product_cost)
+        amount = abs(Decimal(str(quantity))) * Decimal(str(basis or 0))
+        if amount <= 0:
+            continue
+        writeoff_total += amount
+        events.append((created_at, "writeoff", amount))
+    return warranty_total, writeoff_total, events
+
+
 @router.get("/reports/profit-loss", response_model=ProfitLossReport, tags=["reports"])
 async def report_profit_loss(
     context: StoreContext = Depends(get_store_context_read),
@@ -15443,8 +15559,10 @@ async def report_profit_loss(
         return float((numerator / denominator * Decimal("100")).quantize(Decimal("0.01"))) if denominator else 0.0
 
     expenses_total = sum((row.amount for row in posted), Decimal("0.00"))
+    warranty_cost, write_off_cost, cost_events = await _warranty_and_writeoff_events(db, context.store.id, start_at, end_at)
     gross_profit = figures.net_revenue - figures.cost_of_goods
-    net_profit = gross_profit - expenses_total
+    contribution_profit = gross_profit - warranty_cost - write_off_cost
+    net_profit = contribution_profit - expenses_total
 
     by_category: dict[str, dict] = {}
     by_vendor: dict[str, dict] = {}
@@ -15502,6 +15620,11 @@ async def report_profit_loss(
     for row in posted:
         key = row.spent_on.isoformat() if granularity == "day" else row.spent_on.strftime("%Y-%m")
         buckets.setdefault(key, {"revenue": Decimal("0"), "cost": Decimal("0"), "expenses": Decimal("0")})["expenses"] += row.amount
+    for event_at, kind, amount in cost_events:
+        key = bucket_key(event_at)
+        entry = buckets.setdefault(key, {"revenue": Decimal("0"), "cost": Decimal("0"), "expenses": Decimal("0")})
+        bucket = "warranty" if kind == "warranty" else "writeoffs"
+        entry[bucket] = entry.get(bucket, Decimal("0")) + amount
 
     periods: list[str] = []
     if granularity == "day":
@@ -15517,14 +15640,18 @@ async def report_profit_loss(
     series = []
     for period in periods:
         entry = buckets.get(period, {"revenue": Decimal("0"), "cost": Decimal("0"), "expenses": Decimal("0")})
+        warranty_in_period = entry.get("warranty", Decimal("0"))
+        writeoffs_in_period = entry.get("writeoffs", Decimal("0"))
         series.append(
             ProfitLossPoint(
                 period=period,
                 label=period if granularity == "day" else period,
                 revenue=money(entry["revenue"]),
                 cost_of_goods=money(entry["cost"]),
+                warranty_claims=money(warranty_in_period),
+                write_offs=money(writeoffs_in_period),
                 expenses=money(entry["expenses"]),
-                net_profit=money(entry["revenue"] - entry["cost"] - entry["expenses"]),
+                net_profit=money(entry["revenue"] - entry["cost"] - warranty_in_period - writeoffs_in_period - entry["expenses"]),
             )
         )
 
@@ -15538,14 +15665,19 @@ async def report_profit_loss(
         previous_expenses = await expenses_service.posted_expenses(db, context.membership.company_id, context.store.id, previous_start, previous_end)
         previous_expense_total = sum((row.amount for row in previous_expenses), Decimal("0.00"))
         previous_gross = previous_figures.net_revenue - previous_figures.cost_of_goods
+        previous_warranty, previous_writeoffs, _ = await _warranty_and_writeoff_events(db, context.store.id, previous_start_at, previous_end_at)
+        previous_contribution = previous_gross - previous_warranty - previous_writeoffs
         previous = ProfitLossComparison(
             from_date=previous_start,
             to_date=previous_end,
             revenue=money(previous_figures.net_revenue),
             cost_of_goods=money(previous_figures.cost_of_goods),
             gross_profit=money(previous_gross),
+            warranty_claims=money(previous_warranty),
+            write_offs=money(previous_writeoffs),
+            contribution_profit=money(previous_contribution),
             expenses=money(previous_expense_total),
-            net_profit=money(previous_gross - previous_expense_total),
+            net_profit=money(previous_contribution - previous_expense_total),
         )
 
     return ProfitLossReport(
@@ -15558,6 +15690,10 @@ async def report_profit_loss(
         cost_of_goods=money(figures.cost_of_goods),
         gross_profit=money(gross_profit),
         gross_margin_percent=percent(gross_profit, figures.net_revenue),
+        warranty_claims=money(warranty_cost),
+        write_offs=money(write_off_cost),
+        contribution_profit=money(contribution_profit),
+        contribution_margin_percent=percent(contribution_profit, figures.net_revenue),
         expenses_total=money(expenses_total),
         net_profit=money(net_profit),
         net_margin_percent=percent(net_profit, figures.net_revenue),
