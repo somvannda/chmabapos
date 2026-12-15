@@ -494,17 +494,17 @@ async def complete_order(db: AsyncSession, order_id: UUID, approved_at: datetime
                 if inverse is not None and inverse.rate:
                     order.company_base_rate = (Decimal("1") / inverse.rate).quantize(Decimal("0.00000001"), rounding=ROUND_HALF_UP)
     tracked_product_ids: set[UUID] = set()
+    untracked_product_ids: set[UUID] = set()
     if order.items:
-        tracked_product_ids = set(
-            (
-                await db.execute(
-                    select(Product.id).where(
-                        Product.id.in_({item.product_id for item in order.items}),
-                        Product.track_serials.is_(True),
-                    )
+        product_rows = (
+            await db.execute(
+                select(Product.id, Product.track_serials, Product.track_inventory).where(
+                    Product.id.in_({item.product_id for item in order.items}),
                 )
-            ).scalars().all()
-        )
+            )
+        ).all()
+        tracked_product_ids = {row[0] for row in product_rows if row[1]}
+        untracked_product_ids = {row[0] for row in product_rows if not row[2]}
     stock_shortfall: list[dict[str, str]] = []
     for item in order.items:
         # Freeze the cost basis on the sale line so later catalog cost edits
@@ -523,7 +523,9 @@ async def complete_order(db: AsyncSession, order_id: UUID, approved_at: datetime
         available_units = Decimal(len(serials))
         if tracked_line and available_units < item.quantity:
             stock_shortfall.append({"product_name": item.product_name, "missing_units": str(item.quantity - available_units)})
-        if not order.stock_held:
+        # A non-inventory line (a service such as repair labour) has no shelf
+        # count to draw or to run short of.
+        if not order.stock_held and item.product_id not in untracked_product_ids:
             # A reservation already drew the balance down at deposit time; only
             # batch consumption and serial transitions remain for collection.
             line_quantity = min(item.quantity, available_units) if tracked_line else item.quantity
