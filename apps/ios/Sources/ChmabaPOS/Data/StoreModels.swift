@@ -258,8 +258,36 @@ struct PurchaseLine: Codable, Sendable {
     let variantName: String?
     let quantity: Int
     let unitCost: String?
+    /// What actually arrived on the line. Absent until the order is received or partly
+    /// received, and the signal that the line carries a cost which can be corrected.
+    let receivedQuantity: Double?
 
     var displayName: String { productName ?? sku ?? "Item" }
+
+    /// Units received from this line; zero while the order is still only ordered.
+    var receivedUnits: Double { receivedQuantity ?? 0 }
+
+    /// Whether the sheet should offer a cost correction for this line. Only a received
+    /// line carries a cost to restate, and the API needs the product id to find it.
+    var canCorrectCost: Bool {
+        guard receivedUnits > 0, let productId else { return false }
+        return !productId.isEmpty
+    }
+}
+
+/// Body for `PATCH /purchases/{id}/lines/cost`. `APIClient` encodes keys snake_case,
+/// and a nil `variantId` is omitted, which the schema reads as the product-level line.
+struct PurchaseLineCostRequest: Encodable, Sendable {
+    let productId: String
+    let variantId: String?
+    let unitCost: String
+}
+
+/// The correction endpoint's answer: the restated line snapshots and how many units the
+/// write touched, plus how many already-sold units kept their posted cost.
+struct PurchaseLineCostResult: Decodable, Sendable {
+    let items: [PurchaseLine]
+    let unitsSold: Int
 }
 
 /// Mirrors the dict built by `list_purchases` (v1.py:9149).
@@ -294,13 +322,19 @@ struct PurchaseOrder: Codable, Sendable, Identifiable {
     var badgeTone: BadgeTone {
         switch status.lowercased() {
         case "received": return .green
-        case "partial": return .yellow
+        // The API writes "partially_received" (v1.py receive_purchase), not "partial".
+        case "partial", "partially_received": return .yellow
         case "draft": return .neutral
         default: return .blue
         }
     }
 
-    var displayStatus: String { status.capitalized }
+    var displayStatus: String {
+        switch status.lowercased() {
+        case "partial", "partially_received": return "Partial"
+        default: return status.capitalized
+        }
+    }
 
     /// "4 Oct" from the ISO date. Same prefix-parsing approach the reports rows use.
     var dateLabel: String {

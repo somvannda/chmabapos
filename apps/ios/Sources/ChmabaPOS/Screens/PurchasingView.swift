@@ -27,7 +27,8 @@ struct PurchasingView: View {
             switch self {
             case .all: return true
             case .open: return status.lowercased() == "open" || status.lowercased() == "ordered"
-            case .partial: return status.lowercased() == "partial"
+            // The API writes "partially_received"; the old filter knew only "partial".
+            case .partial: return ["partial", "partially_received"].contains(status.lowercased())
             case .received: return status.lowercased() == "received"
             case .draft: return status.lowercased() == "draft"
             }
@@ -38,9 +39,23 @@ struct PurchasingView: View {
     @State private var loading = true
     @State private var error: String?
     @State private var filter: StatusFilter = .all
+    /// The order whose detail is open, held by id so the sheet follows a refreshed list.
+    @State private var selectedOrderId: String?
 
     private var visible: [PurchaseOrder] {
         orders.filter { filter.matches($0.status) }
+    }
+
+    private var selectedOrder: PurchaseOrder? {
+        guard let id = selectedOrderId else { return nil }
+        return orders.first { $0.id == id }
+    }
+
+    private var detailPresented: Binding<Bool> {
+        Binding(
+            get: { selectedOrder != nil },
+            set: { shown in if !shown { selectedOrderId = nil } }
+        )
     }
 
     private func count(_ filter: StatusFilter) -> Int {
@@ -54,6 +69,16 @@ struct PurchasingView: View {
         }
         .background(ChmabaColor.background)
         .task { await load() }
+        .sheet(isPresented: detailPresented) {
+            if let order = selectedOrder {
+                PurchaseOrderDetailSheet(
+                    order: order,
+                    currencyCode: session.currencyCode,
+                    onChanged: { Task { await load() } },
+                    onClose: { selectedOrderId = nil }
+                )
+            }
+        }
     }
 
     private var appBar: some View {
@@ -133,7 +158,7 @@ struct PurchasingView: View {
                                 ChmabaBadge(text: order.displayStatus, tone: order.badgeTone)
                             }
                         } action: {
-                            // TODO: PO detail, once it exists.
+                            selectedOrderId = order.id
                         }
                     }
                 }
@@ -161,5 +186,235 @@ struct PurchasingView: View {
             self.error = "Could not load purchases."
             loading = false
         }
+    }
+}
+
+/// A purchase order's lines and what arrived, with a cost correction for any received line.
+///
+/// The received unit cost is the basis the margin report freezes onto a sale, so it can be
+/// restated here against `PATCH /purchases/{id}/lines/cost` - the same correction the web and
+/// Android clients offer. Units already sold keep the cost their sale was posted with
+/// (server-enforced), and the sheet says so when the server reports them.
+private struct PurchaseOrderDetailSheet: View {
+    let order: PurchaseOrder
+    let currencyCode: String
+    let onChanged: () -> Void
+    let onClose: () -> Void
+
+    @State private var lines: [PurchaseLine]
+    /// The product|variant key of the line whose cost is being edited.
+    @State private var editingKey: String?
+    @State private var costDraft = ""
+    @State private var savingKey: String?
+    @State private var error: String?
+    @State private var notice: String?
+
+    init(
+        order: PurchaseOrder,
+        currencyCode: String,
+        onChanged: @escaping () -> Void,
+        onClose: @escaping () -> Void
+    ) {
+        self.order = order
+        self.currencyCode = currencyCode
+        self.onChanged = onChanged
+        self.onClose = onClose
+        _lines = State(initialValue: order.items)
+    }
+
+    private func lineKey(_ line: PurchaseLine) -> String {
+        (line.productId ?? "") + "|" + (line.variantId ?? "")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(order.poNumber)
+                        .font(.system(size: 16, weight: .heavy))
+                        .foregroundStyle(ChmabaColor.textPrimary)
+                    Text("\(order.supplier ?? "No supplier") · \(order.dateLabel)")
+                        .font(.system(size: 11))
+                        .foregroundStyle(ChmabaColor.muted)
+                }
+                Spacer(minLength: 0)
+                ChmabaBadge(text: order.displayStatus, tone: order.badgeTone)
+            }
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                        lineRow(line)
+                    }
+                }
+                .padding(.top, 14)
+            }
+
+            if let notice {
+                Text(notice)
+                    .font(.system(size: 11))
+                    .foregroundStyle(BadgeTone.green.foreground)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 8)
+            }
+            if let error {
+                Text(error)
+                    .font(.system(size: 11))
+                    .foregroundStyle(BadgeTone.red.foreground)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 8)
+            }
+
+            ChmabaButton(text: "Close", variant: .outline, size: .medium, fullWidth: true) {
+                onClose()
+            }
+            .padding(.top, 14)
+        }
+        .padding(20)
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private func lineRow(_ line: PurchaseLine) -> some View {
+        let key = lineKey(line)
+        return VStack(alignment: .leading, spacing: 4) {
+            Text(line.displayName)
+                .font(.system(size: 12.5, weight: .bold))
+                .foregroundStyle(ChmabaColor.textPrimary)
+            Text(Self.summary(line, currencyCode: currencyCode))
+                .font(.system(size: 10))
+                .foregroundStyle(ChmabaColor.faint)
+            if line.canCorrectCost {
+                if editingKey == key {
+                    costEditor(line, key: key)
+                } else {
+                    ChmabaButton(
+                        text: displayCost(line.unitCost).map { "Correct cost · \($0)" } ?? "Set cost",
+                        variant: .outline,
+                        size: .small,
+                        enabled: savingKey == nil
+                    ) {
+                        costDraft = line.unitCost ?? ""
+                        error = nil
+                        notice = nil
+                        editingKey = key
+                    }
+                }
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(ChmabaColor.backgroundAlt, in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    private func costEditor(_ line: PurchaseLine, key: String) -> some View {
+        let problem = Self.unitCostProblem(costDraft)
+        return VStack(alignment: .leading, spacing: 8) {
+            TextField("Corrected unit cost", text: $costDraft)
+                .font(.system(size: 13))
+                .keyboardType(.decimalPad)
+                .padding(.horizontal, 12)
+                .frame(height: 40)
+                .background(ChmabaColor.surface, in: RoundedRectangle(cornerRadius: 12))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 12)
+                        .strokeBorder(ChmabaColor.border, lineWidth: 1)
+                }
+                .disabled(savingKey != nil)
+            if let problem {
+                Text(problem)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(BadgeTone.red.foreground)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(spacing: 8) {
+                ChmabaButton(
+                    text: savingKey == key ? "Saving…" : "Save cost",
+                    variant: .primary,
+                    size: .small,
+                    enabled: problem == nil && savingKey == nil,
+                    loading: savingKey == key
+                ) {
+                    Task { await saveCost(line) }
+                }
+                ChmabaButton(text: "Cancel", variant: .outline, size: .small, enabled: savingKey == nil) {
+                    editingKey = nil
+                    error = nil
+                }
+            }
+        }
+    }
+
+    private func displayCost(_ raw: String?) -> String? {
+        guard let raw, let amount = Decimal(string: raw) else { return nil }
+        return money(amount, code: currencyCode)
+    }
+
+    /// "1 ordered · 1 received · $1,480.14 each · LAP-1", omitting what the order did not record.
+    private static func summary(_ line: PurchaseLine, currencyCode: String) -> String {
+        var parts = ["\(line.quantity) ordered"]
+        if line.receivedUnits > 0 {
+            parts.append("\(unitsText(line.receivedUnits)) received")
+        }
+        if let raw = line.unitCost, !raw.isEmpty, let amount = Decimal(string: raw) {
+            parts.append("\(money(amount, code: currencyCode)) each")
+        }
+        if let sku = line.sku, !sku.isEmpty {
+            parts.append(sku)
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    private static func unitsText(_ value: Double) -> String {
+        value == value.rounded() ? String(Int(value)) : String(format: "%.3f", value)
+    }
+
+    /// Why a corrected unit cost cannot be sent, or nil when it can.
+    ///
+    /// Unlike the order form, a correction is never "no cost": it restates a figure the stock
+    /// already carries, so an empty field is refused rather than accepted.
+    static func unitCostProblem(_ value: String) -> String? {
+        let trimmed = value.trimmingCharacters(in: .whitespaces)
+        if trimmed.isEmpty { return "Enter the corrected unit cost." }
+        guard let number = Double(trimmed) else { return "The unit cost has to be a number." }
+        if number < 0 { return "A unit cost cannot be negative." }
+        if trimmed.rangeOfCharacter(from: CharacterSet(charactersIn: "0123456789.").inverted) != nil {
+            return "The unit cost has to be a number."
+        }
+        let parts = trimmed.split(separator: ".", omittingEmptySubsequences: false)
+        if parts.count > 2 || (parts.count == 2 && parts[1].count > 2) {
+            return "Use at most two decimal places."
+        }
+        return nil
+    }
+
+    private func saveCost(_ line: PurchaseLine) async {
+        guard let productId = line.productId, !productId.isEmpty else { return }
+        let key = lineKey(line)
+        savingKey = key
+        error = nil
+        notice = nil
+        do {
+            let result = try await APIClient.shared.patch(
+                "purchases/\(order.id)/lines/cost",
+                body: PurchaseLineCostRequest(
+                    productId: productId,
+                    variantId: line.variantId,
+                    unitCost: costDraft.trimmingCharacters(in: .whitespaces)
+                ),
+                as: PurchaseLineCostResult.self
+            )
+            lines = result.items
+            editingKey = nil
+            notice = result.unitsSold > 0
+                ? "Cost corrected. \(result.unitsSold) sold unit\(result.unitsSold == 1 ? "" : "s") keep the cost the sale was posted with."
+                : "Cost corrected."
+            onChanged()
+        } catch let apiError as APIError {
+            error = apiError.errorDescription
+        } catch {
+            self.error = "Could not correct the unit cost."
+        }
+        savingKey = nil
     }
 }
