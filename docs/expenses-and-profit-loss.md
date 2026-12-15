@@ -1,7 +1,7 @@
 # Expenses and profit & loss
 
 Status: shipped — expense recording, recurring bills, approval, and the
-profit-and-loss report are available on the web POS.
+profit-and-loss report are available on the web POS, Android and iOS.
 
 ## Why expenses are separate from purchasing
 
@@ -94,3 +94,14 @@ the same figures for the immediately preceding period.
 
 Budget vs actual, vendor bills due, and per-category allocation are natural next
 steps and are not implemented yet.
+
+## Client coverage
+
+- **Web** — full ledger: add/edit/void/submit/delete, receipts, recurring bills,
+  category management, and the P&L card in Reports.
+- **Android** — Expenses destination under More → Business: period and status
+  filters, summary tiles, add/edit drafts, post, void, delete, recurring bills,
+  and the P&L card on Reports.
+- **iOS** — the same destination and P&L card. Editing/adding uses a sheet form
+  with the same statuses and recurrence choices. Receipt photo upload and
+  category management remain web-only for now.
