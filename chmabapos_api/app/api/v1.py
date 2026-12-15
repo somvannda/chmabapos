@@ -349,6 +349,8 @@ from app.schemas import (
     ResendVerificationRequest,
     ResendVerificationResponse,
     ConsolidatedReportRead,
+    ConsolidatedProfitLossReport,
+    ConsolidatedStoreProfitLoss,
     ConsolidatedStoreReportRead,
     AttributeSuggestions,
     APPROVAL_ACTIONS,
@@ -16689,3 +16691,179 @@ async def report_expenses_csv(
     content = "\ufeff" + "\n".join(lines) + "\n"
     filename = f"expenses-{start_date}-{end_date}.csv"
     return Response(content=content, media_type="text/csv; charset=utf-8", headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+
+@router.get("/reports/consolidated/profit-loss", response_model=ConsolidatedProfitLossReport, tags=["reports"])
+async def consolidated_profit_loss(
+    membership: Membership = manager_roles,
+    db: AsyncSession = Depends(get_db),
+    from_date: date | None = Query(default=None),
+    to_date: date | None = Query(default=None),
+    store_ids: list[UUID] | None = Query(default=None),
+) -> ConsolidatedProfitLossReport:
+    """Profit and loss across stores, translated into the company base currency.
+
+    Each store's own statement is computed in its own currency first, then its
+    revenue uses the rate frozen on the sale (like the consolidated sales report),
+    while cost, warranty, write-offs and expenses use the rate effective on the
+    day the cost belongs to. Company-wide expenses are not allocated to stores;
+    they appear once in the company total.
+    """
+    await require_plan_feature(db, membership.company_id, "consolidated_reports")
+    end_date = to_date or now_utc().date()
+    start_date = from_date or end_date.replace(day=1)
+    if start_date > end_date:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="from_date must be before to_date")
+    start_at = datetime.combine(start_date, datetime.min.time(), tzinfo=timezone.utc)
+    end_at = datetime.combine(end_date + timedelta(days=1), datetime.min.time(), tzinfo=timezone.utc)
+    store_query = select(Store).where(Store.company_id == membership.company_id, Store.is_active.is_(True))
+    if membership.role != "owner":
+        store_query = store_query.join(MembershipStore, MembershipStore.store_id == Store.id).where(MembershipStore.membership_id == membership.id)
+    stores = (await db.execute(store_query.order_by(Store.created_at))).scalars().unique().all()
+    if not stores:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No active stores to report on")
+    if store_ids:
+        allowed_ids = {store.id for store in stores}
+        requested = set(store_ids)
+        if not requested.issubset(allowed_ids):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="One or more selected stores are not available to report on")
+        stores = [store for store in stores if store.id in requested]
+    if not stores:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No active stores match the selected report scope")
+    company = await get_company(db, membership.company_id)
+    base_code = (company.default_currency_code or "USD").upper()
+    base_currency = await get_currency(db, base_code)
+    quantum = Decimal("1") if base_currency.decimal_places == 0 else Decimal("1") / (Decimal("10") ** base_currency.decimal_places)
+    rate_cache: dict[tuple[str, str], Decimal] = {}
+
+    def money(value: Decimal) -> Decimal:
+        return value.quantize(quantum, rounding=ROUND_HALF_UP)
+
+    async def to_base(amount: Decimal, currency_code: str | None, at: datetime, frozen_rate: Decimal | None = None) -> Decimal:
+        code = (currency_code or base_code).upper()
+        if code == base_code:
+            return amount
+        if frozen_rate is not None:
+            return (amount * frozen_rate).quantize(quantum, rounding=ROUND_HALF_UP)
+        key = (code, as_utc(at).date().isoformat())
+        rate = rate_cache.get(key)
+        if rate is None:
+            rate = await get_exchange_rate(db, membership.company_id, code, base_code, at)
+            rate_cache[key] = rate
+        return (amount * rate).quantize(quantum, rounding=ROUND_HALF_UP)
+
+    async def expense_total(rows: list[Expense]) -> Decimal:
+        total = Decimal("0.00")
+        for expense in rows:
+            if expense.amount <= 0:
+                continue
+            # End of the expense's local business day, so a rate entered during
+            # that day is available for a cost dated the same day.
+            at = datetime.combine(expense.spent_on, datetime.min.time(), tzinfo=timezone.utc) + timedelta(days=1) - timedelta(seconds=1)
+            total += await to_base(expense.amount, expense.currency_code, at)
+        return total
+
+    per_store: list[ConsolidatedStoreProfitLoss] = []
+    totals = {"revenue": Decimal("0"), "cost_of_goods": Decimal("0"), "warranty": Decimal("0"), "credits": Decimal("0"), "write_offs": Decimal("0"), "store_expenses": Decimal("0")}
+    for store in stores:
+        figures = await expenses_service.period_figures(db, store, start_at, end_at)
+        revenue = Decimal("0")
+        cost = Decimal("0")
+        for sale in figures.sales:
+            revenue += await to_base(sale.revenue, sale.currency_code or store.currency_code, sale.at, sale.base_rate)
+            cost += await to_base(sale.cost, store.currency_code, sale.at)
+        for event in figures.refunded_orders:
+            revenue += await to_base(event.amount, event.currency_code or store.currency_code, event.at, event.base_rate)
+        for event in figures.refund_events:
+            revenue -= await to_base(event.amount, event.currency_code or store.currency_code, event.at)
+        _, _, _, cost_events = await _warranty_and_writeoff_events(db, store.id, start_at, end_at)
+        warranty = Decimal("0")
+        credits = Decimal("0")
+        write_offs = Decimal("0")
+        for event_at, kind, amount in cost_events:
+            if amount <= 0:
+                continue
+            converted = await to_base(amount, store.currency_code, event_at)
+            if kind == "warranty":
+                warranty += converted
+            elif kind == "warranty_credit":
+                credits += converted
+            elif kind == "writeoff":
+                write_offs += converted
+        store_expenses = await expense_total(
+            list(
+                (
+                    await db.execute(
+                        select(Expense).where(
+                            Expense.company_id == membership.company_id,
+                            Expense.store_id == store.id,
+                            Expense.status == "posted",
+                            Expense.spent_on >= start_date,
+                            Expense.spent_on <= end_date,
+                        )
+                    )
+                ).scalars().all()
+            )
+        )
+        gross = revenue - cost
+        contribution = gross - warranty + credits - write_offs
+        net = contribution - store_expenses
+        per_store.append(
+            ConsolidatedStoreProfitLoss(
+                store_id=store.id,
+                store_name=store.name,
+                currency_code=store.currency_code,
+                revenue=money(revenue),
+                cost_of_goods=money(cost),
+                gross_profit=money(gross),
+                warranty_claims=money(warranty),
+                warranty_supplier_credits=money(credits),
+                write_offs=money(write_offs),
+                contribution_profit=money(contribution),
+                expenses=money(store_expenses),
+                net_profit=money(net),
+            )
+        )
+        totals["revenue"] += revenue
+        totals["cost_of_goods"] += cost
+        totals["warranty"] += warranty
+        totals["credits"] += credits
+        totals["write_offs"] += write_offs
+        totals["store_expenses"] += store_expenses
+
+    company_expenses = await expense_total(
+        list(
+            (
+                await db.execute(
+                    select(Expense).where(
+                        Expense.company_id == membership.company_id,
+                        Expense.store_id.is_(None),
+                        Expense.status == "posted",
+                        Expense.spent_on >= start_date,
+                        Expense.spent_on <= end_date,
+                    )
+                )
+            ).scalars().all()
+        )
+    )
+    gross_total = totals["revenue"] - totals["cost_of_goods"]
+    contribution_total = gross_total - totals["warranty"] + totals["credits"] - totals["write_offs"]
+    expenses_total = totals["store_expenses"] + company_expenses
+    net_total = contribution_total - expenses_total
+    return ConsolidatedProfitLossReport(
+        from_date=start_date,
+        to_date=end_date,
+        base_currency_code=base_code,
+        stores_count=len(stores),
+        revenue=money(totals["revenue"]),
+        cost_of_goods=money(totals["cost_of_goods"]),
+        gross_profit=money(gross_total),
+        warranty_claims=money(totals["warranty"]),
+        warranty_supplier_credits=money(totals["credits"]),
+        write_offs=money(totals["write_offs"]),
+        contribution_profit=money(contribution_total),
+        store_expenses=money(totals["store_expenses"]),
+        company_expenses=money(company_expenses),
+        expenses_total=money(expenses_total),
+        net_profit=money(net_total),
+        per_store=per_store,
+    )
