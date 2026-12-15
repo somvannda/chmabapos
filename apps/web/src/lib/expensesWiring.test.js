@@ -63,3 +63,12 @@ test("cash flow: reports fetch and render the cash statement", () => {
   assert.match(reports, /Cash buybacks/, "the statement must name buyback payouts");
   assert.match(reports, /Cash only/, "the card must say that it excludes digital settlements");
 });
+
+test("exports: the accountant can download the statement and the ledger", () => {
+  assert.match(apiSource, /profitLossCsv:\s*\(token, storeId, params = \{\}\)/, "api.js must expose the P&L CSV");
+  assert.match(apiSource, /expensesCsv:\s*\(token, storeId, params = \{\}\)/, "api.js must expose the expense CSV");
+  assert.match(reports, /api\.profitLossCsv\(token, storeId/, "reports must call the P&L export");
+  assert.match(reports, /P&L CSV/, "reports must offer the export button");
+  assert.match(expenses, /api\.expensesCsv\(token, storeId/, "the ledger must call its export");
+  assert.match(expenses, /> Export</, "the ledger must offer an export button");
+});

@@ -361,6 +361,14 @@ export const api = {
     const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== undefined && value !== null && value !== ""));
     return request(`/reports/cash-flow${query.toString() ? `?${query}` : ""}`, { token, storeId });
   },
+  profitLossCsv: (token, storeId, params = {}) => {
+    const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== undefined && value !== null && value !== ""));
+    return request(`/reports/profit-loss.csv${query.toString() ? `?${query}` : ""}`, { token, storeId });
+  },
+  expensesCsv: (token, storeId, params = {}) => {
+    const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== undefined && value !== null && value !== ""));
+    return request(`/reports/expenses.csv${query.toString() ? `?${query}` : ""}`, { token, storeId });
+  },
   expenseCategories: (token, params = {}) => {
     const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== undefined && value !== null && value !== ""));
     return request(`/expense-categories${query.toString() ? `?${query}` : ""}`, { token });
