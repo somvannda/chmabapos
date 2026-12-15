@@ -26,5 +26,6 @@ class ShellRoutesTest {
         assertEquals("settings", routeKeyFor(NavTab.More, MoreDest.Settings, null, null, null))
         assertEquals("settings", routeKeyFor(NavTab.More, MoreDest.StoreDetails, null, null, null))
         assertEquals("help", routeKeyFor(NavTab.More, MoreDest.Help, null, null, null))
+        assertEquals("expenses", routeKeyFor(NavTab.More, MoreDest.Expenses, null, null, null))
     }
 }

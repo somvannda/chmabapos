@@ -260,6 +260,16 @@ class ReportsViewModel(
     var period: ReportPeriod by mutableStateOf(ReportPeriod.Today)
         private set
 
+    /**
+     * The profit-and-loss statement for the same window, or null when the plan or
+     * the signed-in role cannot read it. Kept separate from [state] so a refusal on
+     * the advanced report never hides the sales summary.
+     */
+    var profitLoss: com.chmaba.pos.data.expenses.ProfitLossDto? by mutableStateOf(null)
+        private set
+
+    private val expensesRepository = com.chmaba.pos.data.expenses.ExpensesRepository()
+
     init { load(ReportPeriod.Today) }
 
     /** Switching windows refetches; re-picking the current one does not. */
@@ -303,11 +313,23 @@ class ReportsViewModel(
     private fun load(target: ReportPeriod) {
         period = target
         state = LoadState.Loading
+        profitLoss = null
         viewModelScope.launch {
             state = try {
                 LoadState.Ready(repository.summary(target.from, target.to))
             } catch (problem: Exception) {
                 LoadState.Failed(com.chmaba.pos.data.readableMessage(problem) ?: "Could not load the report")
+            }
+            // Profit and loss is an advanced report and needs the expense permission;
+            // a refusal here must not take the sales summary down with it.
+            profitLoss = if (Session.hasFeature("advanced_reports")) {
+                try {
+                    expensesRepository.profitLoss(target)
+                } catch (_: Exception) {
+                    null
+                }
+            } else {
+                null
             }
         }
     }

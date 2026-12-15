@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.chmaba.pos.data.expenses.ProfitLossDto
 import com.chmaba.pos.data.reports.MixShare
 import com.chmaba.pos.data.reports.ReportPeriod
 import com.chmaba.pos.data.reports.ReportSummaryDto
@@ -91,6 +92,8 @@ fun ReportsScreen(
     exportError: String? = null,
     /** Whether this workspace's plan includes the server's invoice export. */
     planAllowsExport: Boolean = true,
+    /** The profit-and-loss statement for the same window, when the plan and role allow it. */
+    profitLoss: ProfitLossDto? = null,
 ) {
     val summary = (state as? LoadState.Ready)?.data
 
@@ -226,6 +229,11 @@ fun ReportsScreen(
 
         Spacer(Modifier.height(12.dp))
 
+        if (profitLoss != null) {
+            ProfitLossCard(profitLoss, currency)
+            Spacer(Modifier.height(12.dp))
+        }
+
         // Sales by day. The API returns one row per local day that had a paid
         // order, so days with no trade are absent rather than zero.
         val days = summary.dailySales.takeLast(8)
@@ -305,6 +313,109 @@ fun ReportsScreen(
         }
 
         Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun ProfitLossCard(report: ProfitLossDto, currency: String) {
+    val net = report.netProfit.toDoubleOrNull() ?: 0.0
+    val lines = listOf(
+        Triple("Revenue", money(report.netRevenue, currency), "Net of refunds"),
+        Triple("Cost of goods", "-" + money(report.costOfGoods, currency), "Cost of sold units"),
+        Triple("Gross profit", money(report.grossProfit, currency), "${"%.1f".format(report.grossMarginPercent)}% margin"),
+        Triple("Expenses", "-" + money(report.expensesTotal, currency), "${report.expenseCount} posted"),
+        Triple("Net profit", money(report.netProfit, currency), "${"%.1f".format(report.netMarginPercent)}% of revenue"),
+    )
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(ChmabaSurface)
+            .padding(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Profit & loss", color = ChmabaGray900, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "${report.fromDate} – ${report.toDate}",
+                    color = ChmabaGray400,
+                    fontSize = 10.sp,
+                )
+            }
+            ChmabaBadge(
+                if (net >= 0) "Profit" else "Loss",
+                if (net >= 0) BadgeTone.Green else BadgeTone.Red,
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        lines.forEach { (label, value, detail) ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(label, color = ChmabaGray900, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text(detail, color = ChmabaGray400, fontSize = 9.5.sp)
+                }
+                Text(
+                    value,
+                    color = if (label == "Net profit" && net < 0) Color(0xFFC2564B) else ChmabaGray900,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+            }
+        }
+        val categories = report.byCategory.take(5)
+        if (categories.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            Text("Where the money went", color = ChmabaGray900, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+            Spacer(Modifier.height(10.dp))
+            categories.forEachIndexed { index, row ->
+                if (index > 0) Spacer(Modifier.height(9.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        row.categoryName,
+                        color = ChmabaGray900,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.width(110.dp),
+                        maxLines = 1,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(99.dp))
+                            .background(TrackBg),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth((row.sharePercent / 100.0).toFloat().coerceIn(0f, 1f))
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(99.dp))
+                                .background(ShareColors[index % ShareColors.size]),
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        money(row.amount, currency),
+                        color = ChmabaGray900,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Text(
+            "Stock purchases are not counted here; their cost enters when the unit is sold.",
+            color = ChmabaGray400,
+            fontSize = 9.5.sp,
+            lineHeight = 13.sp,
+        )
     }
 }
 

@@ -1,0 +1,13 @@
+{
+  "spent_on": "2026-12-15",
+  "amount": "120.50",
+  "category_id": "11111111-2222-3333-4444-555555555555",
+  "tax_amount": "10.50",
+  "payee": "Landlord",
+  "payment_method": "khqr",
+  "reference": "INV-9",
+  "note": "December rent",
+  "recurrence": "monthly",
+  "recurrence_end_on": "2027-12-15",
+  "submit": true
+}
