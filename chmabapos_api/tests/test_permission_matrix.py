@@ -37,7 +37,7 @@ from app.main import app
 # First path segment under /api/v1 that carries store/company business data.
 BUSINESS_PREFIXES = {
     "approval-policy", "approvals", "billing", "categories", "combos", "company",
-    "customers", "dining", "exchange-rates", "expense-categories", "expenses", "held-orders", "inventory", "media",
+    "customers", "dining", "exchange-rates", "expense-budgets", "expense-categories", "expenses", "held-orders", "inventory", "media",
     "modifier-groups", "orders", "products", "purchases", "reports", "roles",
     "serial-photos", "serials", "settings", "shifts", "stores", "suppliers",
     "team", "tickets", "trade-ins", "warranty-claims", "workspace",
@@ -194,6 +194,8 @@ EXPECTED: dict[tuple[str, str], tuple[str, ...]] = {
     ("GET", "/api/v1/exchange-rates/quote"): (),
     ("PATCH", "/api/v1/exchange-rates/{exchange_rate_id}"): ('roles:owner+perm:settings.manage',),
     ("GET", "/api/v1/expense-categories"): ('roles:manager,owner+perm:expenses.view',),
+    ("GET", "/api/v1/expense-budgets"): ('roles:manager,owner+perm:expenses.view',),
+    ("PUT", "/api/v1/expense-budgets"): ('roles:manager,owner+perm:expenses.manage',),
     ("POST", "/api/v1/expense-categories"): ('roles:manager,owner+perm:expenses.manage',),
     ("DELETE", "/api/v1/expense-categories/{category_id}"): ('roles:manager,owner+perm:expenses.manage',),
     ("PATCH", "/api/v1/expense-categories/{category_id}"): ('roles:manager,owner+perm:expenses.manage',),

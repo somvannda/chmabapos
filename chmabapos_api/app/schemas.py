@@ -6033,3 +6033,37 @@ class ProfitLossReport(APIModel):
     series: list[ProfitLossPoint] = Field(default_factory=list)
     series_granularity: Literal["day", "month"] = "day"
     previous: ProfitLossComparison | None = None
+
+class ExpenseBudgetItem(BaseModel):
+    category_id: UUID
+    # Zero clears the budget for this category, which is why it is allowed.
+    amount: Decimal = Field(ge=0, max_digits=14, decimal_places=2)
+
+
+class ExpenseBudgetSetRequest(BaseModel):
+    month: str = Field(min_length=7, max_length=7)
+    items: list[ExpenseBudgetItem] = Field(default_factory=list)
+
+
+class ExpenseBudgetRow(APIModel):
+    category_id: UUID
+    category_name: str
+    amount: Decimal
+    actual: Decimal
+    # Budget minus actual: positive is money left, negative is overspent.
+    variance: Decimal = Decimal("0.00")
+    variance_percent: float = 0.0
+    over_budget: bool = False
+    is_active: bool = True
+
+
+class ExpenseBudgetReport(APIModel):
+    month: str
+    from_date: date
+    to_date: date
+    currency_code: str
+    total_budget: Decimal = Decimal("0.00")
+    total_actual: Decimal = Decimal("0.00")
+    unallocated_actual: Decimal = Decimal("0.00")
+    over_budget: bool = False
+    rows: list[ExpenseBudgetRow] = Field(default_factory=list)
