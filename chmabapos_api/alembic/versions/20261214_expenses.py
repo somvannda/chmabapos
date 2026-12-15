@@ -9,7 +9,7 @@ Existing workspaces receive the starter chart of accounts here; new ones are
 seeded at registration.
 
 Revision ID: 20261214_expenses
-Revises: 20261208_refresh_guide_copy
+Revises: 20261214_warranty_exchange
 Create Date: 2026-12-14
 """
 from __future__ import annotations
@@ -20,7 +20,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "20261214_expenses"
-down_revision: Union[str, None] = "20261208_refresh_guide_copy"
+down_revision: Union[str, None] = "20261214_warranty_exchange"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
