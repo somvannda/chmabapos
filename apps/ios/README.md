@@ -169,6 +169,11 @@ team, help and plans. **Every `MoreDestination` in `ShellView` has a real screen
 is no placeholder left, and the destination switch is exhaustive, so adding a case
 without a screen is a compile error.
 
+Tapping a purchase order opens its lines with what was ordered and what arrived; a received
+line's unit cost can be corrected in place against `PATCH /purchases/{id}/lines/cost` (sold
+units keep the cost their sale was posted with). Like the rest of this app, that screen is
+not compiled by the iOS CI job — verify it with `xtool dev` on a device.
+
 ## Not built yet
 
 - **Billing checkout.** `PlansView` shows live pricing, the plan the workspace is on, and
