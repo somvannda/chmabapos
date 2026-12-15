@@ -43,6 +43,9 @@ PERMISSIONS: dict[str, tuple[str, str]] = {
     "inventory.manage": ("Adjust, restock and transfer stock", "Inventory"),
     "serials.manage": ("Manage serials", "Inventory"),
     "warranty.manage": ("Manage warranty claims", "Inventory"),
+    "repairs.view": ("View repair orders", "Repairs"),
+    "repairs.manage": ("Create and update repair orders", "Repairs"),
+    "repairs.collect": ("Approve repair quotes and collect payment", "Repairs"),
     "trade_ins.manage": ("Manage trade-ins", "Inventory"),
     "purchasing.view": ("View suppliers and purchase orders", "Purchasing"),
     "purchasing.manage": ("Manage suppliers and purchase orders", "Purchasing"),
@@ -75,6 +78,7 @@ DEFAULT_ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         "customers.manage", "loyalty.redeem", "loyalty.adjust",
         "catalog.view", "catalog.manage",
         "inventory.view", "inventory.manage", "serials.manage", "warranty.manage", "trade_ins.manage",
+        "repairs.view", "repairs.manage", "repairs.collect",
         "purchasing.view", "purchasing.manage",
         "expenses.view", "expenses.manage",
         "reports.view", "approvals.decide",
@@ -85,12 +89,14 @@ DEFAULT_ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
     "inventory_manager": (
         "orders.view", "catalog.view", "catalog.manage",
         "inventory.view", "inventory.manage", "serials.manage", "warranty.manage", "trade_ins.manage",
+        "repairs.view", "repairs.manage",
         "purchasing.view", "purchasing.manage", "reports.view", "approvals.decide", "support.use",
     ),
     "cashier": (
         "sales.create", "sales.collect_balance", "sales.discount",
         "orders.view", "deliveries.manage", "customers.manage", "loyalty.redeem",
         "catalog.view", "inventory.view", "held_orders.use", "shifts.manage", "support.use",
+        "repairs.view", "repairs.collect",
     ),
 }
 
