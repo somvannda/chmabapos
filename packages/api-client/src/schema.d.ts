@@ -15168,6 +15168,12 @@ export interface components {
             customer_warranty_until?: string | null;
             /** Sold At */
             sold_at?: string | null;
+            /** Refurb Cost */
+            refurb_cost?: string | null;
+            /** Scrapped At */
+            scrapped_at?: string | null;
+            /** Write Off Cost */
+            write_off_cost?: string | null;
             /** Condition Grade */
             condition_grade?: string | null;
             /** Battery Health */
@@ -15206,7 +15212,7 @@ export interface components {
             /** Serial Number */
             serial_number?: string | null;
             /** Status */
-            status?: ("in_stock" | "sold" | "returned" | "defective") | null;
+            status?: ("in_stock" | "sold" | "returned" | "defective" | "scrapped") | null;
             /** Imei */
             imei?: string | null;
             /** Cost Price */
@@ -15404,6 +15410,21 @@ export interface components {
             cost_of_goods: string;
             /** Gross Profit */
             gross_profit: string;
+            /**
+             * Warranty Claims
+             * @default 0.00
+             */
+            warranty_claims: string;
+            /**
+             * Write Offs
+             * @default 0.00
+             */
+            write_offs: string;
+            /**
+             * Contribution Profit
+             * @default 0.00
+             */
+            contribution_profit: string;
             /** Expenses */
             expenses: string;
             /** Net Profit */
@@ -15431,6 +15452,16 @@ export interface components {
             revenue: string;
             /** Cost Of Goods */
             cost_of_goods: string;
+            /**
+             * Warranty Claims
+             * @default 0.00
+             */
+            warranty_claims: string;
+            /**
+             * Write Offs
+             * @default 0.00
+             */
+            write_offs: string;
             /** Expenses */
             expenses: string;
             /** Net Profit */
@@ -15462,6 +15493,26 @@ export interface components {
             gross_profit: string;
             /** Gross Margin Percent */
             gross_margin_percent: number;
+            /**
+             * Warranty Claims
+             * @default 0.00
+             */
+            warranty_claims: string;
+            /**
+             * Write Offs
+             * @default 0.00
+             */
+            write_offs: string;
+            /**
+             * Contribution Profit
+             * @default 0.00
+             */
+            contribution_profit: string;
+            /**
+             * Contribution Margin Percent
+             * @default 0
+             */
+            contribution_margin_percent: number;
             /** Expenses Total */
             expenses_total: string;
             /** Net Profit */

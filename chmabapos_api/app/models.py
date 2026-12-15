@@ -679,6 +679,14 @@ class ProductSerial(Base):
     # the ordinary sale date (``sold_at``).
     warranty_anchor_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     sold_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Parts and labour capitalised into a unit the shop owns (typically a
+    # warranty-returned unit being repaired for resale). Added to ``cost_price``
+    # when the unit sells, so the resale's cost of goods is the repair only.
+    refurb_cost: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    # A parked defective unit is not a loss yet; scrapping it is. The basis is
+    # snapshotted when the unit is written off so later edits cannot move it.
+    scrapped_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    write_off_cost: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
     # Per-unit condition for used / refurbished electronics. All nullable: serials
     # that pre-date this field, and non-electronics verticals, stay unassessed.
     condition_grade: Mapped[str | None] = mapped_column(String(20), nullable=True, index=True)
@@ -781,6 +789,9 @@ class SerialServiceTicket(Base):
     summary: Mapped[str] = mapped_column(String(180))
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     cost: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    # How much of this ticket's cost has already been added to the unit's
+    # ``refurb_cost``, so editing the cost twice never double-counts it.
+    capitalized_cost: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
     created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

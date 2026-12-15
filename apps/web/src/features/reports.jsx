@@ -43,6 +43,9 @@ function ProfitLossSection({ report, currency }) {
     { label: "Revenue (net of refunds)", value: money(report.net_revenue), detail: `${money(report.gross_sales)} sales − ${money(report.refunds)} refunds`, strong: false },
     { label: "Cost of goods sold", value: `− ${money(report.cost_of_goods)}`, detail: "The cost frozen on each sold unit", strong: false },
     { label: "Gross profit", value: money(report.gross_profit), detail: `${Number(report.gross_margin_percent || 0).toFixed(1)}% of revenue`, strong: true },
+    { label: "Warranty claims", value: `− ${money(report.warranty_claims)}`, detail: "Repairs and replacements, on the day the claim is resolved", strong: false },
+    { label: "Stock written off", value: `− ${money(report.write_offs)}`, detail: "Scrapped units and stock adjustments", strong: false },
+    { label: "Contribution", value: money(report.contribution_profit), detail: `${Number(report.contribution_margin_percent || 0).toFixed(1)}% of revenue — after warranty and write-offs`, strong: true },
     { label: "Operating expenses", value: `− ${money(report.expenses_total)}`, detail: `${report.expense_count || 0} posted cost${Number(report.expense_count) === 1 ? "" : "s"}`, strong: false },
     { label: "Net profit", value: money(report.net_profit), detail: `${Number(report.net_margin_percent || 0).toFixed(1)}% of revenue`, strong: true },
   ];
@@ -50,7 +53,7 @@ function ProfitLossSection({ report, currency }) {
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
         <h3 className="flex items-center gap-2 text-sm font-extrabold"><CircleDollarSign size={16} className="text-[#6957f5]" /> Profit &amp; loss</h3>
-        <p className="mt-1 text-[11px] text-[#999aa4]">Revenue − cost of goods − operating expenses. Stock purchases are not counted here; their cost enters when the unit is sold.</p>
+        <p className="mt-1 text-[11px] text-[#999aa4]">Revenue − cost of goods − warranty claims − stock written off − operating expenses. Stock purchases are not counted here; their cost enters when the unit is sold.</p>
       </div>
       <div className="flex items-center gap-2">
         {report.previous && <Badge tone={change == null ? "neutral" : change >= 0 ? "green" : "red"}>{change == null ? "New" : `${change >= 0 ? "▲" : "▼"} ${Math.abs(change).toFixed(1)}% vs previous`}</Badge>}

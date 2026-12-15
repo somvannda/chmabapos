@@ -71,6 +71,9 @@ gross sales (paid orders, net of discounts)
 = net revenue
 − cost of goods sold (frozen line cost, serial cost, then variant/product)
 = gross profit
+− warranty claims resolved in the window
+− stock written off (scrapped units at basis, downward stock adjustments)
+= contribution
 − posted operating expenses (store + company-wide)
 = net profit
 ```
@@ -79,6 +82,18 @@ Cost of goods uses the same precedence as `/reports/margin`; a test pins the two
 together so they cannot drift. A fully refunded order leaves the paid set and is
 added back to revenue, exactly as the sales summary already does, so it never
 subtracts twice.
+
+**Warranty claims** are recognised on `resolved_at` — the day the cost is
+incurred — never on the original sale date and never on the day the fault was
+reported. A replacement claim's cost defaults to the replacement unit's own
+cost; a repair claim carries the repair cost.
+
+**Stock written off** counts a serial scrapped (`status = scrapped`) at its book
+basis (`cost_price + refurb_cost`, snapshotted on the unit) plus downward manual
+adjustments on non-serialised stock, valued at cost. A unit parked as `defective`
+or `returned` is *not* a loss: it is still owned and may be repaired and resold.
+A returned unit re-enters at zero cost, and repairs on units the shop owns
+capitalise into `refurb_cost`, so its resale's cost of goods is the repair only.
 
 The report returns totals, margins, a breakdown by category / vendor / payment
 method, a day-or-month series (day for a window up to 62 days, month beyond), and
