@@ -804,6 +804,19 @@ SUPPORT_SECTIONS: Final[list[dict[str, Any]]] = [
                     "The order is marked Received and stock updates for the store.",
                 ],
             },
+            {
+                "id": "purchasing.correct-cost",
+                "title": "Correct a purchase order's unit cost",
+                "verticals": list(ALL_VERTICALS),
+                "roles": ["owner", "manager", "inventory_manager"],
+                "steps": [
+                    "Open Purchase orders and choose the order you received.",
+                    "In the Unit cost column, choose the pencil beside the line's cost.",
+                    "Enter the corrected cost and save. Units still on hand are restated; units already sold keep the cost on their sale.",
+                    "For serial-tracked products, you can also adjust one unit's cost from Products, under Serials.",
+                ],
+                "tip": "The corrected cost is the basis the margin report uses on the next sale, and the change is recorded in the activity log.",
+            },
         ],
     },
     {
@@ -1099,6 +1112,7 @@ ARTICLE_KEYWORDS: Final[dict[str, list[str]]] = {
     "products.images": ["image", "photo", "picture", "media", "upload", "gallery"],
     "products.import-export": ["import", "export", "csv", "bulk", "spreadsheet", "download", "upload"],
     "products.supplier-prices": ["supplier offer", "supplier price", "cost", "lead time", "moq"],
+    "purchasing.correct-cost": ["purchase order", "unit cost", "cost", "correct", "wrong cost", "adjust cost", "received", "margin"],
     "electronics.lookup": ["serial", "lookup", "find", "warranty check", "verify"],
     "electronics.service": ["service", "repair", "ticket", "inspection", "fix"],
     "reports.margins": ["margin", "profit", "cost", "markup", "profitability"],
@@ -1602,6 +1616,16 @@ KH_TRANSLATIONS: Final[dict[str, dict[str, Any]]] = {
             "សម្រាប់ទំនិញតាមដានសេរៀល សូមបញ្ចូលលេខសេរៀល និងតម្លៃដើមរបស់ឯកតានីមួយៗ។",
             "ការបញ្ជាទិញសម្គាល់ជា បានទទួល ហើយស្តុកធ្វើបច្ចុប្បន្នភាពសម្រាប់ហាង។",
         ],
+    },
+    "purchasing.correct-cost": {
+        "title": "កែតម្រូវតម្លៃដើមនៃការបញ្ជាទិញទំនិញ",
+        "steps": [
+            "បើក ការបញ្ជាទិញទំនិញ ហើយជ្រើសការបញ្ជាទិញដែលអ្នកបានទទួល។",
+            "នៅក្នុងជួរឈរ តម្លៃដើម សូមជ្រើសរូបសញ្ញាខ្មៅដៃក្បែរតម្លៃនៃបន្ទាត់នោះ។",
+            "បញ្ចូលតម្លៃដើមដែលបានកែ ហើយរក្សាទុក។ ឯកតាដែលនៅសល់នឹងត្រូវបានកែ រីឯឯកតាដែលបានលក់រួច រក្សាតម្លៃដើមនៃការលក់នោះ។",
+            "សម្រាប់ទំនិញតាមដានសេរៀល អ្នកក៏អាចកែតម្រូវតម្លៃដើមរបស់ឯកតាមួយ នៅក្នុង ផលិតផល ក្រោម សេរៀល។",
+        ],
+        "tip": "តម្លៃដើមដែលបានកែគឺជាមូលដ្ឋានដែលរបាយការណ៍ប្រាក់ចំណេញប្រើសម្រាប់ការលក់បន្ទាប់ ហើយការផ្លាស់ប្តូរត្រូវបានកត់ត្រាក្នុងកំណត់ហេតុសកម្មភាព។",
     },
     "reports": {"title": "របាយការណ៍", "blurb": "យល់ដឹងពីស្ថានភាពហាងរបស់អ្នក។"},
     "reports.summary": {
