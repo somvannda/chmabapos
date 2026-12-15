@@ -1,0 +1,48 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+// Rendering is not available in this suite, so pin the wiring that makes an
+// operating cost reachable and the profit-and-loss statement visible. Before
+// this, reports stopped at gross margin: rent and wages had nowhere to go.
+const reading = (relative) => readFileSync(new URL(relative, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+const apiSource = reading("../api.js");
+const expenses = reading("../features/expenses.jsx");
+const reports = reading("../features/reports.jsx");
+const workspace = reading("../features/workspace.jsx");
+const roleViews = reading("./roleViews.js");
+const routing = reading("../routing.js");
+
+test("expenses: the client exposes the ledger endpoints", () => {
+  assert.match(apiSource, /createExpense:\s*\(token, storeId, body\)/, "api.js must create an expense");
+  assert.match(apiSource, /updateExpense:\s*\(token, storeId, id, body\)/, "api.js must update an expense");
+  assert.match(apiSource, /voidExpense:\s*\(token, storeId, id\)/, "api.js must void a posted expense");
+  assert.match(apiSource, /submitExpense:\s*\(token, storeId, id\)/, "api.js must submit a draft");
+  assert.match(apiSource, /expenseCategories:\s*\(token, params = \{\}\)/, "api.js must read the chart of accounts");
+});
+
+test("expenses: the ledger view offers the full lifecycle", () => {
+  assert.match(expenses, /api\.createExpense\(token, storeId, body\)/, "the form must create an expense");
+  assert.match(expenses, /api\.voidExpense\(token, storeId, expense\.id\)/, "a posted row must be voidable");
+  assert.match(expenses, /api\.submitExpense\(token, storeId, expense\.id\)/, "a draft must be postable");
+  assert.match(expenses, /recurrence: form\.recurrence/, "the form must send a repeat schedule");
+  assert.match(expenses, /api\.uploadMediaAsset\(token, file\)/, "a receipt photo must be attachable");
+});
+
+test("expenses: the view is mounted, routed and owner/manager only", () => {
+  assert.match(workspace, /import \{ LiveExpensesView \} from "\.\/expenses"/, "the workspace must import the view");
+  assert.match(workspace, /expenses: <LiveExpensesView/, "the view must be mounted");
+  assert.match(workspace, /\{ id: "expenses", label: "Expenses"/, "the sidebar must offer Expenses");
+  assert.match(roleViews, /expenses: \["owner", "manager"\]/, "cashiers must not read the money ledger");
+  assert.match(roleViews, /expenses: "expenses\.view"/, "a custom role needs the expense permission");
+  assert.match(routing, /expenses: "expenses"/, "the view must round-trip through the URL");
+});
+
+test("profit and loss: reports fetch the statement and render it", () => {
+  assert.match(apiSource, /profitLoss:\s*\(token, storeId, params = \{\}\)/, "api.js must expose the P&L report");
+  assert.match(reports, /setProfitLoss\(await api\.profitLoss\(token, storeId, params\)\)/, "reports must load the statement");
+  assert.match(reports, /<ProfitLossSection report=\{profitLoss\}/, "reports must render the statement");
+  assert.match(reports, /Cost of goods sold/, "the statement must name cost of goods");
+  assert.match(reports, /Operating expenses/, "the statement must name operating expenses");
+  assert.match(reports, /Stock purchases are not counted/, "the statement must explain that stock is an asset");
+});

@@ -65,6 +65,7 @@ from app.services import mailing as mailing_service
 from app.services import contacts as contacts_service
 from app.services import ai as ai_service
 from app.services import activity as activity_service
+from app.services import expenses as expenses_service
 from app.services import help_repo
 from app.services import guides as guides_service
 from app.services import support as support_service
@@ -91,6 +92,8 @@ from app.models import (
     Reservation,
     EmailVerificationToken,
     ExchangeRate,
+    Expense,
+    ExpenseCategory,
     HeldOrder,
     InventoryBalance,
     Invitation,
@@ -188,6 +191,21 @@ from app.schemas import (
     DiningTableUpdateRequest,
     ExchangeRateRead,
     ExchangeRateUpdateRequest,
+    EXPENSE_STATUSES,
+    ExpenseCategoryCreateRequest,
+    ExpenseCategoryRead,
+    ExpenseCategoryUpdateRequest,
+    ExpenseCreateRequest,
+    ExpenseListRead,
+    ExpenseRead,
+    ExpenseSummary,
+    ExpenseUpdateRequest,
+    ProfitLossCategoryRow,
+    ProfitLossComparison,
+    ProfitLossMethodRow,
+    ProfitLossPoint,
+    ProfitLossReport,
+    ProfitLossVendorRow,
     GoogleAuthResponse,
     GoogleSignInRequest,
     HealthResponse,
@@ -453,6 +471,10 @@ warranty_roles = Depends(require_roles_or_permission(("owner", "manager", "inven
 tradein_roles = Depends(require_roles_or_permission(("owner", "manager", "inventory_manager"), "trade_ins.manage"))
 purchasing_roles = Depends(require_roles_or_permission(("owner", "manager", "inventory_manager"), "purchasing.manage"))
 purchasing_view_roles = Depends(require_roles_or_permission(("owner", "manager", "inventory_manager"), "purchasing.view"))
+# Expenses include wages and rent, so they sit with the owner/manager money view
+# rather than with the inventory roles that already read sales reports.
+expenses_view_roles = Depends(require_roles_or_permission(("owner", "manager"), "expenses.view"))
+expenses_manage_roles = Depends(require_roles_or_permission(("owner", "manager"), "expenses.manage"))
 orders_roles = Depends(require_roles_or_permission(("owner", "manager", "inventory_manager"), "orders.cancel"))
 refund_roles = Depends(require_roles_or_permission(("owner", "manager"), "sales.refund"))
 order_cancel_roles = Depends(require_roles_or_permission(("owner", "manager"), "orders.cancel"))
@@ -2039,6 +2061,7 @@ async def setup_workspace(payload: WorkspaceSetupRequest, user: User = Depends(g
     await db.flush()
     db.add(MembershipStore(membership_id=membership.id, store_id=store.id))
     await seed_system_roles(db, company.id)
+    await expenses_service.seed_default_expense_categories(db, company.id)
     db.add(CompanyCurrency(company_id=company.id, currency_code=currency.code, is_enabled=True, is_primary=True))
     subscription = Subscription(
         company_id=company.id,
@@ -10270,6 +10293,13 @@ async def reject_approval(request_id: UUID, payload: ApprovalDecisionRequest, me
     request.decided_by = membership.user_id
     request.decided_at = now_utc()
     request.decision_reason = (payload.reason or "").strip()[:255] or None
+    if request.action == "expense" and (request.payload or {}).get("expense_id"):
+        try:
+            expense = await db.get(Expense, UUID(str((request.payload or {})["expense_id"])))
+        except ValueError:
+            expense = None
+        if expense is not None and expense.company_id == membership.company_id:
+            expense.status = "rejected"
     await log_audit(db, membership, request.store_id, "approval_rejected", "approval", request.id, {"action": request.action, "reason": request.decision_reason}, user)
     await record_activity(db, "approval.rejected", company_id=membership.company_id, store_id=request.store_id, details={"company": await _company_name(db, membership.company_id), "action": request.action})
     await db.commit()
@@ -10327,6 +10357,19 @@ async def approve_approval(request_id: UUID, payload: ApprovalDecisionRequest, c
         store = await db.get(Store, request.store_id)
         await _void_paid_order(db, StoreContext(user=context.user, membership=membership, store=store), order)
         body = {"order_id": str(order.id), "status": order.status}
+    elif request.action == "expense":
+        try:
+            expense = await db.get(Expense, UUID(str(request_payload.get("expense_id"))))
+        except ValueError:
+            expense = None
+        if expense is None or expense.company_id != membership.company_id:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="The expense no longer exists")
+        if expense.status != "pending":
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This expense has already been decided")
+        expense.status = "posted"
+        expense.approved_by = membership.user_id
+        expense.approved_at = now_utc()
+        body = {"expense_id": str(expense.id), "status": expense.status, "amount": str(expense.amount), "currency_code": expense.currency_code}
     else:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Unsupported approval action")
     request.status = "approved"
@@ -14916,3 +14959,568 @@ async def delete_canned_reply(
     await db.delete(reply)
     await db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+EXPENSE_STATUS_LABELS = {"draft": "Draft", "pending": "Pending approval", "posted": "Posted", "rejected": "Rejected", "void": "Void"}
+
+
+async def _expense_reads(db: AsyncSession, rows: list[Expense]) -> list[ExpenseRead]:
+    """Serialise expenses with the names a list needs, in a few batched lookups."""
+    if not rows:
+        return []
+    category_ids = {row.category_id for row in rows}
+    store_ids = {row.store_id for row in rows if row.store_id}
+    user_ids = {row.created_by for row in rows} | {row.approved_by for row in rows if row.approved_by}
+    category_names = dict((await db.execute(select(ExpenseCategory.id, ExpenseCategory.name).where(ExpenseCategory.id.in_(category_ids)))).all())
+    store_names = dict((await db.execute(select(Store.id, Store.name).where(Store.id.in_(store_ids)))).all()) if store_ids else {}
+    user_names = dict((await db.execute(select(User.id, User.full_name).where(User.id.in_(user_ids)))).all()) if user_ids else {}
+    reads = []
+    for row in rows:
+        reads.append(
+            ExpenseRead(
+                id=row.id,
+                store_id=row.store_id,
+                store_name=store_names.get(row.store_id),
+                category_id=row.category_id,
+                category_name=category_names.get(row.category_id, "Uncategorized"),
+                spent_on=row.spent_on,
+                amount=row.amount,
+                tax_amount=row.tax_amount,
+                currency_code=row.currency_code,
+                payee=row.payee,
+                payment_method=row.payment_method,
+                reference=row.reference,
+                note=row.note,
+                receipt_url=row.receipt_url,
+                status=row.status,
+                approval_request_id=row.approval_request_id,
+                recurrence=row.recurrence,
+                next_due_on=row.next_due_on,
+                recurrence_end_on=row.recurrence_end_on,
+                source_expense_id=row.source_expense_id,
+                created_by=row.created_by,
+                created_by_name=user_names.get(row.created_by),
+                approved_by=row.approved_by,
+                approved_at=row.approved_at,
+                voided_at=row.voided_at,
+                created_at=row.created_at,
+                updated_at=row.updated_at,
+            )
+        )
+    return reads
+
+
+async def _expense_read(db: AsyncSession, row: Expense) -> ExpenseRead:
+    return (await _expense_reads(db, [row]))[0]
+
+
+async def _expense_category_read(db: AsyncSession, row: ExpenseCategory) -> ExpenseCategoryRead:
+    count = await db.scalar(select(func.count(Expense.id)).where(Expense.category_id == row.id)) or 0
+    return ExpenseCategoryRead(id=row.id, name=row.name, is_active=row.is_active, expense_count=int(count), created_at=row.created_at)
+
+
+async def _queue_expense_approval(db: AsyncSession, context: StoreContext, expense: Expense, reason: str | None = None) -> ApprovalRequest:
+    """Hold a new expense for a manager instead of posting it.
+
+    The expense row already exists with ``status='pending'`` so the merchant
+    sees what is waiting, and the request carries only the id: approving must
+    not re-send an amount the approver never saw.
+    """
+    policy = await load_approval_policy(db, context.membership.company_id)
+    request = ApprovalRequest(
+        company_id=context.membership.company_id,
+        store_id=expense.store_id,
+        action="expense",
+        status="pending",
+        amount=expense.amount,
+        reason=(reason or expense.note or "").strip()[:255] or None,
+        payload={"expense_id": str(expense.id)},
+        requested_by=context.user.id,
+        expires_at=now_utc() + timedelta(minutes=policy.expiry_minutes),
+    )
+    db.add(request)
+    await db.flush()
+    expense.approval_request_id = request.id
+    label = expense.payee or "Expense"
+    await notify_company_managers(db, context.membership.company_id, expense.store_id, "expense_approval", f"{label} needs approval", f"{expense.amount} {expense.currency_code} by {context.user.full_name}")
+    await log_audit(db, context.membership, expense.store_id, "expense_approval_requested", "expense", entity_id=expense.id, details={"amount": str(expense.amount), "payee": expense.payee}, user=context.user)
+    await record_activity(db, "expense.approval_requested", company_id=context.membership.company_id, store_id=expense.store_id, details={"company": await _company_name(db, context.membership.company_id), "amount": f"{expense.amount} {expense.currency_code}"})
+    return request
+
+
+async def _apply_expense_posting(db: AsyncSession, context: StoreContext, expense: Expense) -> None:
+    """Post an expense through the company approval policy, or queue it."""
+    policy = await load_approval_policy(db, context.membership.company_id)
+    rule = policy.rules.get("expense")
+    gate = approval_gate(rule, expense.amount) if policy.enabled else "allow"
+    if gate == "request":
+        is_approver = rule is not None and context.membership.role in rule.approvers
+        if not (is_approver and not (policy.maker_checker and context.membership.role != "owner")):
+            expense.status = "pending"
+            await db.flush()
+            await _queue_expense_approval(db, context, expense)
+            return
+    expense.status = "posted"
+    expense.approved_by = context.user.id
+    expense.approved_at = now_utc()
+    expense.approval_request_id = None
+    await log_audit(db, context.membership, expense.store_id, "expense_posted", "expense", entity_id=expense.id, details={"amount": str(expense.amount), "payee": expense.payee, "category_id": str(expense.category_id)}, user=context.user)
+    if gate == "review":
+        await notify_company_managers(db, context.membership.company_id, expense.store_id, "expense_review", f"Expense flagged for review: {expense.payee or 'Expense'}", f"{expense.amount} {expense.currency_code} by {context.user.full_name}")
+
+
+@router.get("/expense-categories", response_model=list[ExpenseCategoryRead], tags=["expenses"])
+async def list_expense_categories(
+    context: StoreContext = Depends(get_store_context_read),
+    _membership: Membership = expenses_view_roles,
+    db: AsyncSession = Depends(get_db),
+    include_archived: bool = Query(default=False),
+) -> list[ExpenseCategoryRead]:
+    statement = select(ExpenseCategory).where(ExpenseCategory.company_id == context.membership.company_id)
+    if not include_archived:
+        statement = statement.where(ExpenseCategory.is_active.is_(True))
+    rows = (await db.execute(statement.order_by(ExpenseCategory.name))).scalars().all()
+    return [await _expense_category_read(db, row) for row in rows]
+
+
+@router.post("/expense-categories", response_model=ExpenseCategoryRead, status_code=status.HTTP_201_CREATED, tags=["expenses"])
+async def create_expense_category(
+    payload: ExpenseCategoryCreateRequest,
+    context: StoreContext = Depends(get_store_context),
+    _membership: Membership = expenses_manage_roles,
+    db: AsyncSession = Depends(get_db),
+) -> ExpenseCategoryRead:
+    name = payload.name.strip()
+    if not name:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="name is required")
+    existing = (await db.execute(select(ExpenseCategory).where(ExpenseCategory.company_id == context.membership.company_id, func.lower(ExpenseCategory.name) == name.lower()))).scalar_one_or_none()
+    if existing:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="A category with this name already exists")
+    row = ExpenseCategory(company_id=context.membership.company_id, name=name)
+    db.add(row)
+    await db.commit()
+    await db.refresh(row)
+    return await _expense_category_read(db, row)
+
+
+@router.patch("/expense-categories/{category_id}", response_model=ExpenseCategoryRead, tags=["expenses"])
+async def update_expense_category(
+    category_id: UUID,
+    payload: ExpenseCategoryUpdateRequest,
+    context: StoreContext = Depends(get_store_context),
+    _membership: Membership = expenses_manage_roles,
+    db: AsyncSession = Depends(get_db),
+) -> ExpenseCategoryRead:
+    row = (await db.execute(select(ExpenseCategory).where(ExpenseCategory.id == category_id, ExpenseCategory.company_id == context.membership.company_id))).scalar_one_or_none()
+    if not row:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Expense category not found")
+    if payload.name is not None:
+        name = payload.name.strip()
+        if not name:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="name is required")
+        duplicate = (await db.execute(select(ExpenseCategory.id).where(ExpenseCategory.company_id == context.membership.company_id, func.lower(ExpenseCategory.name) == name.lower(), ExpenseCategory.id != row.id))).scalar_one_or_none()
+        if duplicate:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="A category with this name already exists")
+        row.name = name
+    if payload.is_active is not None:
+        row.is_active = payload.is_active
+    await db.commit()
+    await db.refresh(row)
+    return await _expense_category_read(db, row)
+
+
+@router.delete("/expense-categories/{category_id}", tags=["expenses"])
+async def delete_expense_category(
+    category_id: UUID,
+    context: StoreContext = Depends(get_store_context),
+    _membership: Membership = expenses_manage_roles,
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    row = (await db.execute(select(ExpenseCategory).where(ExpenseCategory.id == category_id, ExpenseCategory.company_id == context.membership.company_id))).scalar_one_or_none()
+    if not row:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Expense category not found")
+    used = await db.scalar(select(func.count(Expense.id)).where(Expense.category_id == row.id)) or 0
+    if used:
+        # Archive rather than delete: old expenses must keep their label in
+        # reports that are already closed for the month.
+        row.is_active = False
+        await db.commit()
+        return {"ok": True, "archived": True}
+    await db.delete(row)
+    await db.commit()
+    return {"ok": True, "archived": False}
+
+
+@router.get("/expenses", response_model=ExpenseListRead, tags=["expenses"])
+async def list_expenses(
+    context: StoreContext = Depends(get_store_context_read),
+    _membership: Membership = expenses_view_roles,
+    db: AsyncSession = Depends(get_db),
+    from_date: date | None = Query(default=None),
+    to_date: date | None = Query(default=None),
+    status_filter: str | None = Query(default=None, alias="status"),
+    category_id: UUID | None = Query(default=None),
+    search: str | None = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+) -> ExpenseListRead:
+    start_date, end_date, _start_at, _end_at = _report_window(context.store, from_date, to_date)
+    scope = expenses_service.expense_scope(context.membership.company_id, context.store.id)
+    window = (Expense.spent_on >= start_date, Expense.spent_on <= end_date)
+    filters = [*scope, *window]
+    if category_id:
+        filters.append(Expense.category_id == category_id)
+    if search and search.strip():
+        needle = f"%{search.strip()}%"
+        filters.append(or_(Expense.payee.ilike(needle), Expense.note.ilike(needle), Expense.reference.ilike(needle)))
+    summary_rows = (
+        await db.execute(select(Expense.status, func.coalesce(func.sum(Expense.amount), 0), func.count(Expense.id)).where(*filters).group_by(Expense.status))
+    ).all()
+    summary = ExpenseSummary()
+    for status_value, total, count in summary_rows:
+        summary.count += int(count)
+        if status_value == "posted":
+            summary.posted_total = Decimal(str(total))
+            summary.posted_count = int(count)
+        elif status_value == "pending":
+            summary.pending_total = Decimal(str(total))
+            summary.pending_count = int(count)
+        elif status_value == "draft":
+            summary.draft_total = Decimal(str(total))
+            summary.draft_count = int(count)
+    if status_filter and status_filter in EXPENSE_STATUSES:
+        filters.append(Expense.status == status_filter)
+    rows = (
+        await db.execute(select(Expense).where(*filters).order_by(Expense.spent_on.desc(), Expense.created_at.desc()).offset(offset).limit(limit + 1))
+    ).scalars().all()
+    has_more = len(rows) > limit
+    items = await _expense_reads(db, rows[:limit])
+    return ExpenseListRead(items=items, summary=summary, has_more=has_more)
+
+
+@router.post("/expenses", response_model=ExpenseRead, status_code=status.HTTP_201_CREATED, tags=["expenses"])
+async def create_expense(
+    payload: ExpenseCreateRequest,
+    context: StoreContext = Depends(get_store_context),
+    _membership: Membership = expenses_manage_roles,
+    db: AsyncSession = Depends(get_db),
+) -> ExpenseRead:
+    category = (await db.execute(select(ExpenseCategory).where(ExpenseCategory.id == payload.category_id, ExpenseCategory.company_id == context.membership.company_id, ExpenseCategory.is_active.is_(True)))).scalar_one_or_none()
+    if not category:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Choose an active expense category")
+    if payload.store_id is not None and payload.store_id != context.store.id:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Record the expense from the store it belongs to")
+    # Omitting store_id means "this store"; sending null explicitly records a
+    # company-wide cost shared by every location.
+    store_id = payload.store_id if "store_id" in payload.model_fields_set else context.store.id
+    if payload.recurrence != "none" and payload.recurrence_end_on is not None and payload.recurrence_end_on < payload.spent_on:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="The repeat cannot end before the first date")
+    expense = Expense(
+        company_id=context.membership.company_id,
+        store_id=store_id,
+        category_id=category.id,
+        spent_on=payload.spent_on,
+        amount=payload.amount,
+        tax_amount=payload.tax_amount,
+        currency_code=context.store.currency_code,
+        payee=(payload.payee or "").strip() or None,
+        payment_method=payload.payment_method,
+        reference=(payload.reference or "").strip() or None,
+        note=(payload.note or "").strip() or None,
+        receipt_url=(payload.receipt_url or "").strip() or None,
+        status="draft",
+        recurrence=payload.recurrence,
+        next_due_on=expenses_service.next_occurrence(payload.spent_on, payload.recurrence) if payload.recurrence != "none" else None,
+        recurrence_end_on=payload.recurrence_end_on,
+        created_by=context.user.id,
+    )
+    db.add(expense)
+    await db.flush()
+    if payload.submit:
+        await _apply_expense_posting(db, context, expense)
+    await db.commit()
+    await db.refresh(expense)
+    return await _expense_read(db, expense)
+
+
+@router.get("/expenses/{expense_id}", response_model=ExpenseRead, tags=["expenses"])
+async def get_expense(
+    expense_id: UUID,
+    context: StoreContext = Depends(get_store_context_read),
+    _membership: Membership = expenses_view_roles,
+    db: AsyncSession = Depends(get_db),
+) -> ExpenseRead:
+    expense = (await db.execute(select(Expense).where(Expense.id == expense_id, Expense.company_id == context.membership.company_id))).scalar_one_or_none()
+    if not expense:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Expense not found")
+    return await _expense_read(db, expense)
+
+
+@router.patch("/expenses/{expense_id}", response_model=ExpenseRead, tags=["expenses"])
+async def update_expense(
+    expense_id: UUID,
+    payload: ExpenseUpdateRequest,
+    context: StoreContext = Depends(get_store_context),
+    _membership: Membership = expenses_manage_roles,
+    db: AsyncSession = Depends(get_db),
+) -> ExpenseRead:
+    expense = (await db.execute(select(Expense).where(Expense.id == expense_id, Expense.company_id == context.membership.company_id))).scalar_one_or_none()
+    if not expense:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Expense not found")
+    if expense.status in ("posted", "void"):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Posted expenses cannot be edited; void it and record the corrected amount")
+    if expense.status == "pending":
+        # Editing withdraws the request rather than leaving an approver to act
+        # on figures that no longer exist. The expense returns to a draft and
+        # can be resubmitted under the same policy.
+        if expense.approval_request_id:
+            request = await db.get(ApprovalRequest, expense.approval_request_id)
+            if request and request.status == "pending":
+                request.status = "expired"
+                request.decided_at = now_utc()
+        expense.status = "draft"
+        expense.approval_request_id = None
+    if payload.category_id is not None:
+        category = (await db.execute(select(ExpenseCategory).where(ExpenseCategory.id == payload.category_id, ExpenseCategory.company_id == context.membership.company_id, ExpenseCategory.is_active.is_(True)))).scalar_one_or_none()
+        if not category:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Choose an active expense category")
+        expense.category_id = category.id
+    for field in ("spent_on", "amount", "tax_amount", "payment_method"):
+        value = getattr(payload, field)
+        if value is not None:
+            setattr(expense, field, value)
+    for field in ("payee", "reference", "note", "receipt_url"):
+        value = getattr(payload, field)
+        if value is not None:
+            setattr(expense, field, value.strip() or None)
+    if payload.recurrence is not None:
+        expense.recurrence = payload.recurrence
+        expense.next_due_on = expenses_service.next_occurrence(expense.spent_on, payload.recurrence) if payload.recurrence != "none" else None
+    if "recurrence_end_on" in payload.model_fields_set:
+        expense.recurrence_end_on = payload.recurrence_end_on
+    if expense.tax_amount > expense.amount:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Tax cannot be greater than the amount")
+    if expense.recurrence_end_on is not None and expense.recurrence_end_on < expense.spent_on:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="The repeat cannot end before the first date")
+    if payload.submit:
+        await _apply_expense_posting(db, context, expense)
+    await db.commit()
+    await db.refresh(expense)
+    return await _expense_read(db, expense)
+
+
+@router.post("/expenses/{expense_id}/submit", response_model=ExpenseRead, tags=["expenses"])
+async def submit_expense(
+    expense_id: UUID,
+    context: StoreContext = Depends(get_store_context),
+    _membership: Membership = expenses_manage_roles,
+    db: AsyncSession = Depends(get_db),
+) -> ExpenseRead:
+    expense = (await db.execute(select(Expense).where(Expense.id == expense_id, Expense.company_id == context.membership.company_id))).scalar_one_or_none()
+    if not expense:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Expense not found")
+    if expense.status not in ("draft", "rejected"):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Only a draft or rejected expense can be submitted")
+    await _apply_expense_posting(db, context, expense)
+    await db.commit()
+    await db.refresh(expense)
+    return await _expense_read(db, expense)
+
+
+@router.post("/expenses/{expense_id}/void", response_model=ExpenseRead, tags=["expenses"])
+async def void_expense(
+    expense_id: UUID,
+    context: StoreContext = Depends(get_store_context),
+    _membership: Membership = expenses_manage_roles,
+    db: AsyncSession = Depends(get_db),
+) -> ExpenseRead:
+    expense = (await db.execute(select(Expense).where(Expense.id == expense_id, Expense.company_id == context.membership.company_id))).scalar_one_or_none()
+    if not expense:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Expense not found")
+    if expense.status != "posted":
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Only a posted expense can be voided")
+    expense.status = "void"
+    expense.voided_at = now_utc()
+    # Stop a recurring bill as well: voiding this month's rent should not let
+    # the worker post it again next month.
+    expense.next_due_on = None
+    await log_audit(db, context.membership, expense.store_id, "expense_voided", "expense", entity_id=expense.id, details={"amount": str(expense.amount), "payee": expense.payee}, user=context.user)
+    await db.commit()
+    await db.refresh(expense)
+    return await _expense_read(db, expense)
+
+
+@router.delete("/expenses/{expense_id}", tags=["expenses"])
+async def delete_expense(
+    expense_id: UUID,
+    context: StoreContext = Depends(get_store_context),
+    _membership: Membership = expenses_manage_roles,
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    expense = (await db.execute(select(Expense).where(Expense.id == expense_id, Expense.company_id == context.membership.company_id))).scalar_one_or_none()
+    if not expense:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Expense not found")
+    if expense.status not in ("draft", "rejected"):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Only a draft or rejected expense can be deleted")
+    await db.delete(expense)
+    await db.commit()
+    return {"ok": True}
+
+
+@router.get("/reports/profit-loss", response_model=ProfitLossReport, tags=["reports"])
+async def report_profit_loss(
+    context: StoreContext = Depends(get_store_context_read),
+    _membership: Membership = expenses_view_roles,
+    db: AsyncSession = Depends(get_db),
+    from_date: date | None = Query(default=None),
+    to_date: date | None = Query(default=None),
+    compare: bool = Query(default=True),
+) -> ProfitLossReport:
+    """Revenue, cost of goods, operating expenses and the profit left over.
+
+    Revenue and cost of goods come from the same paid-order set the margin
+    report uses; expenses are the posted rows whose ``spent_on`` falls in the
+    window. A purchase order is intentionally absent: stock is an asset, and
+    counting it here as well as in cost of goods would double the deduction.
+    """
+    await require_plan_feature(db, context.membership.company_id, "advanced_reports")
+    start_date, end_date, start_at, end_at = _report_window(context.store, from_date, to_date)
+    places = await _store_money_places(db, context.store)
+    figures = await expenses_service.period_figures(db, context.store, start_at, end_at)
+    posted = await expenses_service.posted_expenses(db, context.membership.company_id, context.store.id, start_date, end_date)
+    category_ids = {row.category_id for row in posted}
+    category_names = dict((await db.execute(select(ExpenseCategory.id, ExpenseCategory.name).where(ExpenseCategory.id.in_(category_ids)))).all()) if category_ids else {}
+
+    def money(value: Decimal) -> Decimal:
+        return round_money(value, places)
+
+    def percent(numerator: Decimal, denominator: Decimal) -> float:
+        return float((numerator / denominator * Decimal("100")).quantize(Decimal("0.01"))) if denominator else 0.0
+
+    expenses_total = sum((row.amount for row in posted), Decimal("0.00"))
+    gross_profit = figures.net_revenue - figures.cost_of_goods
+    net_profit = gross_profit - expenses_total
+
+    by_category: dict[str, dict] = {}
+    by_vendor: dict[str, dict] = {}
+    by_method: dict[str, dict] = {}
+    for row in posted:
+        category = by_category.setdefault(str(row.category_id), {"id": row.category_id, "name": category_names.get(row.category_id, "Uncategorized"), "amount": Decimal("0"), "count": 0})
+        category["amount"] += row.amount
+        category["count"] += 1
+        vendor = by_vendor.setdefault(row.payee or "Unassigned", {"amount": Decimal("0"), "count": 0})
+        vendor["amount"] += row.amount
+        vendor["count"] += 1
+        method = by_method.setdefault(row.payment_method or "other", {"amount": Decimal("0"), "count": 0})
+        method["amount"] += row.amount
+        method["count"] += 1
+
+    category_rows = [
+        ProfitLossCategoryRow(
+            category_id=entry["id"],
+            category_name=entry["name"],
+            amount=money(entry["amount"]),
+            count=entry["count"],
+            share_percent=percent(entry["amount"], expenses_total),
+        )
+        for entry in sorted(by_category.values(), key=lambda item: item["amount"], reverse=True)
+    ]
+    vendor_rows = [
+        ProfitLossVendorRow(payee=name, amount=money(entry["amount"]), count=entry["count"])
+        for name, entry in sorted(by_vendor.items(), key=lambda item: item[1]["amount"], reverse=True)[:10]
+    ]
+    method_rows = [
+        ProfitLossMethodRow(method=name, amount=money(entry["amount"]), count=entry["count"])
+        for name, entry in sorted(by_method.items(), key=lambda item: item[1]["amount"], reverse=True)
+    ]
+
+    # A month is read day by day; a longer window would turn into a forest of
+    # bars, so it rolls up to months instead.
+    span_days = (end_date - start_date).days + 1
+    granularity = "day" if span_days <= 62 else "month"
+
+    def bucket_key(when: datetime) -> str:
+        return _local_day(context.store, when) if granularity == "day" else when.astimezone(_store_timezone(context.store)).strftime("%Y-%m")
+
+    buckets: dict[str, dict] = {}
+    for sale in figures.sales:
+        key = bucket_key(sale.at)
+        entry = buckets.setdefault(key, {"revenue": Decimal("0"), "cost": Decimal("0"), "expenses": Decimal("0")})
+        entry["revenue"] += sale.revenue
+        entry["cost"] += sale.cost
+    for refunded in figures.refunded_orders:
+        key = bucket_key(refunded.at)
+        buckets.setdefault(key, {"revenue": Decimal("0"), "cost": Decimal("0"), "expenses": Decimal("0")})["revenue"] += refunded.amount
+    for refund in figures.refund_events:
+        key = bucket_key(refund.at)
+        buckets.setdefault(key, {"revenue": Decimal("0"), "cost": Decimal("0"), "expenses": Decimal("0")})["revenue"] -= refund.amount
+    for row in posted:
+        key = row.spent_on.isoformat() if granularity == "day" else row.spent_on.strftime("%Y-%m")
+        buckets.setdefault(key, {"revenue": Decimal("0"), "cost": Decimal("0"), "expenses": Decimal("0")})["expenses"] += row.amount
+
+    periods: list[str] = []
+    if granularity == "day":
+        cursor = start_date
+        while cursor <= end_date:
+            periods.append(cursor.isoformat())
+            cursor += timedelta(days=1)
+    else:
+        cursor = start_date.replace(day=1)
+        while cursor <= end_date:
+            periods.append(cursor.strftime("%Y-%m"))
+            cursor = expenses_service.next_occurrence(cursor, "monthly")
+    series = []
+    for period in periods:
+        entry = buckets.get(period, {"revenue": Decimal("0"), "cost": Decimal("0"), "expenses": Decimal("0")})
+        series.append(
+            ProfitLossPoint(
+                period=period,
+                label=period if granularity == "day" else period,
+                revenue=money(entry["revenue"]),
+                cost_of_goods=money(entry["cost"]),
+                expenses=money(entry["expenses"]),
+                net_profit=money(entry["revenue"] - entry["cost"] - entry["expenses"]),
+            )
+        )
+
+    previous = None
+    if compare:
+        previous_end = start_date - timedelta(days=1)
+        previous_start = previous_end - timedelta(days=span_days - 1)
+        previous_start_at = datetime.combine(previous_start, datetime.min.time(), tzinfo=_store_timezone(context.store))
+        previous_end_at = datetime.combine(previous_end + timedelta(days=1), datetime.min.time(), tzinfo=_store_timezone(context.store))
+        previous_figures = await expenses_service.period_figures(db, context.store, previous_start_at, previous_end_at)
+        previous_expenses = await expenses_service.posted_expenses(db, context.membership.company_id, context.store.id, previous_start, previous_end)
+        previous_expense_total = sum((row.amount for row in previous_expenses), Decimal("0.00"))
+        previous_gross = previous_figures.net_revenue - previous_figures.cost_of_goods
+        previous = ProfitLossComparison(
+            from_date=previous_start,
+            to_date=previous_end,
+            revenue=money(previous_figures.net_revenue),
+            cost_of_goods=money(previous_figures.cost_of_goods),
+            gross_profit=money(previous_gross),
+            expenses=money(previous_expense_total),
+            net_profit=money(previous_gross - previous_expense_total),
+        )
+
+    return ProfitLossReport(
+        from_date=start_date,
+        to_date=end_date,
+        currency_code=context.store.currency_code,
+        gross_sales=money(figures.gross_sales),
+        refunds=money(figures.refunds),
+        net_revenue=money(figures.net_revenue),
+        cost_of_goods=money(figures.cost_of_goods),
+        gross_profit=money(gross_profit),
+        gross_margin_percent=percent(gross_profit, figures.net_revenue),
+        expenses_total=money(expenses_total),
+        net_profit=money(net_profit),
+        net_margin_percent=percent(net_profit, figures.net_revenue),
+        expense_count=len(posted),
+        by_category=category_rows,
+        by_vendor=vendor_rows,
+        by_payment_method=method_rows,
+        series=series,
+        series_granularity=granularity,
+        previous=previous,
+    )

@@ -4700,6 +4700,138 @@ export interface paths {
         patch: operations["update_canned_reply_api_v1_store_chat_canned_replies__reply_id__patch"];
         trace?: never;
     };
+    "/api/v1/expense-categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Expense Categories */
+        get: operations["list_expense_categories_api_v1_expense_categories_get"];
+        put?: never;
+        /** Create Expense Category */
+        post: operations["create_expense_category_api_v1_expense_categories_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/expense-categories/{category_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Expense Category */
+        delete: operations["delete_expense_category_api_v1_expense_categories__category_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Expense Category */
+        patch: operations["update_expense_category_api_v1_expense_categories__category_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/expenses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Expenses */
+        get: operations["list_expenses_api_v1_expenses_get"];
+        put?: never;
+        /** Create Expense */
+        post: operations["create_expense_api_v1_expenses_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/expenses/{expense_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Expense */
+        get: operations["get_expense_api_v1_expenses__expense_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete Expense */
+        delete: operations["delete_expense_api_v1_expenses__expense_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Expense */
+        patch: operations["update_expense_api_v1_expenses__expense_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/expenses/{expense_id}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit Expense */
+        post: operations["submit_expense_api_v1_expenses__expense_id__submit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/expenses/{expense_id}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Void Expense */
+        post: operations["void_expense_api_v1_expenses__expense_id__void_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/profit-loss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Report Profit Loss
+         * @description Revenue, cost of goods, operating expenses and the profit left over.
+         *
+         *     Revenue and cost of goods come from the same paid-order set the margin
+         *     report uses; expenses are the posted rows whose ``spent_on`` falls in the
+         *     window. A purchase order is intentionally absent: stock is an asset, and
+         *     counting it here as well as in cost of goods would double the deduction.
+         */
+        get: operations["report_profit_loss_api_v1_reports_profit_loss_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/overview": {
         parameters: {
             query?: never;
@@ -11844,6 +11976,252 @@ export interface components {
             /** Is Active */
             is_active: boolean;
         };
+        /** ExpenseCategoryCreateRequest */
+        ExpenseCategoryCreateRequest: {
+            /** Name */
+            name: string;
+        };
+        /** ExpenseCategoryRead */
+        ExpenseCategoryRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Is Active */
+            is_active: boolean;
+            /**
+             * Expense Count
+             * @default 0
+             */
+            expense_count: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** ExpenseCategoryUpdateRequest */
+        ExpenseCategoryUpdateRequest: {
+            /** Name */
+            name?: string | null;
+            /** Is Active */
+            is_active?: boolean | null;
+        };
+        /** ExpenseCreateRequest */
+        ExpenseCreateRequest: {
+            /**
+             * Spent On
+             * Format: date
+             */
+            spent_on: string;
+            /** Amount */
+            amount: number | string;
+            /**
+             * Category Id
+             * Format: uuid
+             */
+            category_id: string;
+            /** Store Id */
+            store_id?: string | null;
+            /**
+             * Tax Amount
+             * @default 0.00
+             */
+            tax_amount: number | string;
+            /** Payee */
+            payee?: string | null;
+            /**
+             * Payment Method
+             * @default cash
+             * @enum {string}
+             */
+            payment_method: "cash" | "khqr" | "bank" | "card" | "other";
+            /** Reference */
+            reference?: string | null;
+            /** Note */
+            note?: string | null;
+            /** Receipt Url */
+            receipt_url?: string | null;
+            /**
+             * Recurrence
+             * @default none
+             * @enum {string}
+             */
+            recurrence: "none" | "weekly" | "monthly" | "quarterly" | "yearly";
+            /** Recurrence End On */
+            recurrence_end_on?: string | null;
+            /**
+             * Submit
+             * @default true
+             */
+            submit: boolean;
+        };
+        /** ExpenseListRead */
+        ExpenseListRead: {
+            /** Items */
+            items?: components["schemas"]["ExpenseRead"][];
+            summary?: components["schemas"]["ExpenseSummary"];
+            /**
+             * Has More
+             * @default false
+             */
+            has_more: boolean;
+        };
+        /** ExpenseRead */
+        ExpenseRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Store Id */
+            store_id?: string | null;
+            /** Store Name */
+            store_name?: string | null;
+            /**
+             * Category Id
+             * Format: uuid
+             */
+            category_id: string;
+            /** Category Name */
+            category_name: string;
+            /**
+             * Spent On
+             * Format: date
+             */
+            spent_on: string;
+            /** Amount */
+            amount: string;
+            /**
+             * Tax Amount
+             * @default 0.00
+             */
+            tax_amount: string;
+            /** Currency Code */
+            currency_code: string;
+            /** Payee */
+            payee?: string | null;
+            /**
+             * Payment Method
+             * @default cash
+             */
+            payment_method: string;
+            /** Reference */
+            reference?: string | null;
+            /** Note */
+            note?: string | null;
+            /** Receipt Url */
+            receipt_url?: string | null;
+            /** Status */
+            status: string;
+            /** Approval Request Id */
+            approval_request_id?: string | null;
+            /**
+             * Recurrence
+             * @default none
+             */
+            recurrence: string;
+            /** Next Due On */
+            next_due_on?: string | null;
+            /** Recurrence End On */
+            recurrence_end_on?: string | null;
+            /** Source Expense Id */
+            source_expense_id?: string | null;
+            /**
+             * Created By
+             * Format: uuid
+             */
+            created_by: string;
+            /** Created By Name */
+            created_by_name?: string | null;
+            /** Approved By */
+            approved_by?: string | null;
+            /** Approved At */
+            approved_at?: string | null;
+            /** Voided At */
+            voided_at?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** ExpenseSummary */
+        ExpenseSummary: {
+            /**
+             * Posted Total
+             * @default 0.00
+             */
+            posted_total: string;
+            /**
+             * Pending Total
+             * @default 0.00
+             */
+            pending_total: string;
+            /**
+             * Draft Total
+             * @default 0.00
+             */
+            draft_total: string;
+            /**
+             * Posted Count
+             * @default 0
+             */
+            posted_count: number;
+            /**
+             * Pending Count
+             * @default 0
+             */
+            pending_count: number;
+            /**
+             * Draft Count
+             * @default 0
+             */
+            draft_count: number;
+            /**
+             * Count
+             * @default 0
+             */
+            count: number;
+        };
+        /** ExpenseUpdateRequest */
+        ExpenseUpdateRequest: {
+            /** Spent On */
+            spent_on?: string | null;
+            /** Amount */
+            amount?: number | string | null;
+            /** Category Id */
+            category_id?: string | null;
+            /** Tax Amount */
+            tax_amount?: number | string | null;
+            /** Payee */
+            payee?: string | null;
+            /** Payment Method */
+            payment_method?: ("cash" | "khqr" | "bank" | "card" | "other") | null;
+            /** Reference */
+            reference?: string | null;
+            /** Note */
+            note?: string | null;
+            /** Receipt Url */
+            receipt_url?: string | null;
+            /** Recurrence */
+            recurrence?: ("none" | "weekly" | "monthly" | "quarterly" | "yearly") | null;
+            /** Recurrence End On */
+            recurrence_end_on?: string | null;
+            /**
+             * Submit
+             * @default false
+             */
+            submit: boolean;
+        };
         /** ExpiringBatchRead */
         ExpiringBatchRead: {
             /**
@@ -14982,6 +15360,140 @@ export interface components {
         ProfileUpdateRequest: {
             /** Full Name */
             full_name: string;
+        };
+        /** ProfitLossCategoryRow */
+        ProfitLossCategoryRow: {
+            /** Category Id */
+            category_id?: string | null;
+            /** Category Name */
+            category_name: string;
+            /** Amount */
+            amount: string;
+            /**
+             * Count
+             * @default 0
+             */
+            count: number;
+            /**
+             * Share Percent
+             * @default 0
+             */
+            share_percent: number;
+        };
+        /** ProfitLossComparison */
+        ProfitLossComparison: {
+            /**
+             * From Date
+             * Format: date
+             */
+            from_date: string;
+            /**
+             * To Date
+             * Format: date
+             */
+            to_date: string;
+            /** Revenue */
+            revenue: string;
+            /** Cost Of Goods */
+            cost_of_goods: string;
+            /** Gross Profit */
+            gross_profit: string;
+            /** Expenses */
+            expenses: string;
+            /** Net Profit */
+            net_profit: string;
+        };
+        /** ProfitLossMethodRow */
+        ProfitLossMethodRow: {
+            /** Method */
+            method: string;
+            /** Amount */
+            amount: string;
+            /**
+             * Count
+             * @default 0
+             */
+            count: number;
+        };
+        /** ProfitLossPoint */
+        ProfitLossPoint: {
+            /** Period */
+            period: string;
+            /** Label */
+            label: string;
+            /** Revenue */
+            revenue: string;
+            /** Cost Of Goods */
+            cost_of_goods: string;
+            /** Expenses */
+            expenses: string;
+            /** Net Profit */
+            net_profit: string;
+        };
+        /** ProfitLossReport */
+        ProfitLossReport: {
+            /**
+             * From Date
+             * Format: date
+             */
+            from_date: string;
+            /**
+             * To Date
+             * Format: date
+             */
+            to_date: string;
+            /** Currency Code */
+            currency_code: string;
+            /** Gross Sales */
+            gross_sales: string;
+            /** Refunds */
+            refunds: string;
+            /** Net Revenue */
+            net_revenue: string;
+            /** Cost Of Goods */
+            cost_of_goods: string;
+            /** Gross Profit */
+            gross_profit: string;
+            /** Gross Margin Percent */
+            gross_margin_percent: number;
+            /** Expenses Total */
+            expenses_total: string;
+            /** Net Profit */
+            net_profit: string;
+            /** Net Margin Percent */
+            net_margin_percent: number;
+            /**
+             * Expense Count
+             * @default 0
+             */
+            expense_count: number;
+            /** By Category */
+            by_category?: components["schemas"]["ProfitLossCategoryRow"][];
+            /** By Vendor */
+            by_vendor?: components["schemas"]["ProfitLossVendorRow"][];
+            /** By Payment Method */
+            by_payment_method?: components["schemas"]["ProfitLossMethodRow"][];
+            /** Series */
+            series?: components["schemas"]["ProfitLossPoint"][];
+            /**
+             * Series Granularity
+             * @default day
+             * @enum {string}
+             */
+            series_granularity: "day" | "month";
+            previous?: components["schemas"]["ProfitLossComparison"] | null;
+        };
+        /** ProfitLossVendorRow */
+        ProfitLossVendorRow: {
+            /** Payee */
+            payee: string;
+            /** Amount */
+            amount: string;
+            /**
+             * Count
+             * @default 0
+             */
+            count: number;
         };
         /** PublicMenuItem */
         PublicMenuItem: {
@@ -28002,6 +28514,426 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StoreChatCannedReplyRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_expense_categories_api_v1_expense_categories_get: {
+        parameters: {
+            query?: {
+                include_archived?: boolean;
+            };
+            header?: {
+                "X-Store-ID"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseCategoryRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_expense_category_api_v1_expense_categories_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Store-ID"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExpenseCategoryCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseCategoryRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_expense_category_api_v1_expense_categories__category_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Store-ID"?: string | null;
+            };
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_expense_category_api_v1_expense_categories__category_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Store-ID"?: string | null;
+            };
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExpenseCategoryUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseCategoryRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_expenses_api_v1_expenses_get: {
+        parameters: {
+            query?: {
+                from_date?: string | null;
+                to_date?: string | null;
+                status?: string | null;
+                category_id?: string | null;
+                search?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: {
+                "X-Store-ID"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseListRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_expense_api_v1_expenses_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Store-ID"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExpenseCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_expense_api_v1_expenses__expense_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Store-ID"?: string | null;
+            };
+            path: {
+                expense_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_expense_api_v1_expenses__expense_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Store-ID"?: string | null;
+            };
+            path: {
+                expense_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_expense_api_v1_expenses__expense_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Store-ID"?: string | null;
+            };
+            path: {
+                expense_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExpenseUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    submit_expense_api_v1_expenses__expense_id__submit_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Store-ID"?: string | null;
+            };
+            path: {
+                expense_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    void_expense_api_v1_expenses__expense_id__void_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Store-ID"?: string | null;
+            };
+            path: {
+                expense_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    report_profit_loss_api_v1_reports_profit_loss_get: {
+        parameters: {
+            query?: {
+                from_date?: string | null;
+                to_date?: string | null;
+                compare?: boolean;
+            };
+            header?: {
+                "X-Store-ID"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfitLossReport"];
                 };
             };
             /** @description Validation Error */

@@ -1650,7 +1650,7 @@ class InventoryRead(APIModel):
     variants: list[InventoryVariantRead] = Field(default_factory=list)
 
 
-APPROVAL_ACTIONS: tuple[str, ...] = ("refund", "discount", "cancel_paid_order", "price_cost_edit", "stock_write_off", "loyalty_adjust")
+APPROVAL_ACTIONS: tuple[str, ...] = ("refund", "discount", "cancel_paid_order", "price_cost_edit", "stock_write_off", "loyalty_adjust", "expense")
 
 # Settings and permissions stay owner-only and are intentionally not configurable.
 APPROVAL_OWNER_ONLY = ("settings_permissions",)
@@ -1676,6 +1676,7 @@ def default_approval_policy() -> dict:
             "price_cost_edit": {"mode": "review", "threshold": None, "approvers": ["owner"]},
             "stock_write_off": {"mode": "review", "threshold": "10", "approvers": ["owner", "manager"]},
             "loyalty_adjust": {"mode": "review", "threshold": "100", "approvers": ["owner", "manager"]},
+            "expense": {"mode": "review", "threshold": "100", "approvers": ["owner", "manager"]},
         },
     }
 
@@ -5821,3 +5822,178 @@ class TelemetryBatchIn(BaseModel):
 class TelemetryBatchRead(BaseModel):
     accepted: int
     dropped: int
+
+
+class ExpenseCategoryRead(APIModel):
+    id: UUID
+    name: str
+    is_active: bool
+    expense_count: int = 0
+    created_at: datetime
+
+
+class ExpenseCategoryCreateRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+
+
+class ExpenseCategoryUpdateRequest(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=80)
+    is_active: bool | None = None
+
+
+EXPENSE_STATUSES = ("draft", "pending", "posted", "rejected", "void")
+EXPENSE_PAYMENT_METHODS = ("cash", "khqr", "bank", "card", "other")
+EXPENSE_RECURRENCES = ("none", "weekly", "monthly", "quarterly", "yearly")
+
+
+class ExpenseRead(APIModel):
+    id: UUID
+    store_id: UUID | None = None
+    store_name: str | None = None
+    category_id: UUID
+    category_name: str
+    spent_on: date
+    amount: Decimal
+    tax_amount: Decimal = Decimal("0.00")
+    currency_code: str
+    payee: str | None = None
+    payment_method: str = "cash"
+    reference: str | None = None
+    note: str | None = None
+    receipt_url: str | None = None
+    status: str
+    approval_request_id: UUID | None = None
+    recurrence: str = "none"
+    next_due_on: date | None = None
+    recurrence_end_on: date | None = None
+    source_expense_id: UUID | None = None
+    created_by: UUID
+    created_by_name: str | None = None
+    approved_by: UUID | None = None
+    approved_at: datetime | None = None
+    voided_at: datetime | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class ExpenseCreateRequest(BaseModel):
+    spent_on: date
+    amount: Decimal = Field(gt=0, max_digits=14, decimal_places=2)
+    category_id: UUID
+    store_id: UUID | None = None
+    tax_amount: Decimal = Field(default=Decimal("0.00"), ge=0, max_digits=14, decimal_places=2)
+    payee: str | None = Field(default=None, max_length=180)
+    payment_method: Literal["cash", "khqr", "bank", "card", "other"] = "cash"
+    reference: str | None = Field(default=None, max_length=80)
+    note: str | None = Field(default=None, max_length=500)
+    receipt_url: str | None = Field(default=None, max_length=500)
+    recurrence: Literal["none", "weekly", "monthly", "quarterly", "yearly"] = "none"
+    recurrence_end_on: date | None = None
+    # False saves a draft the merchant can finish later; True posts it now, or
+    # sends it to the approval queue when the company policy asks for that.
+    submit: bool = True
+
+    @model_validator(mode="after")
+    def _tax_within_amount(self):
+        if self.tax_amount > self.amount:
+            raise ValueError("tax_amount cannot be greater than amount")
+        return self
+
+
+class ExpenseUpdateRequest(BaseModel):
+    spent_on: date | None = None
+    amount: Decimal | None = Field(default=None, gt=0, max_digits=14, decimal_places=2)
+    category_id: UUID | None = None
+    tax_amount: Decimal | None = Field(default=None, ge=0, max_digits=14, decimal_places=2)
+    payee: str | None = Field(default=None, max_length=180)
+    payment_method: Literal["cash", "khqr", "bank", "card", "other"] | None = None
+    reference: str | None = Field(default=None, max_length=80)
+    note: str | None = Field(default=None, max_length=500)
+    receipt_url: str | None = Field(default=None, max_length=500)
+    recurrence: Literal["none", "weekly", "monthly", "quarterly", "yearly"] | None = None
+    recurrence_end_on: date | None = None
+    # Only meaningful for a draft/rejected row: submit it after saving.
+    submit: bool = False
+
+    @model_validator(mode="after")
+    def _tax_within_amount(self):
+        if self.amount is not None and self.tax_amount is not None and self.tax_amount > self.amount:
+            raise ValueError("tax_amount cannot be greater than amount")
+        return self
+
+
+class ExpenseSummary(APIModel):
+    posted_total: Decimal = Decimal("0.00")
+    pending_total: Decimal = Decimal("0.00")
+    draft_total: Decimal = Decimal("0.00")
+    posted_count: int = 0
+    pending_count: int = 0
+    draft_count: int = 0
+    count: int = 0
+
+
+class ExpenseListRead(APIModel):
+    items: list[ExpenseRead] = Field(default_factory=list)
+    summary: ExpenseSummary = Field(default_factory=ExpenseSummary)
+    has_more: bool = False
+
+
+class ProfitLossPoint(APIModel):
+    period: str
+    label: str
+    revenue: Decimal
+    cost_of_goods: Decimal
+    expenses: Decimal
+    net_profit: Decimal
+
+
+class ProfitLossCategoryRow(APIModel):
+    category_id: UUID | None = None
+    category_name: str
+    amount: Decimal
+    count: int = 0
+    share_percent: float = 0.0
+
+
+class ProfitLossVendorRow(APIModel):
+    payee: str
+    amount: Decimal
+    count: int = 0
+
+
+class ProfitLossMethodRow(APIModel):
+    method: str
+    amount: Decimal
+    count: int = 0
+
+
+class ProfitLossComparison(APIModel):
+    from_date: date
+    to_date: date
+    revenue: Decimal
+    cost_of_goods: Decimal
+    gross_profit: Decimal
+    expenses: Decimal
+    net_profit: Decimal
+
+
+class ProfitLossReport(APIModel):
+    from_date: date
+    to_date: date
+    currency_code: str
+    gross_sales: Decimal
+    refunds: Decimal
+    net_revenue: Decimal
+    cost_of_goods: Decimal
+    gross_profit: Decimal
+    gross_margin_percent: float
+    expenses_total: Decimal
+    net_profit: Decimal
+    net_margin_percent: float
+    expense_count: int = 0
+    by_category: list[ProfitLossCategoryRow] = Field(default_factory=list)
+    by_vendor: list[ProfitLossVendorRow] = Field(default_factory=list)
+    by_payment_method: list[ProfitLossMethodRow] = Field(default_factory=list)
+    series: list[ProfitLossPoint] = Field(default_factory=list)
+    series_granularity: Literal["day", "month"] = "day"
+    previous: ProfitLossComparison | None = None
