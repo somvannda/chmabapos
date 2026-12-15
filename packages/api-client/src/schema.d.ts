@@ -14884,6 +14884,8 @@ export interface components {
             variant_id?: string | null;
             /** Quantity */
             quantity: number | string;
+            /** Unit Price */
+            unit_price?: number | string | null;
             /** Serial Numbers */
             serial_numbers?: string[];
             /** Modifiers */

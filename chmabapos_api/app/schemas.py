@@ -2119,6 +2119,10 @@ class OrderItemRequest(BaseModel):
     combo_selections: list[ComboSelectionInput] = Field(default_factory=list, max_length=100)
     variant_id: UUID | None = None
     quantity: Decimal = Field(gt=0, max_digits=12, decimal_places=3)
+    # Re-price one line. Used by a repair invoice, which must charge the amount
+    # the customer approved rather than the current catalogue price. Guarded by
+    # the ``sales.price_override`` permission and never valid on a combo line.
+    unit_price: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)
     serial_numbers: list[str] = Field(default_factory=list, max_length=100)
     modifiers: list[ModifierSelectionInput] = Field(default_factory=list, max_length=50)
     seat: int | None = Field(default=None, ge=1, le=1000)
