@@ -175,6 +175,20 @@ the same figures for the immediately preceding period.
 Vendor bills due, per-category allocation and a consolidated multi-store P&L with
 currency conversion are natural next steps and are not implemented yet.
 
+## Exports
+
+Two CSV exports hand the same figures to an accountant:
+
+- `GET /reports/profit-loss.csv` — the statement, the expense categories, top
+  vendors and the payment-method split. It reuses the P&L computation rather than
+  rebuilding it, so the file and the screen cannot disagree.
+- `GET /reports/expenses.csv` — one row per expense in the window (date, category,
+  store, payee, method, amount, tax, currency, status, reference, note, repeat).
+
+Both are UTF-8 with a byte-order mark so Excel opens accents and riel signs
+correctly, and both quote fields containing commas or quotes. The web exposes
+them as **P&L CSV** in Reports and **Export** on the Expenses page.
+
 ## Client coverage
 
 - **Web** — full ledger: add/edit/void/submit/delete, receipts, recurring bills,
