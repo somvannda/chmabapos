@@ -8752,6 +8752,14 @@ async def create_order(payload: OrderCreateRequest, context: StoreContext = Depe
     await ensure_transaction_available(db, context.membership.company_id)
     if payload.tenders and payload.payment_method:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Use tenders or payment_method, not both")
+    if any(item.unit_price is not None for item in payload.items):
+        # Re-pricing a line is a manager decision: a cashier must not be able to
+        # change what a customer is charged. A custom role can be granted it.
+        allowed = context.membership.role in ("owner", "manager")
+        if not allowed:
+            allowed = "sales.price_override" in set(await member_permissions(db, context.membership))
+        if not allowed:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Your role cannot set a line price")
     combo_ids = [item.combo_id for item in payload.items if item.combo_id]
     combos: dict[UUID, Combo] = {}
     if combo_ids:
@@ -8805,6 +8813,8 @@ async def create_order(payload: OrderCreateRequest, context: StoreContext = Depe
     line_serials: list[list[ProductSerial]] = []
     for requested in payload.items:
         if requested.combo_id:
+            if requested.unit_price is not None:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="A combo line cannot be re-priced")
             combo = combos[requested.combo_id]
 
             def resolve_component(product_id, variant_id, quantity):
@@ -8911,7 +8921,7 @@ async def create_order(payload: OrderCreateRequest, context: StoreContext = Depe
             # count to check.
             if product.track_inventory and not product.track_serials and (not variant_balance or variant_balance.on_hand < requested.quantity):
                 raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Insufficient stock for {product.name} · {variant.name}")
-            unit_price = (variant.price if variant.price is not None else product.price) + modifier_delta
+            unit_price = (requested.unit_price if requested.unit_price is not None else (variant.price if variant.price is not None else product.price)) + modifier_delta
             line_total = (unit_price * requested.quantity).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
             subtotal += line_total
             item_rows.append(OrderItem(product_id=product.id, product_name=product.name, sku=variant.sku, variant_id=variant.id, variant_name=variant.name, attributes=dict(variant.attributes) if variant.attributes else None, modifiers=modifier_snapshot, unit_price=unit_price, quantity=requested.quantity, line_total=line_total, seat=requested.seat, course=requested.course))
@@ -8919,7 +8929,7 @@ async def create_order(payload: OrderCreateRequest, context: StoreContext = Depe
             balance = balances.get(product.id)
             if product.track_inventory and not product.track_serials and (not balance or balance.on_hand < requested.quantity):
                 raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Insufficient stock for {product.name}")
-            unit_price = product.price + modifier_delta
+            unit_price = (requested.unit_price if requested.unit_price is not None else product.price) + modifier_delta
             line_total = (unit_price * requested.quantity).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
             subtotal += line_total
             item_rows.append(OrderItem(product_id=product.id, product_name=product.name, sku=product.sku, attributes=dict(product.attributes) if product.attributes else None, modifiers=modifier_snapshot, unit_price=unit_price, quantity=requested.quantity, line_total=line_total, seat=requested.seat, course=requested.course))

@@ -31,6 +31,7 @@ PERMISSIONS: dict[str, tuple[str, str]] = {
     "sales.collect_balance": ("Collect a balance / deposit", "Sales"),
     "sales.discount": ("Apply discounts", "Sales"),
     "sales.backdate": ("Record a sale on an earlier day", "Sales"),
+    "sales.price_override": ("Set a custom price on a sale line", "Sales"),
     "orders.view": ("View orders", "Orders"),
     "orders.cancel": ("Cancel an unpaid order", "Orders"),
     "deliveries.manage": ("Dispatch deliveries", "Orders"),
@@ -73,7 +74,7 @@ ALL_PERMISSIONS: tuple[str, ...] = tuple(PERMISSIONS)
 DEFAULT_ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
     "owner": ALL_PERMISSIONS,
     "manager": (
-        "sales.create", "sales.refund", "sales.void_paid_order", "sales.collect_balance", "sales.discount", "sales.backdate",
+        "sales.create", "sales.refund", "sales.void_paid_order", "sales.collect_balance", "sales.discount", "sales.backdate", "sales.price_override",
         "orders.view", "orders.cancel", "deliveries.manage",
         "customers.manage", "loyalty.redeem", "loyalty.adjust",
         "catalog.view", "catalog.manage",
