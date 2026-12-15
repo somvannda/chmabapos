@@ -2560,6 +2560,89 @@ GUIDES: Final[list[dict[str, Any]]] = [
         ],
     },
     {
+        "category": "electronics",
+        "slug": "warranty-claims-and-paid-repairs",
+        "title": "Handle a warranty claim and a paid repair",
+        "summary": "File a claim on the sold unit, decide repair or replacement, get the returned unit back on the shelf, and charge for an out-of-warranty repair.",
+        "group_title": "Sell every day",
+        "level": "intermediate",
+        "estimated_minutes": 12,
+        "is_featured": False,
+        "position": 5,
+        "seo_title": "Warranty claims and paid repairs for electronics | Chmaba guides",
+        "seo_description": "A counter walkthrough for warranty claims: repair, replace or refund, refurbish or scrap the returned unit, record a supplier credit, and invoice an out-of-warranty repair as a normal sale.",
+        "intro": [
+            "A customer coming back with a faulty device is either a warranty claim or a paid repair. The serial tells you which one, and keeping them apart keeps your profit honest.",
+        ],
+        "learning_points": [
+            "File and resolve a warranty claim",
+            "Swap a unit without creating a second sale",
+            "Refurbish or scrap the returned unit",
+            "Charge for an out-of-warranty repair",
+        ],
+        "requirements": [
+            "The unit was sold with its serial recorded",
+            "A product to use as the repair service line",
+            "A part in stock or a Repairs expense for the part",
+        ],
+        "sections": [
+            {
+                "heading": "Start with the serial",
+                "body": [
+                    "Look up the serial and check its sale date and customer warranty. A unit inside warranty is a claim; a unit outside warranty is a paid repair, which is a sale of its own.",
+                ],
+                "steps": [
+                    "Open Products and find the product's serials, then search the serial.",
+                    "Check the sale date, customer warranty end and condition history.",
+                    "Decide: claim inside warranty, paid repair outside it.",
+                ],
+            },
+            {
+                "heading": "Decide and resolve the claim",
+                "body": [
+                    "File the claim on the sold unit, then approve it. Resolving as Repair records the repair cost as an expense on the day it is resolved. Resolving as Replace takes an in-stock unit of the same product and variant: the customer keeps the original purchase date and warranty end (or you can deliberately restart the warranty at the swap), and the faulty unit comes back marked defective. Resolve as Refund only after recording the refund on the original order.",
+                    "The replacement is an exchange, not a new sale: the purchase date and revenue stay where they were.",
+                ],
+                "steps": [
+                    "File the claim with the issue and the date the customer reported it.",
+                    "Approve, then resolve as Repair or Replace.",
+                    "For a replacement, pick the unit from stock and choose the warranty rule.",
+                ],
+                "tip": "The faulty unit never returns to sellable stock on its own — it parks as Defective until you repair or scrap it.",
+            },
+            {
+                "heading": "Refurbish, scrap or claim from the supplier",
+                "body": [
+                    "Repairing a unit the shop owns capitalises the repair cost into that unit, so when you resell it the cost of goods is the repair, not the original purchase cost (already expensed on the first sale). If the unit is beyond repair, set it to Scrapped and its book cost is written off in the profit and loss. If the supplier reimburses you, add the supplier credit on the claim: it reduces warranty cost in the month the credit is received.",
+                ],
+                "steps": [
+                    "Add a service ticket with the repair cost on the returned unit.",
+                    "Set the unit to In stock when fixed and sell it as usual.",
+                    "Or set it to Scrapped to write the unit off.",
+                    "Record the supplier's credit on the claim when it arrives.",
+                ],
+            },
+            {
+                "heading": "Charge for an out-of-warranty repair",
+                "body": [
+                    "When the unit is outside warranty, repair it as a normal sale, not a claim. Create a service product such as Laptop repair labour with Track inventory off and the fee as its price, then sell it at the register on the repair date. Sell any spare part as a normal stock line on the same order; if you do not track parts as stock, record the purchase under Expenses in the Repairs category. The fee is revenue and the part is cost of goods on the repair date, and the customer's unit keeps its own history untouched.",
+                ],
+                "steps": [
+                    "Create the repair labour product with Track inventory off.",
+                    "Ring up the labour line and the part on one order.",
+                    "Add a service ticket on the unit for the repair record.",
+                ],
+                "tip": "Do not file a warranty claim for a paid repair — that would count the part as warranty expense instead of cost of goods.",
+            },
+        ],
+        "takeaways": [
+            "A claim and a paid repair are different: one is warranty cost, the other is revenue.",
+            "A replacement keeps the original purchase date; the return date is tracked separately.",
+            "A returned unit you repair carries only the repair cost into its resale.",
+            "Scrap a dead unit to write it off; a supplier credit reduces warranty cost when received.",
+        ],
+    },
+    {
         "category": "general-retail",
         "slug": "plan-your-retail-shop",
         "title": "Plan a general retail shop",

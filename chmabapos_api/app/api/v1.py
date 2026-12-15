@@ -8603,7 +8603,9 @@ async def create_order(payload: OrderCreateRequest, context: StoreContext = Depe
             variant_balance = variant_balances.get(variant.id)
             # A serial-tracked line is validated by the serials already selected
             # above; the balance is only the write model and may lag a repair.
-            if not product.track_serials and (not variant_balance or variant_balance.on_hand < requested.quantity):
+            # A non-inventory line (a service such as repair labour) has no shelf
+            # count to check.
+            if product.track_inventory and not product.track_serials and (not variant_balance or variant_balance.on_hand < requested.quantity):
                 raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Insufficient stock for {product.name} · {variant.name}")
             unit_price = (variant.price if variant.price is not None else product.price) + modifier_delta
             line_total = (unit_price * requested.quantity).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
@@ -8611,7 +8613,7 @@ async def create_order(payload: OrderCreateRequest, context: StoreContext = Depe
             item_rows.append(OrderItem(product_id=product.id, product_name=product.name, sku=variant.sku, variant_id=variant.id, variant_name=variant.name, attributes=dict(variant.attributes) if variant.attributes else None, modifiers=modifier_snapshot, unit_price=unit_price, quantity=requested.quantity, line_total=line_total, seat=requested.seat, course=requested.course))
         else:
             balance = balances.get(product.id)
-            if not product.track_serials and (not balance or balance.on_hand < requested.quantity):
+            if product.track_inventory and not product.track_serials and (not balance or balance.on_hand < requested.quantity):
                 raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Insufficient stock for {product.name}")
             unit_price = product.price + modifier_delta
             line_total = (unit_price * requested.quantity).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
