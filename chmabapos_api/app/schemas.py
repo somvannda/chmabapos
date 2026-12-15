@@ -6155,3 +6155,36 @@ class ExpenseBudgetReport(APIModel):
     unallocated_actual: Decimal = Decimal("0.00")
     over_budget: bool = False
     rows: list[ExpenseBudgetRow] = Field(default_factory=list)
+
+class CashFlowPoint(APIModel):
+    date: str
+    cash_in: Decimal
+    cash_out: Decimal
+    net_cash: Decimal
+
+
+class CashFlowComparison(APIModel):
+    from_date: date
+    to_date: date
+    cash_sales: Decimal
+    cash_refunds: Decimal
+    cash_expenses: Decimal
+    cash_buybacks: Decimal
+    cash_in: Decimal
+    cash_out: Decimal
+    net_cash: Decimal
+
+
+class CashFlowReport(APIModel):
+    from_date: date
+    to_date: date
+    currency_code: str
+    cash_sales: Decimal
+    cash_refunds: Decimal
+    cash_expenses: Decimal
+    cash_buybacks: Decimal
+    cash_in: Decimal
+    cash_out: Decimal
+    net_cash: Decimal
+    series: list[CashFlowPoint] = Field(default_factory=list)
+    previous: CashFlowComparison | None = None
