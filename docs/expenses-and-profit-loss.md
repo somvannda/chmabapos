@@ -120,6 +120,26 @@ The report returns the four components, totals, a day-by-day series and the same
 figures for the preceding period. The web Reports page renders it as a **Cash
 flow** card beside profit and loss.
 
+## Consolidated multi-store profit and loss
+
+`GET /reports/consolidated/profit-loss` (owner/manager + `consolidated_reports`)
+runs each store's own statement in its own currency and translates the result to
+the company base currency:
+
+- revenue uses the exchange rate frozen on each sale, like the consolidated sales
+  report;
+- cost of goods, warranty claims, supplier credits and write-offs use the rate
+  effective on the day the cost belongs to;
+- store expenses are converted from the expense's own currency on its `spent_on`
+  date;
+- company-wide expenses are not allocated to stores; they appear once in the
+  company total so the total is not inflated.
+
+The report returns per-store rows plus company totals. The web Reports page shows
+it in **All stores** mode above the sales-by-store table. A store with no sales
+or costs still appears with zeros; a store in a currency with no exchange rate
+configured is refused with a clear error rather than silently treated as 1:1.
+
 ## Profit and loss
 
 `GET /reports/profit-loss` (advanced reports + `expenses.view`):
