@@ -93,6 +93,7 @@ export const api = {
   publicMenu: (storeToken) => request(`/public/order/${storeToken}`, {}),
   publicSubmitOrder: (storeToken, body) => request(`/public/order/${storeToken}`, { ...json("POST", body) }),
   publicOrderPayment: (storeToken, heldId) => request(`/public/order/${storeToken}/payment/${heldId}`, {}),
+  publicRepairStatus: (repairToken) => request(`/public/repairs/${repairToken}`, {}),
   verifyStorePaymentLink: (token, storeId) => request(`/stores/${storeId}/payment-link/verify`, { ...json("POST", {}), token }),
   testScanStorePaymentLink: (token, storeId) => request(`/stores/${storeId}/payment-link/test-scan`, { ...json("POST", {}), token }),
   testScanStorePaymentLinkStatus: (token, storeId, body) => request(`/stores/${storeId}/payment-link/test-scan/status`, { ...json("POST", body), token }),

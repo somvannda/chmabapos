@@ -296,6 +296,7 @@ from app.schemas import (
     RepairOrderLineRead,
     RepairOrderRead,
     RepairOrderUpdateRequest,
+    RepairStatusRead,
     PublicMenuRead,
     PublicOrderStatusRead,
     ShopperCodeRequest,
@@ -457,7 +458,7 @@ from app.services.orders import complete_order, ensure_transaction_available, ho
 from app.services.billing_emails import queue_billing_failure_email, queue_billing_receipt_email
 from app.services.email_layout import data_table, transactional_email
 from app.services.inventory import low_stock_items
-from app.services.sale_emails import ONLINE_ORDER_ACK_SOURCE, queue_online_order_acknowledgement, queue_order_expired_notice, queue_refund_confirmation, queue_service_ticket_email, receipt_body
+from app.services.sale_emails import ONLINE_ORDER_ACK_SOURCE, queue_online_order_acknowledgement, queue_order_expired_notice, queue_refund_confirmation, queue_repair_ready, queue_service_ticket_email, receipt_body
 from app.services.turnstile import verify_turnstile
 from app.services.store_notifications import daily_summary_body, low_stock_body, owner_emails, queue_public_order_note, queue_refund_note, queue_shift_closed_note, queue_team_activity
 from app.services.sessions import create_session, is_new_device, revoke_session_by_token, revoke_user_sessions, rotate_session
@@ -5871,6 +5872,7 @@ async def create_repair_order(payload: RepairOrderCreateRequest, context: StoreC
         accessories=[str(item).strip() for item in payload.accessories if str(item).strip()] or None,
         issue=payload.issue.strip(),
         status="intake",
+        public_token=secrets.token_urlsafe(24),
         technician_id=payload.technician_id,
         promised_at=as_utc(payload.promised_at) if payload.promised_at else None,
         created_by=context.user.id,
@@ -6012,7 +6014,29 @@ async def ready_repair_order(repair_order_id: UUID, payload: RepairOrderActionRe
     order = await _load_repair_order(db, repair_order_id, context.store.id, for_update=True)
     await _repair_transition(db, order, from_statuses=("in_progress",), to_status="ready", note=(payload.note if payload else None) or "Repair ready for collection", actor_id=context.user.id, detail="mark the repair ready")
     order.completed_at = utcnow()
+    if not order.public_token:
+        order.public_token = secrets.token_urlsafe(24)
+    customer = await db.get(Customer, order.customer_id) if order.customer_id else None
+    job_number = order.job_number
+    device_description = order.device_description
+    status_url = f"{settings.frontend_url.rstrip('/')}/repair/{order.public_token}"
     await db.commit()
+    # Best-effort customer notice; a mail failure never undoes the status change.
+    if customer and customer.email:
+        try:
+            if await queue_repair_ready(
+                db,
+                context.store,
+                recipient=customer.email,
+                customer_name=customer.name,
+                job_number=job_number,
+                device_description=device_description,
+                status_url=status_url,
+            ):
+                await db.commit()
+        except Exception:
+            await db.rollback()
+            logging.getLogger(__name__).exception("Could not queue the repair-ready email")
     return await _repair_read(db, repair_order_id, context.store.id)
 
 
@@ -7257,6 +7281,40 @@ async def public_order_status(token: str, db: AsyncSession = Depends(get_db)) ->
         total=read.total,
         currency_code=store.currency_code,
         created_at=read.created_at,
+    )
+
+
+@router.get("/public/repairs/{token}", response_model=RepairStatusRead, tags=["public"])
+async def public_repair_status(token: str, db: AsyncSession = Depends(get_db)) -> RepairStatusRead:
+    """Follow a repair with its unguessable job token.
+
+    The token is the whole authorisation, so the response is narrow: device,
+    issue, status and dates - no customer details and no row ids.
+    """
+    row = (
+        await db.execute(
+            select(RepairOrder, Store, Company.name)
+            .join(Store, Store.id == RepairOrder.store_id)
+            .join(Company, Company.id == RepairOrder.company_id)
+            .where(RepairOrder.public_token == token)
+        )
+    ).first()
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Repair not found")
+    order, store, _company_name = row
+    return RepairStatusRead(
+        store_name=store.name,
+        store_phone=store.phone,
+        job_number=order.job_number,
+        device_description=order.device_description,
+        issue=order.issue,
+        status=order.status,
+        quote_total=order.quote_total,
+        currency_code=store.currency_code,
+        promised_at=order.promised_at,
+        received_at=order.received_at,
+        completed_at=order.completed_at,
+        collected_at=order.collected_at,
     )
 
 
