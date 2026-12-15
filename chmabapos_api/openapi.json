@@ -19702,6 +19702,99 @@
         }
       }
     },
+    "/api/v1/reports/consolidated/profit-loss": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "Consolidated Profit Loss",
+        "description": "Profit and loss across stores, translated into the company base currency.\n\nEach store's own statement is computed in its own currency first, then its\nrevenue uses the rate frozen on the sale (like the consolidated sales report),\nwhile cost, warranty, write-offs and expenses use the rate effective on the\nday the cost belongs to. Company-wide expenses are not allocated to stores;\nthey appear once in the company total.",
+        "operationId": "consolidated_profit_loss_api_v1_reports_consolidated_profit_loss_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "from_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From Date"
+            }
+          },
+          {
+            "name": "to_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To Date"
+            }
+          },
+          {
+            "name": "store_ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Store Ids"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsolidatedProfitLossReport"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/overview": {
       "get": {
         "tags": [
@@ -35582,6 +35675,109 @@
         "type": "object",
         "title": "ConditionSupplierRow"
       },
+      "ConsolidatedProfitLossReport": {
+        "properties": {
+          "from_date": {
+            "type": "string",
+            "format": "date",
+            "title": "From Date"
+          },
+          "to_date": {
+            "type": "string",
+            "format": "date",
+            "title": "To Date"
+          },
+          "base_currency_code": {
+            "type": "string",
+            "title": "Base Currency Code"
+          },
+          "stores_count": {
+            "type": "integer",
+            "title": "Stores Count"
+          },
+          "revenue": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Revenue"
+          },
+          "cost_of_goods": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Cost Of Goods"
+          },
+          "gross_profit": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Gross Profit"
+          },
+          "warranty_claims": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Warranty Claims",
+            "default": "0.00"
+          },
+          "warranty_supplier_credits": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Warranty Supplier Credits",
+            "default": "0.00"
+          },
+          "write_offs": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Write Offs",
+            "default": "0.00"
+          },
+          "contribution_profit": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Contribution Profit",
+            "default": "0.00"
+          },
+          "store_expenses": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Store Expenses",
+            "default": "0.00"
+          },
+          "company_expenses": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Company Expenses",
+            "default": "0.00"
+          },
+          "expenses_total": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Expenses Total",
+            "default": "0.00"
+          },
+          "net_profit": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Net Profit"
+          },
+          "per_store": {
+            "items": {
+              "$ref": "#/components/schemas/ConsolidatedStoreProfitLoss"
+            },
+            "type": "array",
+            "title": "Per Store"
+          }
+        },
+        "type": "object",
+        "required": [
+          "from_date",
+          "to_date",
+          "base_currency_code",
+          "stores_count",
+          "revenue",
+          "cost_of_goods",
+          "gross_profit",
+          "net_profit"
+        ],
+        "title": "ConsolidatedProfitLossReport"
+      },
       "ConsolidatedReportRead": {
         "properties": {
           "from_date": {
@@ -35719,6 +35915,84 @@
           "base_currency_code"
         ],
         "title": "ConsolidatedReportRead"
+      },
+      "ConsolidatedStoreProfitLoss": {
+        "properties": {
+          "store_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Store Id"
+          },
+          "store_name": {
+            "type": "string",
+            "title": "Store Name"
+          },
+          "currency_code": {
+            "type": "string",
+            "title": "Currency Code"
+          },
+          "revenue": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Revenue"
+          },
+          "cost_of_goods": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Cost Of Goods"
+          },
+          "gross_profit": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Gross Profit"
+          },
+          "warranty_claims": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Warranty Claims",
+            "default": "0.00"
+          },
+          "warranty_supplier_credits": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Warranty Supplier Credits",
+            "default": "0.00"
+          },
+          "write_offs": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Write Offs",
+            "default": "0.00"
+          },
+          "contribution_profit": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Contribution Profit",
+            "default": "0.00"
+          },
+          "expenses": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Expenses"
+          },
+          "net_profit": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Net Profit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "store_id",
+          "store_name",
+          "currency_code",
+          "revenue",
+          "cost_of_goods",
+          "gross_profit",
+          "expenses",
+          "net_profit"
+        ],
+        "title": "ConsolidatedStoreProfitLoss"
       },
       "ConsolidatedStoreReportRead": {
         "properties": {
