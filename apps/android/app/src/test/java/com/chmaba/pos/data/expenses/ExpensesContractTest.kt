@@ -71,9 +71,13 @@ class ExpensesContractTest {
               "cost_of_goods": "80.00",
               "gross_profit": "140.00",
               "gross_margin_percent": 63.64,
+              "warranty_claims": "12.00",
+              "write_offs": "8.00",
+              "contribution_profit": "120.00",
+              "contribution_margin_percent": 54.55,
               "expenses_total": "30.00",
-              "net_profit": "110.00",
-              "net_margin_percent": 50.0,
+              "net_profit": "90.00",
+              "net_margin_percent": 40.91,
               "expense_count": 1,
               "by_category": [
                 {"category_id": "cat-1", "category_name": "Rent", "amount": "30.00", "count": 1, "share_percent": 100.0}
@@ -81,26 +85,32 @@ class ExpensesContractTest {
               "by_vendor": [{"payee": "Landlord", "amount": "30.00", "count": 1}],
               "by_payment_method": [{"method": "cash", "amount": "30.00", "count": 1}],
               "series": [
-                {"period": "2026-12-15", "label": "2026-12-15", "revenue": "220.00", "cost_of_goods": "80.00", "expenses": "30.00", "net_profit": "110.00"}
+                {"period": "2026-12-15", "label": "2026-12-15", "revenue": "220.00", "cost_of_goods": "80.00", "warranty_claims": "12.00", "write_offs": "8.00", "expenses": "30.00", "net_profit": "90.00"}
               ],
               "series_granularity": "day",
               "previous": {
                 "from_date": "2026-11-16", "to_date": "2026-11-30", "revenue": "0.00",
-                "cost_of_goods": "0.00", "gross_profit": "0.00", "expenses": "0.00", "net_profit": "0.00"
+                "cost_of_goods": "0.00", "gross_profit": "0.00", "warranty_claims": "0.00",
+                "write_offs": "0.00", "contribution_profit": "0.00", "expenses": "0.00", "net_profit": "0.00"
               }
             }
         """.trimIndent()
         val parsed = gson.fromJson(raw, ProfitLossDto::class.java)
         assertEquals("220.00", parsed.netRevenue)
         assertEquals("80.00", parsed.costOfGoods)
+        assertEquals("12.00", parsed.warrantyClaims)
+        assertEquals("8.00", parsed.writeOffs)
+        assertEquals("120.00", parsed.contributionProfit)
+        assertEquals(54.55, parsed.contributionMarginPercent, 0.001)
         assertEquals("30.00", parsed.expensesTotal)
-        assertEquals("110.00", parsed.netProfit)
+        assertEquals("90.00", parsed.netProfit)
         assertEquals(63.64, parsed.grossMarginPercent, 0.001)
         assertEquals(1, parsed.expenseCount)
         assertEquals("Rent", parsed.byCategory.single().categoryName)
         assertEquals(100.0, parsed.byCategory.single().sharePercent, 0.001)
         assertEquals("Landlord", parsed.byVendor.single().payee)
         assertEquals("2026-12-15", parsed.series.single().period)
+        assertEquals("12.00", parsed.series.single().warrantyClaims)
         assertEquals("2026-11-16", parsed.previous?.fromDate)
     }
 
