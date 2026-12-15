@@ -182,6 +182,8 @@ struct ShellView: View {
             SuppliersView(onBack: { self.destination = nil })
         case .expenses:
             ExpensesView(onBack: { self.destination = nil })
+        case .repairs:
+            RepairsView(onBack: { self.destination = nil })
         }
     }
 }
@@ -211,7 +213,7 @@ struct ShellNotice: View {
 // MARK: - More destinations
 
 enum MoreDestination: String, CaseIterable, Hashable {
-    case products, categories, customers, inventory, purchasing, suppliers, expenses
+    case products, categories, customers, inventory, purchasing, suppliers, repairs, expenses
     case reports, team, activity, billing, settings, help
 
     var title: String {
@@ -222,6 +224,7 @@ enum MoreDestination: String, CaseIterable, Hashable {
         case .inventory: return "Inventory"
         case .purchasing: return "Purchasing"
         case .suppliers: return "Suppliers"
+        case .repairs: return "Repairs"
         case .expenses: return "Expenses"
         case .reports: return "Reports"
         case .team: return "Team"
@@ -240,6 +243,7 @@ enum MoreDestination: String, CaseIterable, Hashable {
         case .inventory: return "Levels, adjust, receive"
         case .purchasing: return "Purchase orders"
         case .suppliers: return "Who you buy from"
+        case .repairs: return "Warranty jobs and paid repairs"
         case .expenses: return "Rent, wages and costs"
         case .reports: return "Sales, margin, breakdowns"
         case .team: return "Members, roles, invites"
@@ -259,6 +263,7 @@ enum MoreDestination: String, CaseIterable, Hashable {
         case .inventory: return .boxes
         case .purchasing: return .truck
         case .suppliers: return .store
+        case .repairs: return .receipt
         case .expenses: return .wallet
         case .reports: return .barChart
         case .team: return .userPlus
@@ -286,7 +291,7 @@ enum MoreGroup: String, CaseIterable, Hashable {
     var items: [MoreDestination] {
         switch self {
         case .selling: return [.products, .categories, .customers]
-        case .stock: return [.inventory, .purchasing, .suppliers]
+        case .stock: return [.inventory, .purchasing, .suppliers, .repairs]
         case .business: return [.expenses, .reports, .team, .activity]
         case .account: return [.billing, .settings, .help]
         }

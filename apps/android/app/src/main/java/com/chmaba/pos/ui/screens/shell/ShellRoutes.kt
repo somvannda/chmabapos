@@ -29,6 +29,7 @@ internal fun routeKeyFor(
         MoreDest.Inventory -> "inventory"
         MoreDest.Purchasing -> "purchasing"
         MoreDest.Suppliers -> "suppliers"
+        MoreDest.Repairs -> "repairs"
         MoreDest.Expenses -> "expenses"
         MoreDest.Reports -> "reports"
         MoreDest.Team -> "team"
