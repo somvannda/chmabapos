@@ -62,6 +62,7 @@ import com.chmaba.pos.ui.screens.pos.POSScreen
 import com.chmaba.pos.ui.screens.products.ProductEditorScreen
 import com.chmaba.pos.ui.screens.products.ProductsScreen
 import com.chmaba.pos.ui.screens.purchasing.PurchasingScreen
+import com.chmaba.pos.ui.screens.expenses.ExpensesScreen
 import com.chmaba.pos.ui.screens.reports.ReportsScreen
 import com.chmaba.pos.ui.screens.settings.SettingsScreen
 import com.chmaba.pos.ui.screens.settings.StoreDetailsScreen
@@ -77,7 +78,7 @@ private val ShellBg = Color(0xFFF7F7FA)
 private val RowDivider = Color(0xFFF2F2F5)
 
 /** Destinations reachable from the More tab (the web sidebar's other pages). */
-enum class MoreDest { Products, Categories, Customers, Inventory, Purchasing, Suppliers, Reports, Team, Activity, Billing, Settings, StoreDetails, Help }
+enum class MoreDest { Products, Categories, Customers, Inventory, Purchasing, Suppliers, Expenses, Reports, Team, Activity, Billing, Settings, StoreDetails, Help }
 
 private val NAV_ITEMS = listOf(
     BottomNavItem(NavTab.Home, ChmabaIcons.Home, "Home"),
@@ -476,11 +477,14 @@ fun MainShell(
                                 }
                             }
 
+                            dest == MoreDest.Expenses -> ExpensesScreen()
+
                             dest == MoreDest.Reports -> ReportsScreen(
                                 state = reportsViewModel.state,
                                 period = reportsViewModel.period,
                                 onSelectPeriod = reportsViewModel::select,
                                 onRetry = reportsViewModel::reload,
+                                profitLoss = reportsViewModel.profitLoss,
                                 onExport = {
                                     scope.launch {
                                         reportsViewModel.export { csv ->
@@ -698,6 +702,7 @@ private fun MoreScreen(onOpen: (MoreDest) -> Unit) {
             MoreRow("Suppliers", "Who you buy from", ChmabaIcons.Store, MoreDest.Suppliers),
         ),
         "Business" to listOf(
+            MoreRow("Expenses", "Rent, wages and costs", ChmabaIcons.Wallet, MoreDest.Expenses),
             MoreRow("Reports", "Sales, margin, breakdowns", ChmabaIcons.BarChart, MoreDest.Reports),
             MoreRow("Team", "Members and their roles", ChmabaIcons.UserPlus, MoreDest.Team),
             MoreRow("Activity", "Everything your team changed", ChmabaIcons.Clock, MoreDest.Activity),
@@ -824,6 +829,7 @@ private fun DrawerContent(
             DrawerEntry("Suppliers", ChmabaIcons.Store, dest = MoreDest.Suppliers),
         ),
         "Business" to listOf(
+            DrawerEntry("Expenses", ChmabaIcons.Wallet, dest = MoreDest.Expenses),
             DrawerEntry("Reports", ChmabaIcons.BarChart, dest = MoreDest.Reports),
             DrawerEntry("Team", ChmabaIcons.UserPlus, dest = MoreDest.Team),
             DrawerEntry("Activity", ChmabaIcons.Clock, dest = MoreDest.Activity),

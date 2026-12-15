@@ -16,6 +16,10 @@ struct ReportsView: View {
     @State private var loading = true
     @State private var error: String?
     @State private var period: ReportPeriod = .today
+    /// The operating-expense statement for the same window, when the plan allows it.
+    /// Kept separate from [summary] so a refusal on the advanced report never hides
+    /// the sales report beside it.
+    @State private var profitLoss: ProfitLossReport?
 
     private var currency: String { summary?.currency ?? session.currencyCode }
 
@@ -97,6 +101,9 @@ struct ReportsView: View {
             }
 
             salesByDay(summary)
+            if let profitLoss {
+                profitLossCard(profitLoss)
+            }
             breakdown("Payment breakdown", rows: summary.paymentMethods, empty: "No payments recorded in this period.")
             breakdown("Top categories", rows: summary.categorySales, empty: "No category sales in this period.")
         }
@@ -124,6 +131,90 @@ struct ReportsView: View {
                 SalesChart(days: summary.dailySales, height: 130)
                     .padding(.top, 14)
             }
+        }
+        .padding(.top, 12)
+    }
+
+    private func profitLossCard(_ report: ProfitLossReport) -> some View {
+        let net = Decimal(string: report.netProfit) ?? 0
+        let lines: [(String, String, String)] = [
+            ("Revenue", money(decimal(report.netRevenue), code: currency), "Net of refunds"),
+            ("Cost of goods", "-" + money(decimal(report.costOfGoods), code: currency), "Cost of sold units"),
+            ("Gross profit", money(decimal(report.grossProfit), code: currency),
+             String(format: "%.1f%% margin", report.grossMarginPercent)),
+            ("Operating expenses", "-" + money(decimal(report.expensesTotal), code: currency),
+             "\(report.expenseCount) posted"),
+            ("Net profit", money(decimal(report.netProfit), code: currency),
+             String(format: "%.1f%% of revenue", report.netMarginPercent)),
+        ]
+        return POSPanel {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Profit & loss")
+                        .font(.system(size: 13, weight: .heavy))
+                        .tracking(-0.025)
+                        .foregroundStyle(ChmabaColor.textPrimary)
+                    Text("\(report.fromDate) – \(report.toDate)")
+                        .font(.system(size: 10))
+                        .foregroundStyle(Color(hex: 0x999AA4))
+                }
+                Spacer()
+                ChmabaBadge(text: net >= 0 ? "Profit" : "Loss", tone: net >= 0 ? .green : .red, showDot: true)
+            }
+
+            VStack(spacing: 0) {
+                ForEach(lines.indices, id: \.self) { index in
+                    let line = lines[index]
+                    HStack(alignment: .top) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(line.0)
+                                .font(.system(size: 11.5, weight: line.0 == "Net profit" ? .heavy : .bold))
+                                .foregroundStyle(ChmabaColor.textPrimary)
+                            Text(line.2)
+                                .font(.system(size: 9.5))
+                                .foregroundStyle(ChmabaColor.faint)
+                        }
+                        Spacer()
+                        Text(line.1)
+                            .font(.system(size: 12, weight: line.0 == "Net profit" ? .heavy : .semibold))
+                            .foregroundStyle(line.0 == "Net profit" && net < 0
+                                             ? BadgeTone.red.foreground
+                                             : ChmabaColor.textPrimary)
+                    }
+                    .padding(.vertical, 5)
+                }
+            }
+            .padding(.top, 10)
+
+            let categories = Array(report.byCategory.prefix(5))
+            if !categories.isEmpty {
+                Text("Where the money went")
+                    .font(.system(size: 11.5, weight: .heavy))
+                    .foregroundStyle(ChmabaColor.textPrimary)
+                    .padding(.top, 10)
+                VStack(spacing: 9) {
+                    ForEach(categories) { row in
+                        HStack(spacing: 9) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(row.categoryName)
+                                    .font(.system(size: 11, weight: .bold))
+                                    .foregroundStyle(ChmabaColor.textPrimary)
+                                    .lineLimit(1)
+                                ProgressTrack(fraction: max(0, min(1, row.sharePercent / 100)))
+                            }
+                            Text(money(decimal(row.amount), code: currency))
+                                .font(.system(size: 11, weight: .heavy))
+                                .foregroundStyle(ChmabaColor.textPrimary)
+                        }
+                    }
+                }
+                .padding(.top, 10)
+            }
+
+            Text("Stock purchases are not counted here; their cost enters when the unit is sold.")
+                .font(.system(size: 9.5))
+                .foregroundStyle(ChmabaColor.faint)
+                .padding(.top, 10)
         }
         .padding(.top, 12)
     }
@@ -193,6 +284,15 @@ struct ReportsView: View {
         } catch {
             self.error = "Could not load the report."
             loading = false
+        }
+
+        // Profit and loss is an advanced report and needs the expense permission.
+        // A refusal leaves the sales report readable rather than replacing it.
+        profitLoss = nil
+        if session.planFeatures.contains("advanced_reports") {
+            var pnlPath = "reports/profit-loss?from_date=\(period.from)&compare=true"
+            if let to = period.to { pnlPath += "&to_date=\(to)" }
+            profitLoss = try? await APIClient.shared.get(pnlPath, as: ProfitLossReport.self)
         }
     }
 }

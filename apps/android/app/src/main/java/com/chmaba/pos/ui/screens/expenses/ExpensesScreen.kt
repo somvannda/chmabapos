@@ -1,0 +1,665 @@
+package com.chmaba.pos.ui.screens.expenses
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.chmaba.pos.data.expenses.ExpenseCategoryDto
+import com.chmaba.pos.data.expenses.ExpenseCreateBody
+import com.chmaba.pos.data.expenses.ExpenseDto
+import com.chmaba.pos.data.expenses.ExpenseStatus
+import com.chmaba.pos.data.expenses.ExpensesViewModel
+import com.chmaba.pos.data.expenses.activeCategories
+import com.chmaba.pos.data.reports.ReportPeriod
+import com.chmaba.pos.data.store.LoadState
+import com.chmaba.pos.data.store.money
+import com.chmaba.pos.ui.components.BadgeTone
+import com.chmaba.pos.ui.components.ButtonSize
+import com.chmaba.pos.ui.components.ButtonVariant
+import com.chmaba.pos.ui.components.ChmabaBadge
+import com.chmaba.pos.ui.components.ChmabaButton
+import com.chmaba.pos.ui.components.ChmabaTextField
+import com.chmaba.pos.ui.components.LoadStateNotice
+import com.chmaba.pos.ui.icons.ChmabaIcons
+import com.chmaba.pos.ui.theme.ChmabaBlue
+import com.chmaba.pos.ui.theme.ChmabaGray400
+import com.chmaba.pos.ui.theme.ChmabaGray500
+import com.chmaba.pos.ui.theme.ChmabaGray900
+import com.chmaba.pos.ui.theme.ChmabaLavender
+import com.chmaba.pos.ui.theme.ChmabaLimeLight
+import com.chmaba.pos.ui.theme.ChmabaRed
+import com.chmaba.pos.ui.theme.ChmabaSurface
+import java.util.Calendar
+
+private val ExpensesBg = Color(0xFFF7F7FA)
+private val RowDivider = Color(0xFFF2F2F5)
+private val YellowSoft = Color(0xFFFFF6DF)
+
+private val PAYMENT_METHODS = listOf(
+    "cash" to "Cash",
+    "khqr" to "KHQR",
+    "bank" to "Bank",
+    "card" to "Card",
+    "other" to "Other",
+)
+
+private val RECURRENCES = listOf(
+    "none" to "Once",
+    "monthly" to "Monthly",
+    "quarterly" to "Quarterly",
+    "yearly" to "Yearly",
+    "weekly" to "Weekly",
+)
+
+private val STATUS_FILTERS = listOf(
+    "" to "All",
+    "posted" to "Posted",
+    "pending" to "Waiting",
+    "draft" to "Draft",
+)
+
+private fun todayIso(): String {
+    val calendar = Calendar.getInstance()
+    return "%04d-%02d-%02d".format(
+        calendar.get(Calendar.YEAR),
+        calendar.get(Calendar.MONTH) + 1,
+        calendar.get(Calendar.DAY_OF_MONTH),
+    )
+}
+
+private fun statusTone(status: ExpenseStatus): BadgeTone = when (status) {
+    ExpenseStatus.Posted -> BadgeTone.Green
+    ExpenseStatus.Pending -> BadgeTone.Yellow
+    ExpenseStatus.Draft -> BadgeTone.Neutral
+    ExpenseStatus.Rejected -> BadgeTone.Red
+    ExpenseStatus.Void -> BadgeTone.Neutral
+}
+
+private fun methodLabel(method: String?): String =
+    PAYMENT_METHODS.firstOrNull { it.first == method }?.second ?: (method ?: "Cash")
+
+/**
+ * The operating-expense ledger, mirroring the web's Expenses view.
+ *
+ * Amounts are shown in the server's currency, which is the store's own. Drafts and
+ * rows waiting for approval never count in profit & loss; each row says where it is.
+ */
+@Composable
+fun ExpensesScreen(
+    modifier: Modifier = Modifier,
+    viewModel: ExpensesViewModel = androidx.lifecycle.viewmodel.compose.viewModel(),
+) {
+    val data = (viewModel.state as? LoadState.Ready)?.data
+    val expenses = data?.items.orEmpty()
+    val summary = data?.summary
+    val categories = viewModel.categories.activeCategories()
+    val currency = expenses.firstOrNull()?.currencyCode ?: "USD"
+
+    var formOpen by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<ExpenseDto?>(null) }
+    var actionsFor by remember { mutableStateOf<ExpenseDto?>(null) }
+
+    if (formOpen) {
+        ExpenseFormDialog(
+            expense = editing,
+            categories = categories,
+            saving = viewModel.saving,
+            error = viewModel.saveError,
+            onDismiss = {
+                viewModel.clearErrors()
+                formOpen = false
+                editing = null
+            },
+            onSave = { body ->
+                viewModel.save(editing?.id, body) {
+                    formOpen = false
+                    editing = null
+                }
+            },
+        )
+    }
+
+    actionsFor?.let { expense ->
+        val status = ExpenseStatus.of(expense.status)
+        AlertDialog(
+            onDismissRequest = { actionsFor = null },
+            containerColor = ChmabaSurface,
+            title = {
+                Text(expense.categoryName, color = ChmabaGray900, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+            },
+            text = {
+                Column {
+                    Text(
+                        "${expense.payee ?: "No payee"} · ${expense.spentOn} · ${money(expense.amount, expense.currencyCode)}",
+                        color = ChmabaGray500,
+                        fontSize = 11.5.sp,
+                        lineHeight = 16.sp,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    when (status) {
+                        ExpenseStatus.Posted -> ChmabaButton(
+                            onClick = {
+                                actionsFor = null
+                                viewModel.void(expense.id)
+                            },
+                            text = "Void this expense",
+                            variant = ButtonVariant.Danger,
+                            size = ButtonSize.Small,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        ExpenseStatus.Draft, ExpenseStatus.Rejected -> {
+                            ChmabaButton(
+                                onClick = {
+                                    actionsFor = null
+                                    editing = expense
+                                    formOpen = true
+                                },
+                                text = "Edit",
+                                variant = ButtonVariant.Outline,
+                                size = ButtonSize.Small,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            ChmabaButton(
+                                onClick = {
+                                    actionsFor = null
+                                    viewModel.submit(expense.id)
+                                },
+                                text = "Post now",
+                                variant = ButtonVariant.Primary,
+                                size = ButtonSize.Small,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            ChmabaButton(
+                                onClick = {
+                                    actionsFor = null
+                                    viewModel.delete(expense.id)
+                                },
+                                text = "Delete draft",
+                                variant = ButtonVariant.Danger,
+                                size = ButtonSize.Small,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        ExpenseStatus.Pending -> ChmabaButton(
+                            onClick = {
+                                actionsFor = null
+                                editing = expense
+                                formOpen = true
+                            },
+                            text = "Edit (withdraws approval)",
+                            variant = ButtonVariant.Outline,
+                            size = ButtonSize.Small,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        ExpenseStatus.Void -> Text("This expense was voided.", color = ChmabaGray500, fontSize = 11.5.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                ChmabaButton(
+                    onClick = { actionsFor = null },
+                    text = "Close",
+                    variant = ButtonVariant.Ghost,
+                    size = ButtonSize.Small,
+                )
+            },
+        )
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(ExpensesBg)
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "Expenses",
+                    color = ChmabaGray900,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = (-0.05).sp,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text("Rent, wages and every other cost.", color = ChmabaGray500, fontSize = 12.5.sp)
+            }
+            ChmabaButton(
+                onClick = {
+                    editing = null
+                    viewModel.clearErrors()
+                    formOpen = true
+                },
+                text = "Record",
+                variant = ButtonVariant.Primary,
+                size = ButtonSize.Small,
+                enabled = categories.isNotEmpty(),
+                leadingIcon = {
+                    Icon(ChmabaIcons.Plus, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                },
+            )
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ReportPeriod.entries.forEach { entry ->
+                val active = entry == viewModel.period
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(if (active) ChmabaBlue else ChmabaSurface)
+                        .clickable { viewModel.select(entry) }
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                ) {
+                    Text(
+                        entry.label,
+                        color = if (active) Color.White else ChmabaGray500,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            STATUS_FILTERS.forEach { (value, label) ->
+                val active = (viewModel.status ?: "") == value
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(if (active) ChmabaLavender else ChmabaSurface)
+                        .clickable { viewModel.selectStatus(value.takeIf { it.isNotBlank() }) }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    Text(
+                        label,
+                        color = if (active) ChmabaBlue else ChmabaGray500,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            SummaryTile(
+                label = "POSTED",
+                value = money(summary?.postedTotal ?: "0.00", currency),
+                detail = "${summary?.postedCount ?: 0} counted",
+                background = ChmabaLavender,
+                modifier = Modifier.weight(1f),
+            )
+            SummaryTile(
+                label = "WAITING",
+                value = money(summary?.pendingTotal ?: "0.00", currency),
+                detail = "${summary?.pendingCount ?: 0} for approval",
+                background = YellowSoft,
+                modifier = Modifier.weight(1f),
+            )
+            SummaryTile(
+                label = "DRAFTS",
+                value = money(summary?.draftTotal ?: "0.00", currency),
+                detail = "${summary?.draftCount ?: 0} unfinished",
+                background = ChmabaLimeLight,
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        if (viewModel.actionError != null) {
+            Text(
+                viewModel.actionError ?: "",
+                color = ChmabaRed,
+                fontSize = 11.sp,
+                lineHeight = 15.sp,
+                modifier = Modifier.padding(bottom = 8.dp),
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(ChmabaSurface),
+        ) {
+            expenses.forEachIndexed { index, expense ->
+                if (index > 0) {
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(RowDivider))
+                }
+                val status = ExpenseStatus.of(expense.status)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { actionsFor = expense }
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            expense.categoryName,
+                            color = ChmabaGray900,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            listOfNotNull(
+                                expense.payee?.takeIf { it.isNotBlank() },
+                                expense.spentOn,
+                                expense.storeName ?: "Company-wide",
+                            ).joinToString(" · "),
+                            color = ChmabaGray400,
+                            fontSize = 10.sp,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            methodLabel(expense.paymentMethod) + if (expense.recurrence != "none") " · repeats" else "",
+                            color = ChmabaGray400,
+                            fontSize = 10.sp,
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            money(expense.amount, expense.currencyCode),
+                            color = ChmabaGray900,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        ChmabaBadge(expense.statusLabel(status), statusTone(status))
+                    }
+                }
+            }
+            LoadStateNotice(
+                state = viewModel.state,
+                loadingMessage = "Loading expenses…",
+                failedTitle = "Could not load expenses",
+                onRetry = { viewModel.load() },
+            )
+            if (expenses.isEmpty() && viewModel.state is LoadState.Ready) {
+                Text(
+                    "No expenses in this period. Record the first one above.",
+                    color = ChmabaGray400,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(20.dp),
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+private fun ExpenseDto.statusLabel(status: ExpenseStatus): String = when (status) {
+    ExpenseStatus.Pending -> "Waiting"
+    else -> status.label
+}
+
+@Composable
+private fun SummaryTile(
+    label: String,
+    value: String,
+    detail: String,
+    background: Color,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(background)
+            .padding(horizontal = 10.dp, vertical = 10.dp),
+    ) {
+        Text(label, color = ChmabaGray500, fontSize = 8.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+        Spacer(Modifier.height(3.dp))
+        Text(
+            value,
+            color = ChmabaGray900,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.ExtraBold,
+            maxLines = 1,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(detail, color = ChmabaGray400, fontSize = 9.sp, maxLines = 1)
+    }
+}
+
+@Composable
+private fun ExpenseFormDialog(
+    expense: ExpenseDto?,
+    categories: List<ExpenseCategoryDto>,
+    saving: Boolean,
+    error: String?,
+    onDismiss: () -> Unit,
+    onSave: (ExpenseCreateBody) -> Unit,
+) {
+    val editing = expense != null
+    val pending = expense?.status == "pending"
+    var spentOn by remember(expense?.id) { mutableStateOf(expense?.spentOn ?: todayIso()) }
+    var amount by remember(expense?.id) { mutableStateOf(expense?.amount ?: "") }
+    var taxAmount by remember(expense?.id) { mutableStateOf(expense?.taxAmount?.takeIf { it != "0.00" && it != "0" } ?: "") }
+    var categoryId by remember(expense?.id) {
+        mutableStateOf(expense?.categoryId?.takeIf { it.isNotBlank() } ?: categories.firstOrNull()?.id.orEmpty())
+    }
+    var payee by remember(expense?.id) { mutableStateOf(expense?.payee.orEmpty()) }
+    var paymentMethod by remember(expense?.id) { mutableStateOf(expense?.paymentMethod ?: "cash") }
+    var reference by remember(expense?.id) { mutableStateOf(expense?.reference.orEmpty()) }
+    var note by remember(expense?.id) { mutableStateOf(expense?.note.orEmpty()) }
+    var recurrence by remember(expense?.id) { mutableStateOf(expense?.recurrence ?: "none") }
+    var recurrenceEndOn by remember(expense?.id) { mutableStateOf(expense?.recurrenceEndOn.orEmpty()) }
+
+    val validAmount = amount.trim().toDoubleOrNull()?.let { it > 0 } == true
+    val validDate = Regex("\\d{4}-\\d{2}-\\d{2}").matches(spentOn.trim())
+    val canSave = validAmount && validDate && categoryId.isNotBlank() && !saving
+
+    fun body(submit: Boolean) = ExpenseCreateBody(
+        spentOn = spentOn.trim(),
+        amount = amount.trim(),
+        categoryId = categoryId,
+        taxAmount = taxAmount.trim().ifBlank { "0" },
+        payee = payee.trim().takeIf { it.isNotBlank() },
+        paymentMethod = paymentMethod,
+        reference = reference.trim().takeIf { it.isNotBlank() },
+        note = note.trim().takeIf { it.isNotBlank() },
+        recurrence = recurrence,
+        recurrenceEndOn = recurrenceEndOn.trim().takeIf { it.isNotBlank() && recurrence != "none" },
+        submit = submit,
+    )
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = ChmabaSurface,
+        title = {
+            Text(
+                if (editing) "Edit expense" else "Record an expense",
+                color = ChmabaGray900,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.ExtraBold,
+            )
+        },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                ChmabaTextField(
+                    value = spentOn,
+                    onValueChange = { spentOn = it },
+                    label = "Date",
+                    placeholder = "YYYY-MM-DD",
+                )
+                Spacer(Modifier.height(10.dp))
+                ChmabaTextField(
+                    value = amount,
+                    onValueChange = { amount = it },
+                    label = "Amount",
+                    placeholder = "0.00",
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                )
+                Spacer(Modifier.height(10.dp))
+                ChmabaTextField(
+                    value = payee,
+                    onValueChange = { payee = it },
+                    label = "Paid to",
+                    placeholder = "Optional",
+                )
+                Spacer(Modifier.height(10.dp))
+                ChmabaTextField(
+                    value = note,
+                    onValueChange = { note = it },
+                    label = "Note",
+                    placeholder = "Optional",
+                )
+                Spacer(Modifier.height(10.dp))
+                ChmabaTextField(
+                    value = reference,
+                    onValueChange = { reference = it },
+                    label = "Reference",
+                    placeholder = "Optional",
+                )
+                Spacer(Modifier.height(10.dp))
+                ChmabaTextField(
+                    value = taxAmount,
+                    onValueChange = { taxAmount = it },
+                    label = "Tax included",
+                    placeholder = "Optional",
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                )
+
+                Spacer(Modifier.height(12.dp))
+                FieldChips("Category", categories.map { it.id to it.name }, categoryId) { categoryId = it }
+                Spacer(Modifier.height(12.dp))
+                FieldChips("Payment method", PAYMENT_METHODS, paymentMethod) { paymentMethod = it }
+                Spacer(Modifier.height(12.dp))
+                FieldChips("Repeat", RECURRENCES, recurrence) { recurrence = it }
+                if (recurrence != "none") {
+                    Spacer(Modifier.height(10.dp))
+                    ChmabaTextField(
+                        value = recurrenceEndOn,
+                        onValueChange = { recurrenceEndOn = it },
+                        label = "Repeat until",
+                        placeholder = "YYYY-MM-DD (optional)",
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "The next bill posts itself on its date.",
+                        color = ChmabaGray400,
+                        fontSize = 10.sp,
+                    )
+                }
+                if (error != null) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(error, color = ChmabaRed, fontSize = 11.sp, lineHeight = 15.sp)
+                }
+            }
+        },
+        confirmButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!pending) {
+                    ChmabaButton(
+                        onClick = { onSave(body(false)) },
+                        text = if (saving) "Saving…" else "Save draft",
+                        enabled = canSave,
+                        variant = ButtonVariant.Outline,
+                        size = ButtonSize.Small,
+                    )
+                }
+                ChmabaButton(
+                    onClick = { onSave(body(!pending)) },
+                    text = if (saving) "Saving…" else if (pending) "Save changes" else if (editing) "Save & post" else "Record",
+                    enabled = canSave,
+                    variant = ButtonVariant.Primary,
+                    size = ButtonSize.Small,
+                )
+            }
+        },
+        dismissButton = {
+            ChmabaButton(
+                onClick = onDismiss,
+                text = "Cancel",
+                variant = ButtonVariant.Ghost,
+                size = ButtonSize.Small,
+            )
+        },
+    )
+}
+
+@Composable
+private fun FieldChips(
+    label: String,
+    options: List<Pair<String, String>>,
+    selected: String,
+    onSelect: (String) -> Unit,
+) {
+    Text(label, color = ChmabaGray500, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+    Spacer(Modifier.height(6.dp))
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        options.forEach { (value, text) ->
+            val active = value == selected
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(if (active) ChmabaBlue else ChmabaLavender)
+                    .clickable { onSelect(value) }
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+            ) {
+                Text(
+                    text,
+                    color = if (active) Color.White else ChmabaBlue,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+    }
+}
