@@ -1557,6 +1557,36 @@ class Expense(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
 
+class ExpenseBudget(Base):
+    """A monthly spending limit for one expense category at one store.
+
+    Budgets are deliberately monthly and store-scoped: "rent is $800 a month"
+    is a plan the merchant sets per shop, while the actual figure comes from the
+    posted expense ledger. A row with amount zero is removed rather than stored,
+    so an empty budget is the same thing as no budget.
+    """
+
+    __tablename__ = "expense_budgets"
+    __table_args__ = (
+        UniqueConstraint("store_id", "category_id", "period_start", name="uq_expense_budget_target"),
+        Index("ix_expense_budget_company_period", "company_id", "period_start"),
+        CheckConstraint("amount >= 0", name="ck_expense_budget_amount_non_negative"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("companies.id", ondelete="CASCADE"), index=True)
+    store_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("stores.id", ondelete="CASCADE"), index=True)
+    category_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("expense_categories.id", ondelete="CASCADE"), index=True)
+    # Always the first day of the month: a budget is a whole-month plan, and this
+    # keeps one row per category per month rather than one per chosen date.
+    period_start: Mapped[date] = mapped_column(Date)
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    currency_code: Mapped[str] = mapped_column(String(3), ForeignKey("currencies.code"))
+    created_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
 class TenantAuditLog(Base):
     __tablename__ = "tenant_audit_logs"
     __table_args__ = (Index("ix_tenant_audit_company_created", "company_id", "created_at"),)

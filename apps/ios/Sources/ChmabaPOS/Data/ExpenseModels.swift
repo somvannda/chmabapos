@@ -154,6 +154,7 @@ struct ProfitLossPoint: Codable, Sendable, Identifiable {
     let revenue: String
     let costOfGoods: String
     let warrantyClaims: String
+    let warrantySupplierCredits: String
     let writeOffs: String
     let expenses: String
     let netProfit: String
@@ -168,6 +169,7 @@ struct ProfitLossComparison: Codable, Sendable {
     let costOfGoods: String
     let grossProfit: String
     let warrantyClaims: String
+    let warrantySupplierCredits: String
     let writeOffs: String
     let contributionProfit: String
     let expenses: String
@@ -185,6 +187,7 @@ struct ProfitLossReport: Codable, Sendable {
     let grossProfit: String
     let grossMarginPercent: Double
     let warrantyClaims: String
+    let warrantySupplierCredits: String
     let writeOffs: String
     let contributionProfit: String
     let contributionMarginPercent: Double

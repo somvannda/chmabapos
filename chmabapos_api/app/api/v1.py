@@ -93,6 +93,7 @@ from app.models import (
     EmailVerificationToken,
     ExchangeRate,
     Expense,
+    ExpenseBudget,
     ExpenseCategory,
     HeldOrder,
     InventoryBalance,
@@ -195,6 +196,9 @@ from app.schemas import (
     ExpenseCategoryCreateRequest,
     ExpenseCategoryRead,
     ExpenseCategoryUpdateRequest,
+    ExpenseBudgetReport,
+    ExpenseBudgetRow,
+    ExpenseBudgetSetRequest,
     ExpenseCreateRequest,
     ExpenseListRead,
     ExpenseRead,
@@ -15097,6 +15101,184 @@ async def delete_canned_reply(
     await db.delete(reply)
     await db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+def _budget_month(store: Store, month: str | None) -> tuple[str, date, date]:
+    """The first and last day of the budget's month, in the store's calendar."""
+    if month:
+        try:
+            parsed = datetime.strptime(month, "%Y-%m").date()
+        except ValueError:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="month must look like YYYY-MM") from None
+        start = parsed.replace(day=1)
+    else:
+        start = datetime.now(_store_timezone(store)).date().replace(day=1)
+    end = expenses_service.next_occurrence(start, "monthly") - timedelta(days=1)
+    return start.strftime("%Y-%m"), start, end
+
+
+async def _expense_budget_report(db: AsyncSession, context: StoreContext, label: str, start: date, end: date) -> ExpenseBudgetReport:
+    """Budgets and the posted spend they compare against, for one month.
+
+    The actual side uses the same store + company-wide scope as profit and loss,
+    so a shared cost is compared with the same budget the store sees in its
+    statement. Categories are returned even without a budget, because the editor
+    needs every category to set one.
+    """
+    scope = expenses_service.expense_scope(context.membership.company_id, context.store.id)
+    actual_rows = (
+        await db.execute(
+            select(Expense.category_id, func.coalesce(func.sum(Expense.amount), 0))
+            .where(*scope, Expense.status == "posted", Expense.spent_on >= start, Expense.spent_on <= end)
+            .group_by(Expense.category_id)
+        )
+    ).all()
+    actual = {category_id: Decimal(str(total)) for category_id, total in actual_rows}
+    budget_rows = (
+        await db.execute(
+            select(ExpenseBudget).where(
+                ExpenseBudget.company_id == context.membership.company_id,
+                ExpenseBudget.store_id == context.store.id,
+                ExpenseBudget.period_start == start,
+            )
+        )
+    ).scalars().all()
+    budgets = {row.category_id: row.amount for row in budget_rows}
+    category_ids = set(actual) | set(budgets)
+    if category_ids:
+        categories = (
+            await db.execute(
+                select(ExpenseCategory).where(
+                    ExpenseCategory.company_id == context.membership.company_id,
+                    or_(ExpenseCategory.is_active.is_(True), ExpenseCategory.id.in_(category_ids)),
+                )
+            )
+        ).scalars().all()
+    else:
+        categories = (
+            await db.execute(
+                select(ExpenseCategory).where(
+                    ExpenseCategory.company_id == context.membership.company_id,
+                    ExpenseCategory.is_active.is_(True),
+                )
+            )
+        ).scalars().all()
+    # A category referenced by an actual or a budget is always present (both
+    # foreign keys cascade), but never invent a name if one somehow is not.
+    rows: list[ExpenseBudgetRow] = []
+    for category in sorted(categories, key=lambda row: (not row.is_active, row.name)):
+        amount = budgets.get(category.id, Decimal("0.00"))
+        spent = actual.get(category.id, Decimal("0.00"))
+        variance = amount - spent
+        rows.append(
+            ExpenseBudgetRow(
+                category_id=category.id,
+                category_name=category.name,
+                amount=amount,
+                actual=spent,
+                variance=variance,
+                variance_percent=float((spent / amount * Decimal("100")).quantize(Decimal("0.01"))) if amount > 0 else 0.0,
+                over_budget=bool(amount > 0 and spent > amount),
+                is_active=category.is_active,
+            )
+        )
+    total_budget = sum((row.amount for row in rows), Decimal("0.00"))
+    total_actual = sum((row.actual for row in rows), Decimal("0.00"))
+    unallocated = sum((row.actual for row in rows if row.amount <= 0), Decimal("0.00"))
+    return ExpenseBudgetReport(
+        month=label,
+        from_date=start,
+        to_date=end,
+        currency_code=context.store.currency_code,
+        total_budget=total_budget,
+        total_actual=total_actual,
+        unallocated_actual=unallocated,
+        over_budget=any(row.over_budget for row in rows),
+        rows=rows,
+    )
+
+
+@router.get("/expense-budgets", response_model=ExpenseBudgetReport, tags=["expenses"])
+async def get_expense_budgets(
+    context: StoreContext = Depends(get_store_context_read),
+    _membership: Membership = expenses_view_roles,
+    db: AsyncSession = Depends(get_db),
+    month: str | None = Query(default=None, min_length=7, max_length=7),
+) -> ExpenseBudgetReport:
+    label, start, end = _budget_month(context.store, month)
+    return await _expense_budget_report(db, context, label, start, end)
+
+
+@router.put("/expense-budgets", response_model=ExpenseBudgetReport, tags=["expenses"])
+async def set_expense_budgets(
+    payload: ExpenseBudgetSetRequest,
+    context: StoreContext = Depends(get_store_context),
+    _membership: Membership = expenses_manage_roles,
+    db: AsyncSession = Depends(get_db),
+) -> ExpenseBudgetReport:
+    """Set (or clear) this store's monthly budgets.
+
+    The items are authoritative for the categories they name: amount zero deletes
+    that budget and a positive amount upserts it. Categories the payload does not
+    mention keep their stored budget, so a partial client cannot erase a plan it
+    never loaded.
+    """
+    label, start, _end = _budget_month(context.store, payload.month)
+    seen: set[UUID] = set()
+    for item in payload.items:
+        if item.category_id in seen:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Each category may appear once")
+        seen.add(item.category_id)
+    if seen:
+        found = set((await db.execute(select(ExpenseCategory.id).where(ExpenseCategory.company_id == context.membership.company_id, ExpenseCategory.id.in_(seen)))).scalars().all())
+        missing = seen - found
+        if missing:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Unknown expense category")
+    existing = {
+        row.category_id: row
+        for row in (
+            await db.execute(
+                select(ExpenseBudget).where(
+                    ExpenseBudget.company_id == context.membership.company_id,
+                    ExpenseBudget.store_id == context.store.id,
+                    ExpenseBudget.period_start == start,
+                )
+            )
+        ).scalars().all()
+    }
+    for item in payload.items:
+        row = existing.pop(item.category_id, None)
+        if item.amount <= 0:
+            if row is not None:
+                await db.delete(row)
+            continue
+        if row is None:
+            row = ExpenseBudget(
+                company_id=context.membership.company_id,
+                store_id=context.store.id,
+                category_id=item.category_id,
+                period_start=start,
+                amount=item.amount,
+                currency_code=context.store.currency_code,
+                created_by=context.user.id,
+            )
+            db.add(row)
+        else:
+            row.amount = item.amount
+            row.currency_code = context.store.currency_code
+    await log_audit(
+        db,
+        context.membership,
+        context.store.id,
+        "expense_budgets_updated",
+        "expense_budget",
+        entity_id=None,
+        details={"month": label, "categories": len(payload.items)},
+        user=context.user,
+    )
+    await db.commit()
+    return await _expense_budget_report(db, context, label, start, _end)
+
 
 
 EXPENSE_STATUS_LABELS = {"draft": "Draft", "pending": "Pending approval", "posted": "Posted", "rejected": "Rejected", "void": "Void"}

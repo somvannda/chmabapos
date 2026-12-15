@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Ban, CalendarDays, Check, CircleDollarSign, Clock3, Edit3, FileText, Paperclip, Plus, RefreshCw, Repeat, Search, Send, Settings2, Trash2, TrendingUp, Upload } from "lucide-react";
+import { Ban, CalendarDays, Check, CircleDollarSign, Clock3, Edit3, FileText, Paperclip, Plus, RefreshCw, Repeat, Search, Send, Settings2, Target, Trash2, TrendingUp, Upload } from "lucide-react";
 import { api } from "../api";
 import { formatDate } from "../lib/dateFormat";
 import { Button, Badge, Field, Modal, Dropdown, IconButton, formatCurrencyAmount } from "../components/ui";
@@ -29,6 +29,7 @@ const STATUS_META = {
 };
 
 const localIso = (value) => `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`;
+const monthLabel = (month) => new Date(`${month}-01T00:00:00`).toLocaleDateString(undefined, { month: "long", year: "numeric" });
 const PRESETS = [
   { label: "This month", range: () => { const now = new Date(); return { from: localIso(new Date(now.getFullYear(), now.getMonth(), 1)), to: localIso(now) }; } },
   { label: "Last month", range: () => { const now = new Date(); const first = new Date(now.getFullYear(), now.getMonth() - 1, 1); const last = new Date(now.getFullYear(), now.getMonth(), 0); return { from: localIso(first), to: localIso(last) }; } },
@@ -301,6 +302,123 @@ function CategoryManagerModal({ token, onClose, onChanged, notify }) {
   );
 }
 
+function BudgetCard({ budget, currency, onEdit }) {
+  const budgetTotal = Number(budget.total_budget || 0);
+  const tracked = (budget.rows || []).filter((row) => Number(row.amount) > 0);
+  const spent = tracked.reduce((sum, row) => sum + Number(row.actual || 0), 0);
+  const remaining = budgetTotal - spent;
+  const over = spent > budgetTotal;
+  const percent = budgetTotal > 0 ? Math.min(100, (spent / budgetTotal) * 100) : 0;
+  const unallocated = Number(budget.unallocated_actual || 0);
+
+  if (budgetTotal <= 0) {
+    return <section className="card-border mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white p-4 sm:px-6">
+      <div className="flex items-center gap-3">
+        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#f0efff] text-[#6957f5]"><Target size={17} /></div>
+        <div>
+          <p className="text-xs font-extrabold text-[#34353d]">No budget for {monthLabel(budget.month)}</p>
+          <p className="mt-0.5 text-[11px] text-[#92939d]">Set a monthly limit per category to spot overspending before month end.</p>
+        </div>
+      </div>
+      <Button size="sm" variant="outline" onClick={onEdit}>Set budget</Button>
+    </section>;
+  }
+
+  return <section className="card-border mt-4 rounded-2xl bg-white p-5 sm:p-6">
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <h3 className="flex items-center gap-2 text-sm font-extrabold"><Target size={16} className="text-[#6957f5]" /> Budget vs actual</h3>
+        <p className="mt-1 text-[11px] text-[#999aa4]">{monthLabel(budget.month)} · posted expenses only</p>
+      </div>
+      <Button size="sm" variant="outline" onClick={onEdit}><Settings2 size={13} /> Edit budget</Button>
+    </div>
+    <div className="mt-4 grid gap-3 sm:grid-cols-3">
+      <div className="rounded-xl border border-[#e9e9ef] bg-[#fafafd] p-4"><p className="text-[10px] font-semibold uppercase tracking-wide text-[#92939d]">Budget</p><p className="mt-1 text-lg font-extrabold tracking-[-.03em] text-[#303139]">{formatCurrencyAmount(budgetTotal, currency)}</p></div>
+      <div className="rounded-xl border border-[#e9e9ef] bg-[#fafafd] p-4"><p className="text-[10px] font-semibold uppercase tracking-wide text-[#92939d]">Spent</p><p className="mt-1 text-lg font-extrabold tracking-[-.03em] text-[#303139]">{formatCurrencyAmount(spent, currency)}</p></div>
+      <div className={`rounded-xl border p-4 ${over ? "border-[#ffd7d2] bg-[#fff5f3]" : "border-[#e9e9ef] bg-[#fafafd]"}`}><p className="text-[10px] font-semibold uppercase tracking-wide text-[#92939d]">{over ? "Over budget" : "Left"}</p><p className={`mt-1 text-lg font-extrabold tracking-[-.03em] ${over ? "text-[#c2564b]" : "text-[#4d7a1f]"}`}>{formatCurrencyAmount(Math.abs(remaining), currency)}</p></div>
+    </div>
+    <div className="mt-4 h-2 overflow-hidden rounded-full bg-[#f0f0f4]"><div className={`h-full rounded-full ${over ? "bg-[#dc6b60]" : "bg-[#6957f5]"}`} style={{ width: `${over ? 100 : Math.max(2, percent)}%` }} /></div>
+    {unallocated > 0 && <p className="mt-2 text-[10px] text-[#92939d]">{formatCurrencyAmount(unallocated, currency)} of spend is in categories without a budget.</p>}
+    <div className="mt-4 space-y-3">
+      {tracked.slice(0, 6).map((row) => {
+        const actual = Number(row.actual || 0);
+        const amount = Number(row.amount || 0);
+        const rowPercent = amount > 0 ? Math.min(100, (actual / amount) * 100) : 0;
+        return <div key={row.category_id}>
+          <div className="flex items-center justify-between gap-3 text-xs">
+            <span className="truncate font-semibold text-[#4f5059]">{row.category_name}</span>
+            <span className="shrink-0 font-extrabold text-[#303139]">{formatCurrencyAmount(actual, currency)}<span className="ml-1 text-[10px] font-semibold text-[#a1a2ab]">of {formatCurrencyAmount(amount, currency)}</span></span>
+          </div>
+          <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-[#f0f0f4]"><div className={`h-full rounded-full ${row.over_budget ? "bg-[#dc6b60]" : "bg-[#6957f5]"}`} style={{ width: `${Math.max(2, rowPercent)}%` }} /></div>
+        </div>;
+      })}
+    </div>
+  </section>;
+}
+
+function BudgetModal({ token, storeId, currency, month, onClose, onSaved, notify }) {
+  const [rows, setRows] = useState([]);
+  const [values, setValues] = useState({});
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const report = await api.expenseBudgets(token, storeId, { month });
+        if (!active) return;
+        setRows(report.rows || []);
+        setValues(Object.fromEntries((report.rows || []).map((row) => [row.category_id, Number(row.amount) > 0 ? String(row.amount) : ""])));
+      } catch (requestError) {
+        if (active) setError(requestError.message || "Could not load the budget");
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => { active = false; };
+  }, [token, storeId, month]);
+
+  const total = rows.reduce((sum, row) => sum + (Number(values[row.category_id]) || 0), 0);
+  const save = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      await api.setExpenseBudgets(token, storeId, {
+        month,
+        items: rows.map((row) => ({ category_id: row.category_id, amount: String(Number(values[row.category_id]) || 0) })),
+      });
+      notify("Budget saved");
+      onSaved();
+    } catch (requestError) {
+      setError(requestError.message || "Could not save the budget");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return <Modal open onClose={onClose} title={`Budget for ${monthLabel(month)}`} description={`Set a monthly limit per category. Amounts are in ${currency}. A blank or zero budget means no limit.`} width="max-w-[600px]" dismissOnBackdrop={false}>
+    {loading ? <p className="py-8 text-center text-xs text-[#92939d]">Loading the budget...</p> : <div className="max-h-[420px] space-y-2 overflow-y-auto">
+      {rows.map((row) => <div key={row.category_id} className="flex items-center gap-3 rounded-xl border border-[#e9e9ef] px-3 py-2.5">
+        <div className="min-w-0 flex-1">
+          <p className={`truncate text-xs font-bold ${row.is_active ? "text-[#34353d]" : "text-[#a1a2ab] line-through"}`}>{row.category_name}</p>
+          <p className="mt-0.5 text-[10px] text-[#92939d]">Spent {formatCurrencyAmount(Number(row.actual || 0), currency)} so far</p>
+        </div>
+        <input value={values[row.category_id] || ""} onChange={(event) => setValues({ ...values, [row.category_id]: event.target.value })} inputMode="decimal" placeholder="No budget" aria-label={`Budget for ${row.category_name}`} className="h-9 w-28 rounded-lg border border-[#e3e3ea] px-2.5 text-right text-xs outline-none focus:border-[#887bf3]" />
+      </div>)}
+    </div>}
+    {error && <p className="mt-3 rounded-xl border border-[#ffd7d2] bg-[#fff5f3] px-3 py-2 text-xs text-[#c2564b]">{error}</p>}
+    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#f0f0f3] pt-4">
+      <p className="text-xs font-bold text-[#4f5059]">Total budget <span className="ml-1 text-[#303139]">{formatCurrencyAmount(total, currency)}</span></p>
+      <div className="flex gap-2">
+        <Button variant="outline" onClick={onClose}>Cancel</Button>
+        <Button onClick={save} disabled={busy || loading}>{busy ? "Saving..." : "Save budget"} <Check size={14} /></Button>
+      </div>
+    </div>
+  </Modal>;
+}
+
 export function LiveExpensesView({ token, storeId, workspace, stores = [], notify, onNavigate }) {
   const currency = workspace?.store?.currency_code || "USD";
   const initial = PRESETS[0].range();
@@ -314,10 +432,18 @@ export function LiveExpensesView({ token, storeId, workspace, stores = [], notif
   const [modal, setModal] = useState(null);
   const [categoriesOpen, setCategoriesOpen] = useState(false);
   const [confirm, setConfirm] = useState(null);
+  const [budgets, setBudgets] = useState(null);
+  const [budgetOpen, setBudgetOpen] = useState(false);
   const PAGE = 50;
+  const budgetPeriod = ["This month", "Last month"].includes(period.label);
+  const budgetMonth = budgetPeriod && period.from ? period.from.slice(0, 7) : localIso(new Date()).slice(0, 7);
 
   const loadCategories = async () => {
     try { setCategories(await api.expenseCategories(token)); } catch { /* the form still shows what it has */ }
+  };
+  const loadBudgets = async () => {
+    if (!budgetPeriod || !period.from) { setBudgets(null); return; }
+    try { setBudgets(await api.expenseBudgets(token, storeId, { month: period.from.slice(0, 7) })); } catch { setBudgets(null); }
   };
   const load = async (range = period, offset = 0, append = false) => {
     setLoading(true);
@@ -337,8 +463,9 @@ export function LiveExpensesView({ token, storeId, workspace, stores = [], notif
 
   useEffect(() => { loadCategories(); }, [token, storeId]);
   useEffect(() => { load(period, 0); }, [token, storeId, statusFilter, period.from, period.to]);
+  useEffect(() => { loadBudgets(); }, [token, storeId, period.from, period.to, period.label]);
 
-  const refresh = async () => { await Promise.all([loadCategories(), load(period, 0)]); };
+  const refresh = async () => { await Promise.all([loadCategories(), load(period, 0), loadBudgets()]); };
   const summary = data?.summary || {};
   const items = data?.items || [];
   const totalPosted = Number(summary.posted_total || 0);
@@ -368,6 +495,7 @@ export function LiveExpensesView({ token, storeId, workspace, stores = [], notif
           <p className="mt-1 text-sm text-[#898a95]">Rent, wages, utilities and every other cost — the missing half of profit.</p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => setBudgetOpen(true)}><Target size={15} /> Budget</Button>
           <Button variant="outline" onClick={() => setCategoriesOpen(true)}><Settings2 size={15} /> Categories</Button>
           <Button variant="outline" onClick={refresh} disabled={loading}><RefreshCw size={15} /> Refresh</Button>
           <Button onClick={() => setModal({ expense: null })}><Plus size={15} /> Record expense</Button>
@@ -390,6 +518,8 @@ export function LiveExpensesView({ token, storeId, workspace, stores = [], notif
           <p className="mt-3 text-[10px] text-[#9a9ba4]">Revenue − cost of goods − these expenses.</p>
         </button>
       </div>
+
+      {budgetPeriod && budgets && <BudgetCard budget={budgets} currency={currency} onEdit={() => setBudgetOpen(true)} />}
 
       <div className="mt-5 rounded-2xl border border-[#e9e9ef] bg-white p-4 sm:p-6">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -473,6 +603,9 @@ export function LiveExpensesView({ token, storeId, workspace, stores = [], notif
           onSaved={async () => { setModal(null); await refresh(); }}
           notify={notify}
         />
+      )}
+      {budgetOpen && (
+        <BudgetModal token={token} storeId={storeId} currency={currency} month={budgetMonth} onClose={() => setBudgetOpen(false)} onSaved={async () => { setBudgetOpen(false); await loadBudgets(); }} notify={notify} />
       )}
       {categoriesOpen && (
         <CategoryManagerModal token={token} onClose={() => setCategoriesOpen(false)} onChanged={loadCategories} notify={notify} />

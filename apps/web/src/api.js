@@ -364,6 +364,11 @@ export const api = {
   deleteExpense: (token, storeId, id) => request(`/expenses/${id}`, { method: "DELETE", token, storeId }),
   submitExpense: (token, storeId, id) => request(`/expenses/${id}/submit`, { ...json("POST", {}), token, storeId }),
   voidExpense: (token, storeId, id) => request(`/expenses/${id}/void`, { ...json("POST", {}), token, storeId }),
+  expenseBudgets: (token, storeId, params = {}) => {
+    const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== undefined && value !== null && value !== ""));
+    return request(`/expense-budgets${query.toString() ? `?${query}` : ""}`, { token, storeId });
+  },
+  setExpenseBudgets: (token, storeId, body) => request("/expense-budgets", { ...json("PUT", body), token, storeId }),
   consolidatedReport: (token, params = {}) => {
     const query = new URLSearchParams();
     Object.entries(params).forEach(([key, value]) => {

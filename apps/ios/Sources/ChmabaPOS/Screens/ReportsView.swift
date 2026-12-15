@@ -137,7 +137,7 @@ struct ReportsView: View {
 
     private func profitLossCard(_ report: ProfitLossReport) -> some View {
         let net = Decimal(string: report.netProfit) ?? 0
-        let lines: [(String, String, String)] = [
+        var lines: [(String, String, String)] = [
             ("Revenue", money(decimal(report.netRevenue), code: currency), "Net of refunds"),
             ("Cost of goods", "-" + money(decimal(report.costOfGoods), code: currency), "Cost of sold units"),
             ("Gross profit", money(decimal(report.grossProfit), code: currency),
@@ -153,6 +153,14 @@ struct ReportsView: View {
             ("Net profit", money(decimal(report.netProfit), code: currency),
              String(format: "%.1f%% of revenue", report.netMarginPercent)),
         ]
+        if (Decimal(string: report.warrantySupplierCredits) ?? 0) > 0 {
+            lines.insert(
+                ("Supplier warranty credits",
+                 "+" + money(decimal(report.warrantySupplierCredits), code: currency),
+                 "Reimbursed by suppliers"),
+                at: 4
+            )
+        }
         return POSPanel {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {

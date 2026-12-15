@@ -60,6 +60,24 @@ An expense can repeat weekly, monthly, quarterly or yearly. The API stores
 advances the schedule. A partial unique index on `(source_expense_id, spent_on)`
 makes the sweep idempotent. Voiding a recurring bill stops its schedule.
 
+## Budgets
+
+`expense_budgets` holds one monthly limit per category per store. Budgets are a
+plan, separate from the ledger, so changing a plan never rewrites a past actual.
+An amount of zero deletes the row, and a category the payload does not mention
+keeps its stored budget.
+
+`GET /expense-budgets?month=YYYY-MM` compares the plan with posted spend for the
+same store + company-wide scope as profit and loss. It returns each category's
+budget, actual, variance, variance percentage and an `over_budget` flag, plus
+`unallocated_actual` for spend in categories with no budget. `PUT` the same route
+sets the month's amounts.
+
+The web Expenses page shows a **Budget vs actual** card under the summary tiles
+and a budget editor per category. Both are hidden for date presets that are not a
+whole month, so a one-day view never compares one day's spend with a month's
+budget.
+
 ## Profit and loss
 
 `GET /reports/profit-loss` (advanced reports + `expenses.view`):
@@ -107,20 +125,21 @@ the same figures for the immediately preceding period.
 
 1. **Profit & loss** — the statement above, with the previous period alongside.
 2. **Expenses** — the register, with posted/pending/draft totals and filters.
-3. **Where the money went** — category share of spend, inside the P&L card.
-4. **Cash out** — payment-method split, useful beside the shift drawer.
-5. **Vendor spend** — top payees for the period (returned by the P&L endpoint).
+3. **Budget vs actual** — the month's plan per category, with variance and overspend.
+4. **Where the money went** — category share of spend, inside the P&L card.
+5. **Cash out** — payment-method split, useful beside the shift drawer.
+6. **Vendor spend** — top payees for the period (returned by the P&L endpoint).
 
-Budget vs actual, vendor bills due, and per-category allocation are natural next
-steps and are not implemented yet.
+Vendor bills due, per-category allocation and a consolidated multi-store P&L with
+currency conversion are natural next steps and are not implemented yet.
 
 ## Client coverage
 
 - **Web** — full ledger: add/edit/void/submit/delete, receipts, recurring bills,
-  category management, and the P&L card in Reports.
+  category management, monthly budgets, and the P&L card in Reports.
 - **Android** — Expenses destination under More → Business: period and status
   filters, summary tiles, add/edit drafts, post, void, delete, recurring bills,
   and the P&L card on Reports.
 - **iOS** — the same destination and P&L card. Editing/adding uses a sheet form
-  with the same statuses and recurrence choices. Receipt photo upload and
-  category management remain web-only for now.
+  with the same statuses and recurrence choices. Receipt photo upload, category
+  management and budget planning remain web-only for now.

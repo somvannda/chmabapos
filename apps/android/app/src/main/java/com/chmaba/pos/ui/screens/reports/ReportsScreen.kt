@@ -319,16 +319,19 @@ fun ReportsScreen(
 @Composable
 private fun ProfitLossCard(report: ProfitLossDto, currency: String) {
     val net = report.netProfit.toDoubleOrNull() ?: 0.0
-    val lines = listOf(
-        Triple("Revenue", money(report.netRevenue, currency), "Net of refunds"),
-        Triple("Cost of goods", "-" + money(report.costOfGoods, currency), "Cost of sold units"),
-        Triple("Gross profit", money(report.grossProfit, currency), "${"%.1f".format(report.grossMarginPercent)}% margin"),
-        Triple("Warranty claims", "-" + money(report.warrantyClaims, currency), "Resolved repairs and replacements"),
-        Triple("Stock written off", "-" + money(report.writeOffs, currency), "Scrapped or written-down stock"),
-        Triple("Contribution", money(report.contributionProfit, currency), "${"%.1f".format(report.contributionMarginPercent)}% of revenue"),
-        Triple("Expenses", "-" + money(report.expensesTotal, currency), "${report.expenseCount} posted"),
-        Triple("Net profit", money(report.netProfit, currency), "${"%.1f".format(report.netMarginPercent)}% of revenue"),
-    )
+    val lines = buildList {
+        add(Triple("Revenue", money(report.netRevenue, currency), "Net of refunds"))
+        add(Triple("Cost of goods", "-" + money(report.costOfGoods, currency), "Cost of sold units"))
+        add(Triple("Gross profit", money(report.grossProfit, currency), "${"%.1f".format(report.grossMarginPercent)}% margin"))
+        add(Triple("Warranty claims", "-" + money(report.warrantyClaims, currency), "Resolved repairs and replacements"))
+        if ((report.warrantySupplierCredits.toDoubleOrNull() ?: 0.0) > 0.0) {
+            add(Triple("Supplier credits", "+" + money(report.warrantySupplierCredits, currency), "Reimbursed warranty work"))
+        }
+        add(Triple("Stock written off", "-" + money(report.writeOffs, currency), "Scrapped or written-down stock"))
+        add(Triple("Contribution", money(report.contributionProfit, currency), "${"%.1f".format(report.contributionMarginPercent)}% of revenue"))
+        add(Triple("Expenses", "-" + money(report.expensesTotal, currency), "${report.expenseCount} posted"))
+        add(Triple("Net profit", money(report.netProfit, currency), "${"%.1f".format(report.netMarginPercent)}% of revenue"))
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
