@@ -7208,6 +7208,7 @@
           "repairs"
         ],
         "summary": "Collect Repair Order",
+        "description": "Invoice a finished repair at the approved quote and take payment.\n\nThe invoice is an ordinary sale, so tax, tenders, stock draw, frozen cost and\nthe shift drawer work unchanged. Each quote line keeps its approved price;\nlabour and fee lines are billed through the configured service product.",
         "operationId": "collect_repair_order_api_v1_repair_orders__repair_order_id__collect_post",
         "security": [
           {
@@ -7249,7 +7250,7 @@
               "schema": {
                 "anyOf": [
                   {
-                    "$ref": "#/components/schemas/RepairOrderActionRequest"
+                    "$ref": "#/components/schemas/RepairOrderCollectRequest"
                   },
                   {
                     "type": "null"
@@ -44879,6 +44880,8 @@
                 "type": "string",
                 "enum": [
                   "cash",
+                  "card",
+                  "bank",
                   "khqr"
                 ]
               },
@@ -45830,7 +45833,9 @@
             "enum": [
               "cash",
               "khqr",
-              "trade_in"
+              "trade_in",
+              "card",
+              "bank"
             ],
             "title": "Method"
           },
@@ -50049,6 +50054,47 @@
         },
         "type": "object",
         "title": "RepairOrderActionRequest"
+      },
+      "RepairOrderCollectRequest": {
+        "properties": {
+          "labour_product_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Labour Product Id"
+          },
+          "payment_method": {
+            "type": "string",
+            "enum": [
+              "cash",
+              "card",
+              "bank"
+            ],
+            "title": "Payment Method",
+            "default": "cash"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "title": "RepairOrderCollectRequest",
+        "description": "How a finished repair is invoiced and paid at the counter."
       },
       "RepairOrderCreateRequest": {
         "properties": {

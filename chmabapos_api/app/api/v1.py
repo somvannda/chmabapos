@@ -250,6 +250,7 @@ from app.schemas import (
     OrderPickupUpdateRequest,
     DeliveryUpdateRequest,
     OrderCreateRequest,
+    OrderItemRequest,
     OrderRead,
     OrderSettlementRead,
     OrderTenderRead,
@@ -288,6 +289,7 @@ from app.schemas import (
     WarrantyClaimResolveRequest,
     WarrantyClaimSupplierCreditRequest,
     RepairOrderActionRequest,
+    RepairOrderCollectRequest,
     RepairOrderCreateRequest,
     RepairOrderEventRead,
     RepairOrderLineCreateRequest,
@@ -6015,10 +6017,77 @@ async def ready_repair_order(repair_order_id: UUID, payload: RepairOrderActionRe
 
 
 @router.post("/repair-orders/{repair_order_id}/collect", response_model=RepairOrderRead, tags=["repairs"])
-async def collect_repair_order(repair_order_id: UUID, payload: RepairOrderActionRequest | None = None, context: StoreContext = Depends(get_store_context), membership: Membership = repair_collect_roles, db: AsyncSession = Depends(get_db)) -> RepairOrderRead:
+async def collect_repair_order(repair_order_id: UUID, payload: RepairOrderCollectRequest | None = None, context: StoreContext = Depends(get_store_context), membership: Membership = repair_collect_roles, db: AsyncSession = Depends(get_db)) -> RepairOrderRead:
+    """Invoice a finished repair at the approved quote and take payment.
+
+    The invoice is an ordinary sale, so tax, tenders, stock draw, frozen cost and
+    the shift drawer work unchanged. Each quote line keeps its approved price;
+    labour and fee lines are billed through the configured service product.
+    """
     order = await _load_repair_order(db, repair_order_id, context.store.id, for_update=True)
-    await _repair_transition(db, order, from_statuses=("ready",), to_status="collected", note=(payload.note if payload else None) or "Collected", actor_id=context.user.id, detail="collect the repair")
+    if order.status != "ready":
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Only a ready repair can be collected")
+    if not order.lines:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="The repair has no lines to invoice")
+    preferences = dict(context.store.preferences or {})
+    needs_labour = any(line.kind != "part" for line in order.lines)
+    labour_product = None
+    if needs_labour:
+        labour_reference = (payload.labour_product_id if payload else None) or preferences.get("repair_service_product_id")
+        try:
+            labour_product_id = UUID(str(labour_reference))
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Choose the service product that bills repair labour") from exc
+        labour_product = (await db.execute(select(Product).where(Product.id == labour_product_id, Product.company_id == membership.company_id, Product.is_active.is_(True)))).scalar_one_or_none()
+        if not labour_product:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Repair labour product not found")
+        if labour_product.track_inventory or labour_product.track_serials:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="The repair labour product must be a service product with inventory tracking off")
+        if preferences.get("repair_service_product_id") != str(labour_product.id):
+            preferences["repair_service_product_id"] = str(labour_product.id)
+            context.store.preferences = preferences
+    part_ids = {line.product_id for line in order.lines if line.kind == "part" and line.product_id}
+    if part_ids:
+        serialised = await db.scalar(select(func.count()).select_from(Product).where(Product.id.in_(part_ids), Product.track_serials.is_(True)))
+        if serialised:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Serialised parts are not supported on a repair invoice yet; sell the part at the register")
+    grouped: dict[tuple[UUID, UUID | None], dict[str, Decimal]] = {}
+    for line in order.lines:
+        product_id = line.product_id if line.kind == "part" else labour_product.id
+        if product_id is None:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="A part line is missing its product")
+        variant_id = line.variant_id if line.kind == "part" else None
+        entry = grouped.setdefault((product_id, variant_id), {"quantity": Decimal("0"), "amount": Decimal("0")})
+        quantity = Decimal(str(line.quantity))
+        entry["quantity"] += quantity
+        entry["amount"] += quantity * Decimal(str(line.unit_price))
+    sale_items: list[OrderItemRequest] = []
+    for (product_id, variant_id), entry in grouped.items():
+        if entry["quantity"] <= 0:
+            continue
+        unit_price = (entry["amount"] / entry["quantity"]).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        sale_items.append(OrderItemRequest(product_id=product_id, variant_id=variant_id, quantity=entry["quantity"], unit_price=unit_price))
+    if not sale_items:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="The repair has no billable lines")
+    invoice = await create_order(
+        payload=OrderCreateRequest(items=sale_items, payment_method=payload.payment_method if payload else "cash", customer_id=order.customer_id),
+        context=context,
+        _sales=membership,
+        db=db,
+    )
+    if not isinstance(invoice, OrderRead) or invoice.status != "paid":
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="The repair invoice did not settle at the counter")
+    # create_order commits its own transaction, so reload the job before linking.
+    order = await _load_repair_order(db, repair_order_id, context.store.id, for_update=True)
+    if order.status != "ready":
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This repair was already collected")
+    order.order_id = invoice.id
     order.collected_at = utcnow()
+    order.status = "collected"
+    for line in order.lines:
+        if line.kind == "part":
+            line.stock_consumed = True
+    _repair_event(db, order, "ready", "collected", (payload.note if payload else None) or f"Collected · invoice {invoice.order_number}", context.user.id)
     await db.commit()
     return await _repair_read(db, repair_order_id, context.store.id)
 

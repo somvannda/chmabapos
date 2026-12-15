@@ -1551,6 +1551,16 @@ class RepairOrderActionRequest(BaseModel):
     note: str | None = Field(default=None, max_length=1000)
 
 
+class RepairOrderCollectRequest(BaseModel):
+    """How a finished repair is invoiced and paid at the counter."""
+
+    # The non-inventory product that bills labour/fee lines. Remembered on the
+    # store after the first collection.
+    labour_product_id: UUID | None = None
+    payment_method: Literal["cash", "card", "bank"] = "cash"
+    note: str | None = Field(default=None, max_length=1000)
+
+
 class RepairOrderLineCreateRequest(BaseModel):
     kind: Literal["labour", "part", "fee"] = "labour"
     description: str = Field(min_length=1, max_length=180)
@@ -2137,7 +2147,7 @@ class OrderItemRequest(BaseModel):
 
 
 class OrderTenderRequest(BaseModel):
-    method: Literal["cash", "khqr", "trade_in"]
+    method: Literal["cash", "khqr", "trade_in", "card", "bank"]
     currency_code: str = Field(min_length=3, max_length=3)
     amount: Decimal = Field(gt=0, max_digits=20, decimal_places=8)
     # For method="trade_in": the accepted TradeIn whose credit this tender applies.
@@ -2151,7 +2161,7 @@ class OrderTenderRequest(BaseModel):
 
 class OrderCreateRequest(BaseModel):
     items: list[OrderItemRequest] = Field(min_length=1, max_length=100)
-    payment_method: Literal["cash", "khqr"] | None = None
+    payment_method: Literal["cash", "card", "bank", "khqr"] | None = None
     tenders: list[OrderTenderRequest] | None = Field(default=None, min_length=1, max_length=20)
     change_currency_code: str | None = Field(default=None, min_length=3, max_length=3)
     customer_id: UUID | None = None

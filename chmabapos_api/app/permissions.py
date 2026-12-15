@@ -97,7 +97,7 @@ DEFAULT_ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         "sales.create", "sales.collect_balance", "sales.discount",
         "orders.view", "deliveries.manage", "customers.manage", "loyalty.redeem",
         "catalog.view", "inventory.view", "held_orders.use", "shifts.manage", "support.use",
-        "repairs.view", "repairs.collect",
+        "repairs.view",
     ),
 }
 

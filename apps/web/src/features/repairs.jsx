@@ -81,9 +81,12 @@ function NewRepairModal({ token, storeId, customers, onCreated, onClose, notify 
   </Modal>;
 }
 
-function RepairJobModal({ token, storeId, job, products, currency, onChanged, onClose, notify }) {
+function RepairJobModal({ token, storeId, job, products, currency, defaultLabourId = "", onChanged, onClose, notify }) {
   const [diagnosis, setDiagnosis] = useState(job.diagnosis || "");
   const [line, setLine] = useState({ kind: "labour", description: "", quantity: "1", unit_price: "", product_id: "" });
+  const [collecting, setCollecting] = useState(false);
+  const [collectMethod, setCollectMethod] = useState("cash");
+  const [labourId, setLabourId] = useState(defaultLabourId);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const linesEditable = ["intake", "quoted"].includes(job.status);
@@ -186,7 +189,19 @@ function RepairJobModal({ token, storeId, job, products, currency, onChanged, on
         {job.status === "quoted" && <><Button onClick={() => act("approve", "Customer approved")} disabled={busy}><Check size={14} /> Approve</Button><Button variant="outline" onClick={() => act("decline", "Quote declined")} disabled={busy}>Decline</Button></>}
         {job.status === "approved" && <Button onClick={() => act("start", "Repair started")} disabled={busy}>Start repair</Button>}
         {job.status === "in_progress" && <Button onClick={() => act("ready", "Repair marked ready")} disabled={busy}>Mark ready</Button>}
-        {job.status === "ready" && <Button onClick={() => act("collect", "Repair collected")} disabled={busy}>Collect payment</Button>}
+        {job.status === "ready" && (collecting ? <div className="flex w-full flex-wrap items-center gap-2 rounded-xl border border-dashed border-[#dcd9fb] p-2">
+          <select value={labourId} onChange={(event) => setLabourId(event.target.value)} className={`${FIELD} min-w-[180px]`}>
+            <option value="">Repair labour product…</option>
+            {products.filter((product) => product.track_inventory === false).map((product) => <option key={product.id} value={product.id}>{product.name}</option>)}
+          </select>
+          <select value={collectMethod} onChange={(event) => setCollectMethod(event.target.value)} className={FIELD}>
+            <option value="cash">Cash</option>
+            <option value="card">Card</option>
+            <option value="bank">Bank transfer</option>
+          </select>
+          <Button onClick={() => run(() => api.repairOrderAction(token, storeId, job.id, "collect", { labour_product_id: labourId || null, payment_method: collectMethod }), "Repair collected")} disabled={busy}>Confirm collection</Button>
+          <Button variant="outline" onClick={() => setCollecting(false)}>Cancel</Button>
+        </div> : <Button onClick={() => setCollecting(true)} disabled={busy}>Collect payment</Button>)}
         {active && <Button variant="outline" onClick={() => act("cancel", "Job cancelled")} disabled={busy}>Cancel job</Button>}
         <Button variant="outline" className="ml-auto" onClick={onClose}>Close</Button>
       </div>
@@ -205,6 +220,7 @@ function RepairJobModal({ token, storeId, job, products, currency, onChanged, on
 
 export function LiveRepairsView({ token, storeId, workspace, notify }) {
   const currency = workspace?.store?.currency_code || "USD";
+  const defaultLabourId = workspace?.store?.preferences?.repair_service_product_id || "";
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -286,6 +302,6 @@ export function LiveRepairsView({ token, storeId, workspace, notify }) {
     </div>
 
     {creating && <NewRepairModal token={token} storeId={storeId} customers={customers} notify={notify} onClose={() => setCreating(false)} onCreated={(job) => { setCreating(false); changed(job); }} />}
-    {selected && <RepairJobModal token={token} storeId={storeId} job={selected} products={products} currency={currency} notify={notify} onChanged={changed} onClose={() => setSelected(null)} />}
+    {selected && <RepairJobModal token={token} storeId={storeId} job={selected} products={products} currency={currency} defaultLabourId={defaultLabourId} notify={notify} onChanged={changed} onClose={() => setSelected(null)} />}
   </div>;
 }
