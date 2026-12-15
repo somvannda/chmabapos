@@ -1,0 +1,254 @@
+# Repair orders (paid repairs)
+
+Status: Design only — no code changes in this PR.
+Owners: Engineering
+Scope: design proposal for taking a customer's device into the shop for a
+charged repair. The lightweight path — selling a "repair labour" service product
+plus the part on one order — is already shipped (#1178).
+
+Related: `docs/warranty-claim-plan.md`, `docs/expenses-and-profit-loss.md`,
+`docs/trade-in-plan.md`, `docs/product-model.md`, `app/models.py`
+(`SerialServiceTicket`, `ProductSerial`, `Order`), `app/services/expenses.py`.
+
+## 1. Goal
+
+A customer walks in with a device that is out of warranty (or was bought
+elsewhere). The shop should be able to:
+
+1. record the intake — customer, device, serial if known, reported fault,
+   accessories, condition;
+2. diagnose it and quote labour and parts;
+3. get the customer to approve (or decline) the quote;
+4. track the work through to ready;
+5. consume the parts from stock, invoice the job and collect payment;
+6. keep the unit's own history (serial, warranty, condition) and the
+   profit-and-loss statement honest.
+
+## 2. Current state
+
+- **Warranty work** is covered by `WarrantyClaim` (file → decide → resolve) on
+  a unit the shop sold; repair cost is an expense on the day the claim is
+  resolved, replacements come from stock, returned units re-enter at zero basis.
+- **Service history** exists per serial: `SerialServiceTicket` (`ticket_type`,
+  `status`, `summary`, `cost`, `resolved_at`) and the serial drawer's Service
+  panel.
+- **The lightweight paid repair** (#1178): a non-inventory service product
+  (e.g. "Repair labour") sold alongside the part on a normal order. Revenue and
+  the part's cost land on the sale date. This works for a one-visit repair, but
+  has no intake record, no quote/approval, no status, no reservation of parts
+  and no customer notification.
+
+Gaps this design closes:
+
+- no record of what arrived, when, and in what condition;
+- no quote that the customer approved before work starts;
+- no job status (intake / quoted / in progress / ready / collected);
+- parts are only taken off the shelf when the sale is rung up, which happens
+  after the work — or not at all if the customer changes their mind;
+- a shop-owned unit brought back from a warranty swap and repaired for resale
+  has no repair job to attach its refurbishment to;
+- the customer is not told when the device is ready.
+
+## 3. Design principles
+
+1. **The job is the spine.** One `RepairOrder` per visit; every line, event and
+   payment hangs from it. The serial (when known) links it to the unit's history.
+2. **Money only moves through real payments.** A quote is not revenue; the
+   invoice is an ordinary `Order` created at collection, so tax, tenders,
+   discounts, refunds and the shift drawer work unchanged.
+3. **Parts leave stock when consumed, not when quoted**, and their cost is
+   frozen on the line at that moment.
+4. **A customer's unit is never capitalised into shop stock.** Parts are cost
+   of goods sold against the invoice. A **shop-owned** unit (in stock /
+   returned / defective) is repaired without an invoice and its cost
+   capitalises into `refurb_cost` (the #1173 rule), so the resale recovers the
+   repair only.
+5. **Warranty first.** If the unit is inside warranty, file a `WarrantyClaim`
+   instead and link it; the repair order bills nothing.
+6. **Reuse the primitives**: `SerialServiceTicket` for the work log on a
+   serialised unit, `StockMovement` for parts, `ApprovalRequest` for expensive
+   quotes, the existing mail/notification services for "ready" notices.
+
+## 4. Data model
+
+### 4.1 `RepairOrder`
+
+- `id`, `company_id`, `store_id`
+- `job_number` — per store via `next_document_number(scope="repair", prefix="RO")`
+- `customer_id` (nullable FK `customers`) — walk-ins allowed
+- `serial_id` (nullable FK `product_serials`), `serial_number` snapshot,
+  `imei` optional — known when the device was sold by the shop or its serial
+  was read at intake
+- `device_description` (brand / model text), `accessories` (JSON list)
+- `issue` (what the customer reports), `diagnosis` (what the technician found)
+- `status` — `intake | quoted | approved | in_progress | ready | collected |
+  declined | cancelled`
+- `technician_id` (nullable FK `users`)
+- `quote_total` (snapshot), `approved_at`, `approved_by` (who recorded the
+  customer's yes), `promised_at`
+- `order_id` (nullable FK `orders`) — the invoice created at collection
+- `warranty_claim_id` (nullable FK `warranty_claims`) — when the repair turns
+  out to be warranty work
+- `service_ticket_id` (nullable FK `serial_service_tickets`) — the work log
+  entry on a serialised unit
+- `received_at`, `completed_at`, `collected_at`, `created_by`, timestamps
+
+### 4.2 `RepairOrderLine`
+
+- `id`, `repair_order_id`, `company_id`
+- `kind` — `labour | part | fee`
+- `description`, `quantity`, `unit_price`
+- `product_id` / `variant_id` (nullable FK, required for `kind = part` so the
+  part can be drawn from stock)
+- `unit_cost` — frozen when the part is consumed, `None` for labour
+- `stock_consumed` (bool) — whether the line has drawn from stock yet
+
+A `labour` line is not a product sale; at collection it maps to the invoice
+line against a configurable service product (or a direct non-stock line) so the
+existing order machinery prices it.
+
+### 4.3 `RepairOrderEvent`
+
+`id`, `repair_order_id`, `from_status`, `to_status`, `note`, `actor_id`,
+`created_at` — append-only, like `WarrantyClaimEvent`.
+
+## 5. Workflow
+
+1. **Intake** — create the job at the counter: customer, device, serial if
+   known, issue, accessories, condition note/photos (reuse serial photos when a
+   serial exists). Status `intake`. If the unit is a **sold serial inside the
+   customer warranty**, offer a warranty claim instead and link it.
+2. **Diagnose & quote** — the technician adds `labour` / `part` / `fee` lines.
+   Submitting the quote moves to `quoted` and freezes `quote_total`. Quotes
+   above the configured threshold go through `ApprovalRequest` (action
+   `repair_quote`), reusing the approval policy.
+3. **Customer decision** — the counter records approve (`approved`) or decline
+   (`declined`, device returned untouched, no charge).
+4. **Repair** — `in_progress`: part lines **reserve** their stock (or consume
+   on start — decision §10). A part that is unavailable stays a backordered
+   line and blocks `ready`.
+5. **Ready** — when work is finished the technician marks `ready`, the customer
+   is notified (email if present, in-app notification), and the invoice draft is
+   prepared but not yet charged.
+6. **Collect** — creates the `Order` (labour mapped to the service product,
+   parts drawn from stock with their frozen cost), takes payment through the
+   usual tenders, marks `collected`. Revenue and parts COGS land on this date.
+7. **Cancel / decline** — before collection: release any reservations, return
+   the device; a collected job can only be refunded through the order refund.
+
+If a job turns out to be warranty work at diagnosis, the technician links a
+`WarrantyClaim` and the job closes without an invoice (warranty cost rules apply).
+
+**Shop-owned units**: a unit the shop owns (e.g. the defective MacBook from a
+warranty swap) is also a repair job, but `collect` is replaced by
+"return to stock": parts consume from stock and capitalise into
+`ProductSerial.refurb_cost`, no invoice is created, and the resale carries the
+repair as its cost of goods.
+
+## 6. Accounting & P&L
+
+| Event | Treatment |
+|---|---|
+| Quote submitted / approved | No P&L effect — not revenue |
+| Part consumed for a customer's unit | The invoice line carries the frozen part cost → **COGS** on the invoice date |
+| Labour line collected | **Revenue** on the invoice date, zero COGS (service line) |
+| Job collected | Revenue and COGS on the collection date (the invoice's `paid_at`) |
+| Shop-owned unit repaired | No revenue; cost capitalised in `refurb_cost`, recovered on resale |
+| Warranty link | `WarrantyClaim` rules: expense on `resolved_at`, replacement from stock, supplier credit when received |
+| Cancelled before collection | No effect; reservations released, parts returned |
+
+No new P&L lines are needed: repair revenue is ordinary sales revenue and part
+cost sits in cost of goods sold, so the existing statement and contribution
+line stay the single source of truth.
+
+## 7. API
+
+| Method | Path | Purpose |
+|---|---|---|
+| `POST` | `/repair-orders` | create at intake |
+| `GET` | `/repair-orders` | list, filter by status / customer / serial |
+| `GET` | `/repair-orders/{id}` | detail with lines and events |
+| `PATCH` | `/repair-orders/{id}` | diagnosis, device, technician, promised date |
+| `POST` | `/repair-orders/{id}/lines` | add a labour / part / fee line (before approval) |
+| `DELETE` | `/repair-orders/{id}/lines/{line_id}` | remove a line (before approval) |
+| `POST` | `/repair-orders/{id}/quote` | submit quote (approval gate) → `quoted` |
+| `POST` | `/repair-orders/{id}/approve` | record customer approval → `approved` |
+| `POST` | `/repair-orders/{id}/decline` | record decline → `declined` |
+| `POST` | `/repair-orders/{id}/start` | begin work (reserve parts) → `in_progress` |
+| `POST` | `/repair-orders/{id}/ready` | finish work, create draft invoice → `ready` |
+| `POST` | `/repair-orders/{id}/collect` | invoice + payment → `collected` |
+| `POST` | `/repair-orders/{id}/cancel` | cancel before collection → `cancelled` |
+| `GET` | `/serials/{id}` | include linked repair orders alongside claims (backfill the serial drawer's history) |
+
+Every transition writes a `RepairOrderEvent`; the new routes need entries in
+`tests/test_permission_matrix.py` and a regenerated `openapi.json` + API client.
+
+## 8. UI
+
+- **Web — Repairs view** (workspace nav, behind the `repairs` capability / plan
+  feature): list by status with age and customer, like the warranty claims list.
+- **Job drawer**: device + customer + serial, issue/diagnosis, quote lines with
+  add/remove, events timeline, status actions (Quote, Approve/Decline, Start,
+  Ready, Collect, Cancel), and the invoice once collected.
+- **Intake** from the Repairs view or from a serial's drawer (prefilled serial,
+  customer, warranty check).
+- **Serial drawer**: linked repair orders in the Service panel.
+- **Customer status page** (later phase): a signed link with job status, like
+  the online-order tracking page.
+- **Android / iOS**: list, job detail, status transitions in a later phase.
+
+## 9. Permissions
+
+- `repairs.view` — see jobs
+- `repairs.manage` — intake, diagnose, quote, start, ready, cancel
+- `repairs.collect` — approve/decline on behalf of the customer and collect payment
+- High-value quotes reuse the approval policy: action `repair_quote` with a
+  threshold and approvers, like `refund` / `stock_write_off`.
+
+Owner and manager get all three by default; cashier gets view + collect.
+
+## 10. Open decisions
+
+1. **When stock leaves the shelf.** Recommendation: **reserve at start,
+   consume at collect** (release on cancel). This stops a quoted job from
+   silently consuming a part another customer wants, without marking a part as
+   sold before money changes hands. Simpler alternative: consume at start.
+2. **When the invoice exists.** Recommendation: create the `Order` at **collect**
+   only. A deposit, if wanted, reuses the reservation `.deposit` machinery.
+3. **Labour line mapping.** Recommendation: a per-store setting naming the
+   non-inventory "Repair labour" service product; if unset, the collect step
+   refuses with a clear message until the product is chosen.
+4. **Work log reuse.** Recommendation: keep `SerialServiceTicket` and link one
+   when the unit has a serial, so the existing serial Service panel keeps
+   working; the quote lines are separate from the ticket.
+5. **Customer notifications.** Recommendation: email (when the customer has an
+   address) + in-app; SMS later.
+6. **Approval gate.** Recommendation: add `repair_quote` to the approval policy
+   with a threshold so a large quote needs a manager even if the customer said
+   yes at the counter.
+
+## 11. Migration
+
+Additive tables only: `repair_orders`, `repair_order_lines`,
+`repair_order_events`, plus indexes on `(store_id, status, created_at)` and
+`(serial_id)`. No change to `orders`, `product_serials` or `warranty_claims`.
+New per-store document scope `repair`.
+
+## 12. Rollout
+
+| # | Branch | Scope |
+|---|---|---|
+| 0 | `docs/repair-order-plan` | this document |
+| 1 | `feat/repair-order-core` | models, migration, CRUD + quote/approve/start/ready/collect/cancel, events, tests, permission matrix |
+| 2 | `feat/repair-order-ui` | web Repairs view + job drawer + serial drawer link, openapi + API client |
+| 3 | `feat/repair-order-accounting` | invoice creation at collect, part reservation/consumption, shop-owned unit capitalisation, warranty-claim link |
+| 4 | `feat/repair-order-notify` | ready/collected notifications + customer status page |
+| 5 | `feat/repair-order-mobile` | Android and iOS parity |
+
+## 13. Out of scope
+
+- Technician dispatch / scheduling and route optimisation.
+- Supplier purchase automation for backordered parts.
+- Third-party repair-centre or warranty-registry integrations.
+- Customer self-service booking.
+- Warranty-claim auto-detection from external serial registries.
