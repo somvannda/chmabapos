@@ -165,6 +165,9 @@ from app.schemas import (
     CategoryMarginRow,
     CategoryUpdateRequest,
     CategoryRead,
+    CashFlowComparison,
+    CashFlowPoint,
+    CashFlowReport,
     CompanyCurrencyRead,
     CompanyRead,
     CompanyUpdateRequest,
@@ -16289,5 +16292,155 @@ async def report_profit_loss(
         by_payment_method=method_rows,
         series=series,
         series_granularity=granularity,
+        previous=previous,
+    )
+
+async def _cash_flow_figures(db: AsyncSession, store: Store, start_at: datetime, end_at: datetime) -> dict:
+    """Cash that entered and left the drawer in a window.
+
+    Only cash counts. A KHQR, bank or card settlement is real revenue but not a
+    drawer movement, so it belongs in profit and loss rather than here. Purchase
+    orders are absent on purpose: the API does not track supplier payments, and
+    inventing them from the order total would claim cash left before it did.
+    """
+    sales_rows = (
+        await db.execute(
+            select(OrderTender.base_amount, func.coalesce(Order.recorded_at, Order.paid_at, Order.created_at))
+            .join(Order, Order.id == OrderTender.order_id)
+            .where(
+                Order.store_id == store.id,
+                Order.status.in_(("paid", "refunded")),
+                OrderTender.kind == "payment",
+                OrderTender.method == "cash",
+                func.coalesce(Order.recorded_at, Order.paid_at, Order.created_at) >= start_at,
+                func.coalesce(Order.recorded_at, Order.paid_at, Order.created_at) < end_at,
+            )
+        )
+    ).all()
+    sales = [(at, Decimal(str(amount or 0))) for amount, at in sales_rows]
+    refunds = [
+        (refund.created_at, amount)
+        for refund in (await db.execute(select(Refund).where(Refund.store_id == store.id, Refund.created_at >= start_at, Refund.created_at < end_at))).scalars().all()
+        if (amount := refund_cash_amount(refund)) > 0
+    ]
+    expenses = [
+        (created_at, Decimal(str(amount or 0)))
+        for created_at, amount in (
+            await db.execute(
+                select(Expense.created_at, Expense.amount).where(
+                    Expense.store_id == store.id,
+                    Expense.status == "posted",
+                    Expense.payment_method == "cash",
+                    Expense.created_at >= start_at,
+                    Expense.created_at < end_at,
+                )
+            )
+        ).all()
+    ]
+    buybacks = [
+        (created_at, Decimal(str(amount or 0)))
+        for created_at, amount in (
+            await db.execute(
+                select(TradeIn.created_at, TradeIn.assessed_value).where(
+                    TradeIn.store_id == store.id,
+                    TradeIn.status == "accepted",
+                    TradeIn.payout_method == "cash",
+                    TradeIn.created_at >= start_at,
+                    TradeIn.created_at < end_at,
+                )
+            )
+        ).all()
+    ]
+    cash_sales = sum((amount for _at, amount in sales), Decimal("0.00"))
+    cash_refunds = sum((amount for _at, amount in refunds), Decimal("0.00"))
+    cash_expenses = sum((amount for _at, amount in expenses), Decimal("0.00"))
+    cash_buybacks = sum((amount for _at, amount in buybacks), Decimal("0.00"))
+    return {
+        "sales": sales,
+        "refunds": refunds,
+        "expenses": expenses,
+        "buybacks": buybacks,
+        "cash_sales": cash_sales,
+        "cash_refunds": cash_refunds,
+        "cash_expenses": cash_expenses,
+        "cash_buybacks": cash_buybacks,
+        "cash_in": cash_sales,
+        "cash_out": cash_refunds + cash_expenses + cash_buybacks,
+    }
+
+
+@router.get("/reports/cash-flow", response_model=CashFlowReport, tags=["reports"])
+async def report_cash_flow(
+    context: StoreContext = Depends(get_store_context_read),
+    _membership: Membership = expenses_view_roles,
+    db: AsyncSession = Depends(get_db),
+    from_date: date | None = Query(default=None),
+    to_date: date | None = Query(default=None),
+    compare: bool = Query(default=True),
+) -> CashFlowReport:
+    """Cash in minus cash out, day by day, for the selected window."""
+    await require_plan_feature(db, context.membership.company_id, "advanced_reports")
+    start_date, end_date, start_at, end_at = _report_window(context.store, from_date, to_date)
+    places = await _store_money_places(db, context.store)
+    figures = await _cash_flow_figures(db, context.store, start_at, end_at)
+
+    def money(value: Decimal) -> Decimal:
+        return round_money(value, places)
+
+    buckets: dict[str, dict[str, Decimal]] = {}
+    for event_at, amount in figures["sales"]:
+        day = _local_day(context.store, event_at)
+        buckets.setdefault(day, {"in": Decimal("0"), "out": Decimal("0")})["in"] += amount
+    for key in ("refunds", "expenses", "buybacks"):
+        for event_at, amount in figures[key]:
+            day = _local_day(context.store, event_at)
+            buckets.setdefault(day, {"in": Decimal("0"), "out": Decimal("0")})["out"] += amount
+    series: list[CashFlowPoint] = []
+    cursor = start_date
+    while cursor <= end_date:
+        day = cursor.isoformat()
+        entry = buckets.get(day, {"in": Decimal("0"), "out": Decimal("0")})
+        series.append(
+            CashFlowPoint(
+                date=day,
+                cash_in=money(entry["in"]),
+                cash_out=money(entry["out"]),
+                net_cash=money(entry["in"] - entry["out"]),
+            )
+        )
+        cursor += timedelta(days=1)
+
+    previous = None
+    if compare:
+        span_days = (end_date - start_date).days + 1
+        previous_end = start_date - timedelta(days=1)
+        previous_start = previous_end - timedelta(days=span_days - 1)
+        previous_start_at = datetime.combine(previous_start, datetime.min.time(), tzinfo=_store_timezone(context.store))
+        previous_end_at = datetime.combine(previous_end + timedelta(days=1), datetime.min.time(), tzinfo=_store_timezone(context.store))
+        previous_figures = await _cash_flow_figures(db, context.store, previous_start_at, previous_end_at)
+        previous = CashFlowComparison(
+            from_date=previous_start,
+            to_date=previous_end,
+            cash_sales=money(previous_figures["cash_sales"]),
+            cash_refunds=money(previous_figures["cash_refunds"]),
+            cash_expenses=money(previous_figures["cash_expenses"]),
+            cash_buybacks=money(previous_figures["cash_buybacks"]),
+            cash_in=money(previous_figures["cash_in"]),
+            cash_out=money(previous_figures["cash_out"]),
+            net_cash=money(previous_figures["cash_in"] - previous_figures["cash_out"]),
+        )
+
+    return CashFlowReport(
+        from_date=start_date,
+        to_date=end_date,
+        currency_code=context.store.currency_code,
+        cash_sales=money(figures["cash_sales"]),
+        cash_refunds=money(figures["cash_refunds"]),
+        cash_expenses=money(figures["cash_expenses"]),
+        cash_buybacks=money(figures["cash_buybacks"]),
+        cash_in=money(figures["cash_in"]),
+        cash_out=money(figures["cash_out"]),
+        net_cash=money(figures["cash_in"] - figures["cash_out"]),
+        series=series,
         previous=previous,
     )

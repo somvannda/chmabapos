@@ -347,6 +347,10 @@ export const api = {
     const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== undefined && value !== null && value !== ""));
     return request(`/reports/profit-loss${query.toString() ? `?${query}` : ""}`, { token, storeId });
   },
+  cashFlow: (token, storeId, params = {}) => {
+    const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== undefined && value !== null && value !== ""));
+    return request(`/reports/cash-flow${query.toString() ? `?${query}` : ""}`, { token, storeId });
+  },
   expenseCategories: (token, params = {}) => {
     const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== undefined && value !== null && value !== ""));
     return request(`/expense-categories${query.toString() ? `?${query}` : ""}`, { token });

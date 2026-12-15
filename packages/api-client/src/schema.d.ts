@@ -5072,6 +5072,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/cash-flow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Report Cash Flow
+         * @description Cash in minus cash out, day by day, for the selected window.
+         */
+        get: operations["report_cash_flow_api_v1_reports_cash_flow_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/overview": {
         parameters: {
             query?: never;
@@ -10545,6 +10565,76 @@ export interface components {
              * Format: binary
              */
             file: string;
+        };
+        /** CashFlowComparison */
+        CashFlowComparison: {
+            /**
+             * From Date
+             * Format: date
+             */
+            from_date: string;
+            /**
+             * To Date
+             * Format: date
+             */
+            to_date: string;
+            /** Cash Sales */
+            cash_sales: string;
+            /** Cash Refunds */
+            cash_refunds: string;
+            /** Cash Expenses */
+            cash_expenses: string;
+            /** Cash Buybacks */
+            cash_buybacks: string;
+            /** Cash In */
+            cash_in: string;
+            /** Cash Out */
+            cash_out: string;
+            /** Net Cash */
+            net_cash: string;
+        };
+        /** CashFlowPoint */
+        CashFlowPoint: {
+            /** Date */
+            date: string;
+            /** Cash In */
+            cash_in: string;
+            /** Cash Out */
+            cash_out: string;
+            /** Net Cash */
+            net_cash: string;
+        };
+        /** CashFlowReport */
+        CashFlowReport: {
+            /**
+             * From Date
+             * Format: date
+             */
+            from_date: string;
+            /**
+             * To Date
+             * Format: date
+             */
+            to_date: string;
+            /** Currency Code */
+            currency_code: string;
+            /** Cash Sales */
+            cash_sales: string;
+            /** Cash Refunds */
+            cash_refunds: string;
+            /** Cash Expenses */
+            cash_expenses: string;
+            /** Cash Buybacks */
+            cash_buybacks: string;
+            /** Cash In */
+            cash_in: string;
+            /** Cash Out */
+            cash_out: string;
+            /** Net Cash */
+            net_cash: string;
+            /** Series */
+            series?: components["schemas"]["CashFlowPoint"][];
+            previous?: components["schemas"]["CashFlowComparison"] | null;
         };
         /** CategoryCreateRequest */
         CategoryCreateRequest: {
@@ -30116,6 +30206,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProfitLossReport"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    report_cash_flow_api_v1_reports_cash_flow_get: {
+        parameters: {
+            query?: {
+                from_date?: string | null;
+                to_date?: string | null;
+                compare?: boolean;
+            };
+            header?: {
+                "X-Store-ID"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashFlowReport"];
                 };
             };
             /** @description Validation Error */

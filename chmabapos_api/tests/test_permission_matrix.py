@@ -263,6 +263,7 @@ EXPECTED: dict[tuple[str, str], tuple[str, ...]] = {
     ("POST", "/api/v1/purchases/{purchase_id}/cancel"): ('roles:inventory_manager,manager,owner+perm:purchasing.manage',),
     ("PATCH", "/api/v1/purchases/{purchase_id}/lines/cost"): ('roles:inventory_manager,manager,owner+perm:purchasing.manage',),
     ("POST", "/api/v1/purchases/{purchase_id}/receive"): ('roles:inventory_manager,manager,owner+perm:purchasing.manage',),
+    ("GET", "/api/v1/reports/cash-flow"): ('roles:manager,owner+perm:expenses.view',),
     ("GET", "/api/v1/reports/condition"): ('roles:inventory_manager,manager,owner+perm:reports.view',),
     ("GET", "/api/v1/reports/consolidated"): ('roles:manager,owner',),
     ("GET", "/api/v1/reports/custom"): ('roles:inventory_manager,manager,owner+perm:reports.view',),

@@ -99,6 +99,27 @@ A KHQR, bank or card expense does not touch the drawer and is not subtracted.
 The shift record, the Z-report email and the web shift summary all show the two
 cash-out lines.
 
+## Cash flow report
+
+`GET /reports/cash-flow` is the monthly view of the same cash-only idea:
+
+```
+cash in  = cash tenders on paid sales
+cash out = cash refunds + cash expenses + cash buybacks
+net cash = cash in − cash out
+```
+
+Cash sales use the day the sale was keyed in (`recorded_at`, falling back to
+`paid_at`), so a backdated sale still belongs to the drawer that took the money.
+Cash expenses and buybacks use their entry time. KHQR, bank and card settlements
+are excluded: they are revenue or cost, but no cash moved. Supplier payments are
+not included either, because the API does not track when a purchase order was
+paid.
+
+The report returns the four components, totals, a day-by-day series and the same
+figures for the preceding period. The web Reports page renders it as a **Cash
+flow** card beside profit and loss.
+
 ## Profit and loss
 
 `GET /reports/profit-loss` (advanced reports + `expenses.view`):
@@ -148,7 +169,7 @@ the same figures for the immediately preceding period.
 2. **Expenses** — the register, with posted/pending/draft totals and filters.
 3. **Budget vs actual** — the month's plan per category, with variance and overspend.
 4. **Where the money went** — category share of spend, inside the P&L card.
-5. **Cash out** — payment-method split, useful beside the shift drawer.
+5. **Cash flow** — cash in, cash out and net cash by day, with the four components.
 6. **Vendor spend** — top payees for the period (returned by the P&L endpoint).
 
 Vendor bills due, per-category allocation and a consolidated multi-store P&L with
