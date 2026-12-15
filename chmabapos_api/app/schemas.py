@@ -2001,6 +2001,8 @@ class ShiftRead(APIModel):
     sales_total: Decimal = Decimal("0.00")
     cash_received: Decimal = Decimal("0.00")
     cash_refunds: Decimal = Decimal("0.00")
+    cash_expenses: Decimal = Decimal("0.00")
+    cash_buybacks: Decimal = Decimal("0.00")
     expected_cash: Decimal = Decimal("0.00")
     counted_cash: Decimal | None = None
     difference: Decimal | None = None

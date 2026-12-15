@@ -1381,6 +1381,10 @@ class Shift(Base):
     sales_total: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0.00"))
     cash_received: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0.00"))
     cash_refunds: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0.00"))
+    # Money that left the drawer without being a refund: an operating expense paid
+    # in cash, and a buyback paid to the customer. Both reduce expected cash.
+    cash_expenses: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0.00"))
+    cash_buybacks: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0.00"))
     expected_cash: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0.00"))
     counted_cash: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
     difference: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)

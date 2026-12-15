@@ -13087,7 +13087,7 @@ async def email_order_receipt(order_id: UUID, context: StoreContext = Depends(ge
 
 
 def shift_read(shift: Shift, cashier_name: str | None = None) -> ShiftRead:
-    return ShiftRead(id=shift.id, store_id=shift.store_id, user_id=shift.user_id, cashier_name=cashier_name, status=shift.status, opening_float=shift.opening_float, opened_at=shift.opened_at, closed_at=shift.closed_at, sales_total=shift.sales_total, cash_received=shift.cash_received, cash_refunds=shift.cash_refunds, expected_cash=shift.expected_cash, counted_cash=shift.counted_cash, difference=shift.difference, orders_count=shift.orders_count, notes=shift.notes)
+    return ShiftRead(id=shift.id, store_id=shift.store_id, user_id=shift.user_id, cashier_name=cashier_name, status=shift.status, opening_float=shift.opening_float, opened_at=shift.opened_at, closed_at=shift.closed_at, sales_total=shift.sales_total, cash_received=shift.cash_received, cash_refunds=shift.cash_refunds, cash_expenses=shift.cash_expenses, cash_buybacks=shift.cash_buybacks, expected_cash=shift.expected_cash, counted_cash=shift.counted_cash, difference=shift.difference, orders_count=shift.orders_count, notes=shift.notes)
 
 
 async def apply_shift_totals(db: AsyncSession, shift: Shift, end_at: datetime) -> None:
@@ -13098,7 +13098,33 @@ async def apply_shift_totals(db: AsyncSession, shift: Shift, end_at: datetime) -
     cash_received = sum((tender.base_amount for order in orders for tender in order.tenders if tender.kind == "payment" and tender.method == "cash"), Decimal("0.00"))
     refund_rows = (await db.execute(select(Refund).where(Refund.store_id == shift.store_id, Refund.created_by == shift.user_id, Refund.created_at >= shift.opened_at, Refund.created_at < end_at))).scalars().all()
     cash_refunds = sum((refund_cash_amount(refund) for refund in refund_rows), Decimal("0.00"))
-    expected = shift.opening_float + cash_received - cash_refunds
+    # Expenses and buybacks are scoped to the cashier and the shift window, like
+    # sales and refunds. The business date (spent_on) is deliberately not used:
+    # the drawer movement happened when the cost was recorded, even if it belongs
+    # to last month.
+    cash_expenses = await db.scalar(
+        select(func.coalesce(func.sum(Expense.amount), 0)).where(
+            Expense.store_id == shift.store_id,
+            Expense.created_by == shift.user_id,
+            Expense.status == "posted",
+            Expense.payment_method == "cash",
+            Expense.created_at >= shift.opened_at,
+            Expense.created_at < end_at,
+        )
+    )
+    cash_expenses = Decimal(str(cash_expenses or 0))
+    cash_buybacks = await db.scalar(
+        select(func.coalesce(func.sum(TradeIn.assessed_value), 0)).where(
+            TradeIn.store_id == shift.store_id,
+            TradeIn.created_by == shift.user_id,
+            TradeIn.status == "accepted",
+            TradeIn.payout_method == "cash",
+            TradeIn.created_at >= shift.opened_at,
+            TradeIn.created_at < end_at,
+        )
+    )
+    cash_buybacks = Decimal(str(cash_buybacks or 0))
+    expected = shift.opening_float + cash_received - cash_refunds - cash_expenses - cash_buybacks
     # The drawer holds the store's currency, so a KHR Z-report is whole riel. A
     # 3666.00 expectation is a figure the cashier cannot count out.
     store_currency = (await db.execute(select(Store.currency_code).where(Store.id == shift.store_id))).scalar_one_or_none() or "USD"
@@ -13107,6 +13133,8 @@ async def apply_shift_totals(db: AsyncSession, shift: Shift, end_at: datetime) -
     shift.sales_total = round_money(sales_total, places)
     shift.cash_received = round_money(cash_received, places)
     shift.cash_refunds = round_money(cash_refunds, places)
+    shift.cash_expenses = round_money(cash_expenses, places)
+    shift.cash_buybacks = round_money(cash_buybacks, places)
     shift.expected_cash = round_money(expected, places)
     shift.orders_count = len(orders)
 
