@@ -50435,6 +50435,18 @@
             "title": "Cash Refunds",
             "default": "0.00"
           },
+          "cash_expenses": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Cash Expenses",
+            "default": "0.00"
+          },
+          "cash_buybacks": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Cash Buybacks",
+            "default": "0.00"
+          },
           "expected_cash": {
             "type": "string",
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
