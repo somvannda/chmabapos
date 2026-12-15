@@ -46,3 +46,12 @@ test("profit and loss: reports fetch the statement and render it", () => {
   assert.match(reports, /Operating expenses/, "the statement must name operating expenses");
   assert.match(reports, /Stock purchases are not counted/, "the statement must explain that stock is an asset");
 });
+
+test("budget: the ledger can plan a month and compare it with spend", () => {
+  assert.match(apiSource, /expenseBudgets:\s*\(token, storeId, params = \{\}\)/, "api.js must read the monthly budget");
+  assert.match(apiSource, /setExpenseBudgets:\s*\(token, storeId, body\)/, "api.js must save the monthly budget");
+  assert.match(expenses, /function BudgetModal/, "the page must offer a budget editor");
+  assert.match(expenses, /api\.setExpenseBudgets\(token, storeId, \{/, "the editor must save through the endpoint");
+  assert.match(expenses, /Budget vs actual/, "the page must show the variance card");
+  assert.match(expenses, /over budget/i, "an overspent category must be called out");
+});
