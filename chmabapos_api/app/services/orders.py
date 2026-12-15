@@ -414,7 +414,7 @@ def order_total_bucket(total: Decimal | None) -> str:
     return "200+"
 
 
-async def complete_order(db: AsyncSession, order_id: UUID, approved_at: datetime | None = None) -> Order:
+async def complete_order(db: AsyncSession, order_id: UUID, approved_at: datetime | None = None, completed_at_override: datetime | None = None) -> Order:
     result = await db.execute(
         select(Order)
         .where(Order.id == order_id)
@@ -445,7 +445,7 @@ async def complete_order(db: AsyncSession, order_id: UUID, approved_at: datetime
     # accepted - and may already have been paid by KHQR - must still settle if
     # the limit filled in between; blocking here would take money for a sale we
     # then refuse to complete.
-    completed_at = approved_at or datetime.now(timezone.utc)
+    completed_at = approved_at or completed_at_override or datetime.now(timezone.utc)
     # Freeze the company-base rate with the sale. Every report converts into the
     # company's base currency; without this the conversion is re-derived from the
     # mutable rate table, so editing a rate rewrites past revenue. Legacy orders
@@ -618,6 +618,9 @@ async def complete_order(db: AsyncSession, order_id: UUID, approved_at: datetime
         order.stock_shortfall = stock_shortfall
     order.status = "paid"
     order.paid_at = completed_at
+    # The drawer reconciles against when the sale was keyed in, not the business
+    # date it may have been backdated to.
+    order.recorded_at = order.recorded_at or datetime.now(timezone.utc)
     # The single authoritative transition to paid, whichever path settled the
     # sale (till checkout, KHQR webhook/reconcile, manual mark-paid, reservation
     # collection). emit() adds the row to this transaction and never raises, so

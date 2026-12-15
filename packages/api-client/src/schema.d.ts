@@ -14353,6 +14353,10 @@ export interface components {
              * @default true
              */
             hold_stock: boolean;
+            /** Sale Date */
+            sale_date?: string | null;
+            /** Backdate Reason */
+            backdate_reason?: string | null;
         };
         /** OrderItemRead */
         OrderItemRead: {
@@ -14556,6 +14560,8 @@ export interface components {
             created_at: string;
             /** Paid At */
             paid_at: string | null;
+            /** Recorded At */
+            recorded_at?: string | null;
             /**
              * Refunded Amount
              * @default 0.00
