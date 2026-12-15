@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -34,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.chmaba.pos.data.expenses.ExpenseBudgetReportDto
 import com.chmaba.pos.data.expenses.ExpenseCategoryDto
 import com.chmaba.pos.data.expenses.ExpenseCreateBody
 import com.chmaba.pos.data.expenses.ExpenseDto
@@ -54,6 +56,7 @@ import com.chmaba.pos.ui.icons.ChmabaIcons
 import com.chmaba.pos.ui.theme.ChmabaBlue
 import com.chmaba.pos.ui.theme.ChmabaGray400
 import com.chmaba.pos.ui.theme.ChmabaGray500
+import com.chmaba.pos.ui.theme.ChmabaGray700
 import com.chmaba.pos.ui.theme.ChmabaGray900
 import com.chmaba.pos.ui.theme.ChmabaLavender
 import com.chmaba.pos.ui.theme.ChmabaLimeLight
@@ -355,6 +358,12 @@ fun ExpensesScreen(
 
         Spacer(Modifier.height(12.dp))
 
+        val budget = viewModel.budget
+        if (budget != null && (budget.totalBudget.toDoubleOrNull() ?: 0.0) > 0.0) {
+            BudgetCard(budget)
+            Spacer(Modifier.height(12.dp))
+        }
+
         if (viewModel.actionError != null) {
             Text(
                 viewModel.actionError ?: "",
@@ -469,6 +478,71 @@ private fun SummaryTile(
         )
         Spacer(Modifier.height(2.dp))
         Text(detail, color = ChmabaGray400, fontSize = 9.sp, maxLines = 1)
+    }
+}
+
+@Composable
+private fun BudgetCard(budget: ExpenseBudgetReportDto) {
+    val total = budget.totalBudget.toDoubleOrNull() ?: 0.0
+    val spent = budget.totalActual.toDoubleOrNull() ?: 0.0
+    val over = spent > total
+    val percent = if (total > 0) (spent / total * 100).coerceIn(0.0, 100.0) else 0.0
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(ChmabaSurface)
+            .padding(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Budget vs actual", color = ChmabaGray900, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                Spacer(Modifier.height(2.dp))
+                Text("This month, posted expenses only", color = ChmabaGray400, fontSize = 10.sp)
+            }
+            ChmabaBadge(if (over) "Over" else "On track", if (over) BadgeTone.Red else BadgeTone.Green)
+        }
+        Spacer(Modifier.height(10.dp))
+        Text(
+            "${money(spent, budget.currencyCode)} of ${money(total, budget.currencyCode)}",
+            color = ChmabaGray900,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+        )
+        Spacer(Modifier.height(6.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(RoundedCornerShape(99.dp))
+                .background(Color(0xFFF0F0F4)),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(percent.toFloat() / 100f)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(99.dp))
+                    .background(if (over) Color(0xFFDC6B60) else ChmabaBlue),
+            )
+        }
+        val rows = budget.rows.filter { (it.amount.toDoubleOrNull() ?: 0.0) > 0.0 }.take(3)
+        if (rows.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            rows.forEach { row ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(row.categoryName, color = ChmabaGray700, fontSize = 11.sp, modifier = Modifier.weight(1f), maxLines = 1)
+                    Text(
+                        "${money(row.actual, budget.currencyCode)} / ${money(row.amount, budget.currencyCode)}",
+                        color = if (row.overBudget) Color(0xFFC2564B) else ChmabaGray900,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+        }
     }
 }
 

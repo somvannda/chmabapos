@@ -268,6 +268,10 @@ class ReportsViewModel(
     var profitLoss: com.chmaba.pos.data.expenses.ProfitLossDto? by mutableStateOf(null)
         private set
 
+    /** The cash statement for the same window, when the plan and role allow it. */
+    var cashFlow: com.chmaba.pos.data.expenses.CashFlowReportDto? by mutableStateOf(null)
+        private set
+
     private val expensesRepository = com.chmaba.pos.data.expenses.ExpensesRepository()
 
     init { load(ReportPeriod.Today) }
@@ -314,6 +318,7 @@ class ReportsViewModel(
         period = target
         state = LoadState.Loading
         profitLoss = null
+        cashFlow = null
         viewModelScope.launch {
             state = try {
                 LoadState.Ready(repository.summary(target.from, target.to))
@@ -325,6 +330,15 @@ class ReportsViewModel(
             profitLoss = if (Session.hasFeature("advanced_reports")) {
                 try {
                     expensesRepository.profitLoss(target)
+                } catch (_: Exception) {
+                    null
+                }
+            } else {
+                null
+            }
+            cashFlow = if (Session.hasFeature("advanced_reports")) {
+                try {
+                    expensesRepository.cashFlow(target)
                 } catch (_: Exception) {
                     null
                 }

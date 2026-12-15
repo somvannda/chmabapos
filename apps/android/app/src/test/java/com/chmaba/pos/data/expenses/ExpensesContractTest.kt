@@ -117,8 +117,54 @@ class ExpensesContractTest {
     }
 
     @Test
-    fun theStatusesTheApiWritesMapToTheRowsTheScreenDraws() {
-        assertEquals(ExpenseStatus.Posted, ExpenseStatus.of("posted"))
+    fun theBudgetAndCashFlowPayloadsUseTheSnakeCaseFieldsTheApiSends() {
+        val budget = gson.fromJson(
+            """
+            {
+              "month": "2026-12", "from_date": "2026-12-01", "to_date": "2026-12-31",
+              "currency_code": "USD", "total_budget": "400.00", "total_actual": "290.00",
+              "unallocated_actual": "40.00", "over_budget": true,
+              "rows": [
+                {"category_id": "rent", "category_name": "Rent", "amount": "300.00", "actual": "120.00",
+                 "variance": "180.00", "variance_percent": 40.0, "over_budget": false, "is_active": true}
+              ]
+            }
+            """.trimIndent(),
+            ExpenseBudgetReportDto::class.java,
+        )
+        assertEquals("400.00", budget.totalBudget)
+        assertEquals("290.00", budget.totalActual)
+        assertEquals("40.00", budget.unallocatedActual)
+        assertEquals(true, budget.overBudget)
+        assertEquals("Rent", budget.rows.single().categoryName)
+        assertEquals("120.00", budget.rows.single().actual)
+
+        val cash = gson.fromJson(
+            """
+            {
+              "from_date": "2026-12-01", "to_date": "2026-12-15", "currency_code": "USD",
+              "cash_sales": "220.00", "cash_refunds": "20.00", "cash_expenses": "15.00",
+              "cash_buybacks": "25.00", "cash_in": "220.00", "cash_out": "60.00", "net_cash": "160.00",
+              "series": [{"date": "2026-12-15", "cash_in": "220.00", "cash_out": "60.00", "net_cash": "160.00"}],
+              "previous": {
+                "from_date": "2026-11-16", "to_date": "2026-11-30", "cash_sales": "0.00",
+                "cash_refunds": "0.00", "cash_expenses": "0.00", "cash_buybacks": "0.00",
+                "cash_in": "0.00", "cash_out": "0.00", "net_cash": "0.00"
+              }
+            }
+            """.trimIndent(),
+            CashFlowReportDto::class.java,
+        )
+        assertEquals("220.00", cash.cashIn)
+        assertEquals("60.00", cash.cashOut)
+        assertEquals("160.00", cash.netCash)
+        assertEquals("15.00", cash.cashExpenses)
+        assertEquals("2026-12-15", cash.series.single().date)
+        assertEquals("2026-11-16", cash.previous?.fromDate)
+    }
+
+    @Test
+    fun theStatusesTheApiWritesMapToTheRowsTheScreenDraws() {        assertEquals(ExpenseStatus.Posted, ExpenseStatus.of("posted"))
         assertEquals(ExpenseStatus.Pending, ExpenseStatus.of("pending"))
         assertEquals(ExpenseStatus.Draft, ExpenseStatus.of("draft"))
         assertEquals(ExpenseStatus.Rejected, ExpenseStatus.of("rejected"))

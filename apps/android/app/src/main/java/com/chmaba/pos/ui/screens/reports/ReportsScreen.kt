@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.chmaba.pos.data.expenses.CashFlowReportDto
 import com.chmaba.pos.data.expenses.ProfitLossDto
 import com.chmaba.pos.data.reports.MixShare
 import com.chmaba.pos.data.reports.ReportPeriod
@@ -52,6 +53,7 @@ import com.chmaba.pos.ui.icons.ChmabaIcons
 import com.chmaba.pos.ui.theme.ChmabaBlue
 import com.chmaba.pos.ui.theme.ChmabaGray400
 import com.chmaba.pos.ui.theme.ChmabaGray500
+import com.chmaba.pos.ui.theme.ChmabaGray700
 import com.chmaba.pos.ui.theme.ChmabaGray900
 import com.chmaba.pos.ui.theme.ChmabaGreen
 import com.chmaba.pos.ui.theme.ChmabaLavender
@@ -94,6 +96,8 @@ fun ReportsScreen(
     planAllowsExport: Boolean = true,
     /** The profit-and-loss statement for the same window, when the plan and role allow it. */
     profitLoss: ProfitLossDto? = null,
+    /** The cash statement for the same window. */
+    cashFlow: CashFlowReportDto? = null,
 ) {
     val summary = (state as? LoadState.Ready)?.data
 
@@ -231,6 +235,11 @@ fun ReportsScreen(
 
         if (profitLoss != null) {
             ProfitLossCard(profitLoss, currency)
+            Spacer(Modifier.height(12.dp))
+        }
+
+        if (cashFlow != null) {
+            CashFlowCard(cashFlow, currency)
             Spacer(Modifier.height(12.dp))
         }
 
@@ -422,6 +431,70 @@ private fun ProfitLossCard(report: ProfitLossDto, currency: String) {
             fontSize = 9.5.sp,
             lineHeight = 13.sp,
         )
+    }
+}
+
+@Composable
+private fun CashFlowCard(report: CashFlowReportDto, currency: String) {
+    val net = report.netCash.toDoubleOrNull() ?: 0.0
+    val components = listOf(
+        "Cash sales" to "+ " + money(report.cashSales, currency),
+        "Cash refunds" to "- " + money(report.cashRefunds, currency),
+        "Cash expenses" to "- " + money(report.cashExpenses, currency),
+        "Cash buybacks" to "- " + money(report.cashBuybacks, currency),
+    )
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(ChmabaSurface)
+            .padding(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Cash flow", color = ChmabaGray900, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                Spacer(Modifier.height(2.dp))
+                Text("Cash that moved through the drawer", color = ChmabaGray400, fontSize = 10.sp)
+            }
+            ChmabaBadge(if (net < 0) "Net out" else "Net in", if (net < 0) BadgeTone.Red else BadgeTone.Green)
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            SummaryTile("IN", money(report.cashIn, currency), ChmabaLimeLight, Modifier.weight(1f))
+            SummaryTile("OUT", money(report.cashOut, currency), YellowSoft, Modifier.weight(1f))
+            SummaryTile("NET", money(report.netCash, currency), if (net < 0) ChmabaPeach else ChmabaLavender, Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(10.dp))
+        components.forEach { (label, value) ->
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(label, color = ChmabaGray700, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                Text(value, color = ChmabaGray900, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "Only cash movements; KHQR, bank and card settlements are excluded.",
+            color = ChmabaGray400,
+            fontSize = 9.5.sp,
+            lineHeight = 13.sp,
+        )
+    }
+}
+
+@Composable
+private fun SummaryTile(label: String, value: String, background: Color, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(background)
+            .padding(horizontal = 9.dp, vertical = 8.dp),
+    ) {
+        Text(label, color = ChmabaGray500, fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+        Spacer(Modifier.height(2.dp))
+        Text(value, color = ChmabaGray900, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
     }
 }
 

@@ -203,6 +203,67 @@ data class ProfitLossDto(
     @SerializedName("previous") val previous: ProfitLossComparisonDto? = null,
 )
 
+// ---------------------------------------------------------------- budgets
+
+data class ExpenseBudgetRowDto(
+    @SerializedName("category_id") val categoryId: String = "",
+    @SerializedName("category_name") val categoryName: String = "",
+    @SerializedName("amount") val amount: String = "0.00",
+    @SerializedName("actual") val actual: String = "0.00",
+    @SerializedName("variance") val variance: String = "0.00",
+    @SerializedName("variance_percent") val variancePercent: Double = 0.0,
+    @SerializedName("over_budget") val overBudget: Boolean = false,
+    @SerializedName("is_active") val isActive: Boolean = true,
+)
+
+data class ExpenseBudgetReportDto(
+    @SerializedName("month") val month: String = "",
+    @SerializedName("from_date") val fromDate: String = "",
+    @SerializedName("to_date") val toDate: String = "",
+    @SerializedName("currency_code") val currencyCode: String = "USD",
+    @SerializedName("total_budget") val totalBudget: String = "0.00",
+    @SerializedName("total_actual") val totalActual: String = "0.00",
+    @SerializedName("unallocated_actual") val unallocatedActual: String = "0.00",
+    @SerializedName("over_budget") val overBudget: Boolean = false,
+    @SerializedName("rows") val rows: List<ExpenseBudgetRowDto> = emptyList(),
+)
+
+// ---------------------------------------------------------------- cash flow
+
+data class CashFlowPointDto(
+    @SerializedName("date") val date: String = "",
+    @SerializedName("cash_in") val cashIn: String = "0.00",
+    @SerializedName("cash_out") val cashOut: String = "0.00",
+    @SerializedName("net_cash") val netCash: String = "0.00",
+)
+
+data class CashFlowComparisonDto(
+    @SerializedName("from_date") val fromDate: String = "",
+    @SerializedName("to_date") val toDate: String = "",
+    @SerializedName("cash_sales") val cashSales: String = "0.00",
+    @SerializedName("cash_refunds") val cashRefunds: String = "0.00",
+    @SerializedName("cash_expenses") val cashExpenses: String = "0.00",
+    @SerializedName("cash_buybacks") val cashBuybacks: String = "0.00",
+    @SerializedName("cash_in") val cashIn: String = "0.00",
+    @SerializedName("cash_out") val cashOut: String = "0.00",
+    @SerializedName("net_cash") val netCash: String = "0.00",
+)
+
+data class CashFlowReportDto(
+    @SerializedName("from_date") val fromDate: String = "",
+    @SerializedName("to_date") val toDate: String = "",
+    @SerializedName("currency_code") val currencyCode: String = "USD",
+    @SerializedName("cash_sales") val cashSales: String = "0.00",
+    @SerializedName("cash_refunds") val cashRefunds: String = "0.00",
+    @SerializedName("cash_expenses") val cashExpenses: String = "0.00",
+    @SerializedName("cash_buybacks") val cashBuybacks: String = "0.00",
+    @SerializedName("cash_in") val cashIn: String = "0.00",
+    @SerializedName("cash_out") val cashOut: String = "0.00",
+    @SerializedName("net_cash") val netCash: String = "0.00",
+    @SerializedName("series") val series: List<CashFlowPointDto> = emptyList(),
+    @SerializedName("previous") val previous: CashFlowComparisonDto? = null,
+)
+
 // ---------------------------------------------------------------- transport
 
 interface ExpensesApi {
@@ -287,6 +348,22 @@ interface ExpensesApi {
         @Query("to_date") toDate: String? = null,
         @Query("compare") compare: Boolean = true,
     ): ProfitLossDto
+
+    @GET("expense-budgets")
+    suspend fun budget(
+        @Header("Authorization") bearer: String,
+        @Header("X-Store-ID") storeId: String,
+        @Query("month") month: String,
+    ): ExpenseBudgetReportDto
+
+    @GET("reports/cash-flow")
+    suspend fun cashFlow(
+        @Header("Authorization") bearer: String,
+        @Header("X-Store-ID") storeId: String,
+        @Query("from_date") fromDate: String? = null,
+        @Query("to_date") toDate: String? = null,
+        @Query("compare") compare: Boolean = true,
+    ): CashFlowReportDto
 }
 
 object ExpensesHttp {
@@ -352,6 +429,12 @@ class ExpensesRepository(private val api: ExpensesApi = ExpensesHttp.api) {
 
     suspend fun profitLoss(period: ReportPeriod): ProfitLossDto =
         api.profitLoss(bearer(), store(), period.from, period.to, true)
+
+    suspend fun budget(month: String): ExpenseBudgetReportDto =
+        api.budget(bearer(), store(), month)
+
+    suspend fun cashFlow(period: ReportPeriod): CashFlowReportDto =
+        api.cashFlow(bearer(), store(), period.from, period.to, true)
 }
 
 /** Shared by the Expenses screen and the P&L card on Reports. */
@@ -363,6 +446,10 @@ class ExpensesViewModel(
         private set
 
     var categories: List<ExpenseCategoryDto> by mutableStateOf(emptyList())
+        private set
+
+    /** The month's budget, only for the current-month view. Null when no plan exists. */
+    var budget: ExpenseBudgetReportDto? by mutableStateOf(null)
         private set
 
     /** Operating costs belong to the current month by default, not to today. */
@@ -427,14 +514,27 @@ class ExpensesViewModel(
 
     fun load() {
         state = LoadState.Loading
+        budget = null
         viewModelScope.launch {
             state = try {
                 LoadState.Ready(repository.list(period, status, search))
             } catch (problem: Exception) {
                 LoadState.Failed(readableMessage(problem) ?: "Could not load expenses")
             }
+            budget = readBudget()
         }
     }
+
+    private suspend fun readBudget(): ExpenseBudgetReportDto? =
+        if (period == ReportPeriod.ThisMonth) {
+            try {
+                repository.budget(period.from.take(7))
+            } catch (_: Exception) {
+                null
+            }
+        } else {
+            null
+        }
 
     /** Creates or updates an expense, then reloads so the list shows what the server stored. */
     fun save(
@@ -468,6 +568,7 @@ class ExpensesViewModel(
                     )
                 }
                 state = LoadState.Ready(repository.list(period, status, search))
+                budget = readBudget()
                 saving = false
                 onSaved()
             } catch (problem: Exception) {
@@ -491,6 +592,7 @@ class ExpensesViewModel(
             try {
                 work()
                 state = LoadState.Ready(repository.list(period, status, search))
+                budget = readBudget()
                 saving = false
             } catch (problem: Exception) {
                 saving = false
