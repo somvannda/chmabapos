@@ -243,6 +243,16 @@ export const api = {
   decideWarrantyClaim: (token, storeId, id, body) => request(`/warranty-claims/${id}/decide`, { ...json("POST", body), token, storeId }),
   resolveWarrantyClaim: (token, storeId, id, body) => request(`/warranty-claims/${id}/resolve`, { ...json("POST", body), token, storeId }),
   recordWarrantySupplierCredit: (token, storeId, id, body) => request(`/warranty-claims/${id}/supplier-credit`, { ...json("POST", body), token, storeId }),
+  repairOrders: (token, storeId, params = {}) => {
+    const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== undefined && value !== null && value !== ""));
+    return request(`/repair-orders${query.toString() ? `?${query}` : ""}`, { token, storeId });
+  },
+  repairOrder: (token, storeId, id) => request(`/repair-orders/${id}`, { token, storeId }),
+  createRepairOrder: (token, storeId, body) => request("/repair-orders", { ...json("POST", body), token, storeId }),
+  updateRepairOrder: (token, storeId, id, body) => request(`/repair-orders/${id}`, { ...json("PATCH", body), token, storeId }),
+  addRepairOrderLine: (token, storeId, id, body) => request(`/repair-orders/${id}/lines`, { ...json("POST", body), token, storeId }),
+  removeRepairOrderLine: (token, storeId, id, lineId) => request(`/repair-orders/${id}/lines/${lineId}`, { method: "DELETE", token, storeId }),
+  repairOrderAction: (token, storeId, id, action, body = {}) => request(`/repair-orders/${id}/${action}`, { ...json("POST", body), token, storeId }),
   diningAreas: (token, storeId) => request("/dining/areas", { token, storeId }),
   createDiningArea: (token, storeId, body) => request("/dining/areas", { ...json("POST", body), token, storeId }),
   updateDiningArea: (token, storeId, id, body) => request(`/dining/areas/${id}`, { ...json("PATCH", body), token, storeId }),
