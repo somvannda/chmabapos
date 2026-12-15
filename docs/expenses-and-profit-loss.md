@@ -195,7 +195,9 @@ them as **P&L CSV** in Reports and **Export** on the Expenses page.
   category management, monthly budgets, and the P&L card in Reports.
 - **Android** — Expenses destination under More → Business: period and status
   filters, summary tiles, add/edit drafts, post, void, delete, recurring bills,
-  and the P&L card on Reports.
-- **iOS** — the same destination and P&L card. Editing/adding uses a sheet form
-  with the same statuses and recurrence choices. Receipt photo upload, category
-  management and budget planning remain web-only for now.
+  a read-only budget-vs-actual card for the current month, and the P&L and cash
+  flow cards on Reports.
+- **iOS** — the same destination and the same read-only budget, P&L and cash flow
+  cards. Editing/adding uses a sheet form with the same statuses and recurrence
+  choices. Receipt photo upload, category management and budget planning remain
+  web-only for now.
