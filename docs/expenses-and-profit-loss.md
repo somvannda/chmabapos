@@ -78,6 +78,27 @@ and a budget editor per category. Both are hidden for date presets that are not 
 whole month, so a one-day view never compares one day's spend with a month's
 budget.
 
+## Cash out and the shift drawer
+
+A cash expense leaves the drawer, so the Z-report now includes it. The expected
+drawer is:
+
+```
+opening float
++ cash sales
+− cash refunds
+− cash expenses        (posted, payment_method = cash)
+− cash buybacks        (accepted trade-in with payout_method = cash)
+= expected cash
+```
+
+All five are scoped to the cashier and the shift window, like sales and refunds.
+Expenses use their entry time (`created_at`), not `spent_on`: the cash left the
+drawer when the cost was recorded, even if the cost belongs to an earlier month.
+A KHQR, bank or card expense does not touch the drawer and is not subtracted.
+The shift record, the Z-report email and the web shift summary all show the two
+cash-out lines.
+
 ## Profit and loss
 
 `GET /reports/profit-loss` (advanced reports + `expenses.view`):
