@@ -16444,3 +16444,111 @@ async def report_cash_flow(
         series=series,
         previous=previous,
     )
+
+@router.get("/reports/profit-loss.csv", tags=["reports"])
+async def report_profit_loss_csv(
+    context: StoreContext = Depends(get_store_context_read),
+    membership: Membership = expenses_view_roles,
+    db: AsyncSession = Depends(get_db),
+    from_date: date | None = Query(default=None),
+    to_date: date | None = Query(default=None),
+) -> Response:
+    """The profit-and-loss statement as a spreadsheet row set.
+
+    The JSON card is for reading; this is for the accountant. It reuses the same
+    computation rather than rebuilding the figures, so the two cannot disagree.
+    """
+    report = await report_profit_loss(
+        context=context,
+        _membership=membership,
+        db=db,
+        from_date=from_date,
+        to_date=to_date,
+        compare=False,
+    )
+    lines: list[str] = []
+
+    def row(*cells: object) -> None:
+        lines.append(",".join(_csv_cell(cell) for cell in cells))
+
+    row("Chmaba profit & loss", report.from_date, report.to_date)
+    row("Currency", report.currency_code)
+    row()
+    row("Statement")
+    row("Gross sales", report.gross_sales)
+    row("Refunds", report.refunds)
+    row("Revenue (net of refunds)", report.net_revenue)
+    row("Cost of goods sold", report.cost_of_goods)
+    row("Gross profit", report.gross_profit)
+    row("Gross margin %", f"{report.gross_margin_percent:.2f}")
+    row("Warranty claims", report.warranty_claims)
+    row("Supplier warranty credits", report.warranty_supplier_credits)
+    row("Stock written off", report.write_offs)
+    row("Contribution", report.contribution_profit)
+    row("Contribution margin %", f"{report.contribution_margin_percent:.2f}")
+    row("Operating expenses", report.expenses_total)
+    row("Net profit", report.net_profit)
+    row("Net margin %", f"{report.net_margin_percent:.2f}")
+    row()
+    row("Operating expenses by category", "Amount", "Count")
+    for category in report.by_category:
+        row(category.category_name, category.amount, category.count)
+    row()
+    row("Top vendors", "Amount", "Count")
+    for vendor in report.by_vendor:
+        row(vendor.payee, vendor.amount, vendor.count)
+    row()
+    row("Expenses by payment method", "Amount", "Count")
+    for method in report.by_payment_method:
+        row(method.method, method.amount, method.count)
+    content = "\ufeff" + "\n".join(lines) + "\n"
+    filename = f"profit-loss-{report.from_date}-{report.to_date}.csv"
+    return Response(content=content, media_type="text/csv; charset=utf-8", headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+
+
+@router.get("/reports/expenses.csv", tags=["reports"])
+async def report_expenses_csv(
+    context: StoreContext = Depends(get_store_context_read),
+    membership: Membership = expenses_view_roles,
+    db: AsyncSession = Depends(get_db),
+    from_date: date | None = Query(default=None),
+    to_date: date | None = Query(default=None),
+    status_filter: str | None = Query(default=None, alias="status"),
+) -> Response:
+    """Every expense in the window, one row per record, for the accountant."""
+    start_date, end_date, _start_at, _end_at = _report_window(context.store, from_date, to_date)
+    if status_filter and status_filter not in EXPENSE_STATUSES:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Unknown expense status")
+    statement = (
+        select(Expense, ExpenseCategory.name, Store.name)
+        .join(ExpenseCategory, ExpenseCategory.id == Expense.category_id)
+        .outerjoin(Store, Store.id == Expense.store_id)
+        .where(
+            *expenses_service.expense_scope(membership.company_id, context.store.id),
+            Expense.spent_on >= start_date,
+            Expense.spent_on <= end_date,
+        )
+        .order_by(Expense.spent_on, Expense.created_at)
+    )
+    if status_filter:
+        statement = statement.where(Expense.status == status_filter)
+    rows = (await db.execute(statement)).all()
+    lines = [",".join(_csv_cell(cell) for cell in ("Date", "Category", "Store", "Paid to", "Payment method", "Amount", "Tax included", "Currency", "Status", "Reference", "Note", "Recurring"))]
+    for expense, category_name, store_name in rows:
+        lines.append(",".join(_csv_cell(cell) for cell in (
+            expense.spent_on,
+            category_name,
+            store_name or "Company-wide",
+            expense.payee or "",
+            expense.payment_method,
+            expense.amount,
+            expense.tax_amount,
+            expense.currency_code,
+            expense.status,
+            expense.reference or "",
+            expense.note or "",
+            expense.recurrence if expense.recurrence != "none" else "",
+        )))
+    content = "\ufeff" + "\n".join(lines) + "\n"
+    filename = f"expenses-{start_date}-{end_date}.csv"
+    return Response(content=content, media_type="text/csv; charset=utf-8", headers={"Content-Disposition": f'attachment; filename="{filename}"'})

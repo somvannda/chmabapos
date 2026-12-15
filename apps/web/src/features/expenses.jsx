@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Ban, CalendarDays, Check, CircleDollarSign, Clock3, Edit3, FileText, Paperclip, Plus, RefreshCw, Repeat, Search, Send, Settings2, Target, Trash2, TrendingUp, Upload } from "lucide-react";
+import { Ban, CalendarDays, Check, CircleDollarSign, Clock3, Download, Edit3, FileText, Paperclip, Plus, RefreshCw, Repeat, Search, Send, Settings2, Target, Trash2, TrendingUp, Upload } from "lucide-react";
 import { api } from "../api";
 import { formatDate } from "../lib/dateFormat";
 import { Button, Badge, Field, Modal, Dropdown, IconButton, formatCurrencyAmount } from "../components/ui";
@@ -475,6 +475,21 @@ export function LiveExpensesView({ token, storeId, workspace, stores = [], notif
     setPeriod({ ...range, label: preset.label });
   };
 
+  const exportCsv = async () => {
+    try {
+      const csv = await api.expensesCsv(token, storeId, { from_date: period.from, to_date: period.to || undefined, status: statusFilter || undefined });
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = `expenses-${period.from}-${period.to || "all"}.csv`;
+      link.click();
+      URL.revokeObjectURL(link.href);
+      notify("Expenses exported");
+    } catch (requestError) {
+      notify(requestError.message || "Could not export expenses");
+    }
+  };
+
   const act = async (kind, expense) => {
     setConfirm(null);
     try {
@@ -496,6 +511,7 @@ export function LiveExpensesView({ token, storeId, workspace, stores = [], notif
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={() => setBudgetOpen(true)}><Target size={15} /> Budget</Button>
+          <Button variant="outline" onClick={exportCsv}><Download size={15} /> Export</Button>
           <Button variant="outline" onClick={() => setCategoriesOpen(true)}><Settings2 size={15} /> Categories</Button>
           <Button variant="outline" onClick={refresh} disabled={loading}><RefreshCw size={15} /> Refresh</Button>
           <Button onClick={() => setModal({ expense: null })}><Plus size={15} /> Record expense</Button>
