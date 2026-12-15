@@ -13,6 +13,7 @@ import com.chmaba.pos.data.store.CategoryDto
 import com.chmaba.pos.data.store.InventoryDto
 import com.chmaba.pos.data.store.LoadState
 import com.chmaba.pos.data.store.PurchaseDto
+import com.chmaba.pos.data.store.PurchaseLineCostBody
 import com.chmaba.pos.data.store.StoreListRepository
 import com.chmaba.pos.data.store.SupplierCreateBody
 import com.chmaba.pos.data.store.SupplierDto
@@ -23,7 +24,7 @@ import com.chmaba.pos.ui.screens.products.Product
 import com.chmaba.pos.ui.screens.products.ProductVariant
 import com.chmaba.pos.ui.screens.purchasing.PurchaseOrder
 import com.chmaba.pos.ui.screens.purchasing.purchaseBody
-import com.chmaba.pos.ui.screens.purchasing.PurchaseStatus
+import com.chmaba.pos.ui.screens.purchasing.purchaseLineKey
 import com.chmaba.pos.ui.screens.suppliers.Supplier
 import kotlinx.coroutines.launch
 
@@ -811,6 +812,54 @@ class PurchasingViewModel(
         }
     }
 
+    /** The line whose corrected cost is in flight, keyed like the sheet's editor, so Save can hold. */
+    var costing: String? by mutableStateOf(null)
+        private set
+    var costError: String? by mutableStateOf(null)
+        private set
+
+    fun clearCostError() {
+        costError = null
+    }
+
+    /**
+     * Restates what one received line actually cost.
+     *
+     * The server updates the line snapshot, the receipt movement and every unit still on hand;
+     * units already sold keep the cost their sale was posted with. The list is re-read rather than
+     * patched so the figures on screen are the server's own.
+     */
+    fun correctLineCost(
+        orderId: String,
+        productId: String,
+        variantId: String?,
+        unitCost: String,
+        onCorrected: () -> Unit,
+    ) {
+        if (costing != null) return
+        costing = purchaseLineKey(productId, variantId)
+        costError = null
+        viewModelScope.launch {
+            try {
+                repository.correctPurchaseLineCost(
+                    orderId,
+                    PurchaseLineCostBody(
+                        productId = productId,
+                        variantId = variantId,
+                        unitCost = unitCost,
+                    ),
+                )
+                state = LoadState.Ready(repository.purchases().map { it.toOrder() })
+                costing = null
+                onCorrected()
+            } catch (problem: Exception) {
+                costing = null
+                costError = com.chmaba.pos.data.readableMessage(problem)
+                    ?: "Could not correct the unit cost"
+            }
+        }
+    }
+
     var state: LoadState<List<PurchaseOrder>> by mutableStateOf(LoadState.Loading)
         private set
 
@@ -843,21 +892,15 @@ private fun PurchaseDto.toOrder(): PurchaseOrder = PurchaseOrder(
             sku = it.sku,
             quantity = it.quantity,
             unitCost = it.unitCost,
+            productId = it.productId.orEmpty(),
+            variantId = it.variantId,
+            receivedQuantity = it.receivedQuantity,
         )
     },
     note = note,
     date = dateOf(createdAt),
     // The statuses the API actually writes: a purchase order is created "ordered", ends
-    // "received", and can be "cancelled". "open" and "draft" are the prototype's - mapping
-    // "ordered" into the fallback labelled every placed order as a draft and left the Open
-    // tab permanently empty, which is what a live PO-000001 showed.
-    status = when (status?.lowercase()) {
-        "ordered", "open" -> PurchaseStatus.Open
-        "partial" -> PurchaseStatus.Partial
-        "received" -> PurchaseStatus.Received
-        "cancelled" -> PurchaseStatus.Cancelled
-        "draft" -> PurchaseStatus.Draft
-        else -> PurchaseStatus.Draft
-    },
+    // "received", can be "cancelled", and is "partially_received" between the two.
+    status = com.chmaba.pos.ui.screens.purchasing.purchaseStatusOf(status),
     total = "—",
 )

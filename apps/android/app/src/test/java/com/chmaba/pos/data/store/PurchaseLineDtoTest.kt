@@ -54,4 +54,26 @@ class PurchaseLineDtoTest {
         )
         assertEquals(1.5, rows[0].quantity, 0.0)
     }
+
+    @Test
+    fun whatArrivedParsesSoAReceivedLineCanBeRecosted() {
+        // `receive` writes received_quantity back onto the stored snapshot; the correction
+        // endpoint is keyed by product and variant and only a received line may be corrected.
+        val rows = parse(
+            """[{"product_id":"ad179f5c-369a-41ff-9629-f43a1ed6c39f","product_name":"Laptop",
+               "sku":"LAP-1","variant_id":"v-1","variant_name":"512GB","quantity":2,
+               "unit_cost":"1480.14","received_quantity":2}]""".trimIndent(),
+        )
+        assertEquals(2.0, rows[0].receivedQuantity, 0.0)
+        assertEquals("ad179f5c-369a-41ff-9629-f43a1ed6c39f", rows[0].productId)
+        assertEquals("v-1", rows[0].variantId)
+    }
+
+    @Test
+    fun anOrderThatHasNotArrivedCarriesNoReceivedQuantity() {
+        val rows = parse(
+            """[{"product_id":"p","product_name":"Cable","sku":"C-1","quantity":5,"unit_cost":"2.00"}]"""
+        )
+        assertEquals(0.0, rows[0].receivedQuantity, 0.0)
+    }
 }

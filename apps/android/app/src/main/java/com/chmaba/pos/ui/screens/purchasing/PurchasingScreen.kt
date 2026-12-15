@@ -57,6 +57,21 @@ enum class PurchaseStatus(val label: String, val tone: BadgeTone) {
     Draft("Draft", BadgeTone.Neutral),
 }
 
+/**
+ * Maps the status strings the API actually writes to the screen's states.
+ *
+ * `receive_purchase` marks a half-arrived order `partially_received`; the old mapping only knew
+ * `partial`, so it fell through to Draft and hid the order from the Partial filter.
+ */
+fun purchaseStatusOf(status: String?): PurchaseStatus = when (status?.lowercase()) {
+    "ordered", "open" -> PurchaseStatus.Open
+    "partial", "partially_received" -> PurchaseStatus.Partial
+    "received" -> PurchaseStatus.Received
+    "cancelled" -> PurchaseStatus.Cancelled
+    "draft" -> PurchaseStatus.Draft
+    else -> PurchaseStatus.Draft
+}
+
 /** A purchase order. The list payload carries its line snapshots, so the detail needs no request. */
 data class PurchaseOrder(
     /** The API's id, for receiving it; [reference] is the number a person reads. */
@@ -72,14 +87,45 @@ data class PurchaseOrder(
     val note: String? = null,
 )
 
-/** One line of an order. [quantity] is what was ordered, not what arrived. */
+/**
+ * One line of an order.
+ *
+ * [quantity] is what was ordered, not what arrived; [receivedQuantity] is what did, and is what
+ * makes the line's cost correctable. [productId] and [variantId] identify the line to the API.
+ */
 data class PurchaseLine(
     val name: String,
     val variant: String?,
     val sku: String,
     val quantity: Double,
     val unitCost: String?,
+    val productId: String = "",
+    val variantId: String? = null,
+    val receivedQuantity: Double = 0.0,
 )
+
+/** How one line is addressed by the cost correction: product plus variant, or just the product. */
+fun purchaseLineKey(productId: String, variantId: String?): String = productId + "|" + (variantId ?: "")
+
+fun purchaseLineKey(line: PurchaseLine): String = purchaseLineKey(line.productId, line.variantId)
+
+/**
+ * Whether the sheet should offer a cost correction for [line].
+ *
+ * Only a line with received units carries a cost to restate; the API refuses an unreceived one
+ * with 409, and an order line without a product id cannot be addressed at all.
+ */
+fun canCorrectLineCost(line: PurchaseLine): Boolean =
+    line.receivedQuantity > 0 && line.productId.isNotBlank()
+
+/**
+ * Why a corrected unit cost cannot be sent, or null when it can.
+ *
+ * Unlike the order form, a correction is never "no cost": it restates a figure the stock already
+ * carries, so an empty field is refused rather than accepted.
+ */
+fun correctedUnitCostProblem(value: String): String? =
+    if (value.trim().isEmpty()) "Enter the corrected unit cost." else unitCostProblem(value)
 
 /** A suggested reorder derived from low stock, not stored data. */
 data class ReorderSuggestion(
@@ -194,14 +240,25 @@ fun withoutLine(lines: List<PoLine>, productId: String): List<PoLine> =
     lines.filterNot { it.productId == productId }
 
 /**
- * What the order asks for, read from the snapshots the list already returned.
+ * What the order asks for and what actually arrived, read from the snapshots the list already
+ * returned.
  *
  * The API has no `GET /purchases/{id}`, and it does not need one for this: `GET /purchases` carries
- * each order's stored lines. The quantities are what was *ordered* - what arrived is the stock
- * page's business, and the order's own status says whether it has been received.
+ * each order's stored lines, including what was received. A received line's cost is the basis the
+ * margin report puts on a sale, so it can be restated here - the same correction the web app
+ * offers on its purchase-order detail.
  */
 @Composable
-private fun PurchaseOrderSheet(order: PurchaseOrder, onDismiss: () -> Unit) {
+private fun PurchaseOrderSheet(
+    order: PurchaseOrder,
+    costingKey: String?,
+    costError: String?,
+    onClearCostError: () -> Unit,
+    onCorrectCost: (PurchaseLine, String, () -> Unit) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var editingKey by remember { mutableStateOf<String?>(null) }
+    var costDraft by remember { mutableStateOf("") }
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = ChmabaSurface,
@@ -225,6 +282,56 @@ private fun PurchaseOrderSheet(order: PurchaseOrder, onDismiss: () -> Unit) {
                         color = ChmabaGray400,
                         fontSize = 10.sp,
                     )
+                    if (canCorrectLineCost(line)) {
+                        val key = purchaseLineKey(line)
+                        if (editingKey == key) {
+                            val problem = correctedUnitCostProblem(costDraft)
+                            Spacer(Modifier.height(4.dp))
+                            com.chmaba.pos.ui.components.ChmabaTextField(
+                                value = costDraft,
+                                onValueChange = { costDraft = it; onClearCostError() },
+                                label = "Corrected unit cost",
+                            )
+                            if (problem != null) {
+                                Spacer(Modifier.height(4.dp))
+                                Text(problem, color = ChmabaGray900, fontSize = 10.5.sp, lineHeight = 15.sp)
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                ChmabaButton(
+                                    onClick = { onCorrectCost(line, costDraft.trim()) { editingKey = null } },
+                                    text = if (costingKey == key) "Saving…" else "Save cost",
+                                    variant = ButtonVariant.Primary,
+                                    size = ButtonSize.Small,
+                                    enabled = problem == null && costingKey == null,
+                                )
+                                ChmabaButton(
+                                    onClick = { editingKey = null; onClearCostError() },
+                                    text = "Cancel",
+                                    variant = ButtonVariant.Outline,
+                                    size = ButtonSize.Small,
+                                    enabled = costingKey == null,
+                                )
+                            }
+                        } else {
+                            Spacer(Modifier.height(4.dp))
+                            ChmabaButton(
+                                onClick = {
+                                    editingKey = key
+                                    costDraft = line.unitCost ?: ""
+                                    onClearCostError()
+                                },
+                                text = if (line.unitCost != null) "Correct cost · ${line.unitCost}" else "Set cost",
+                                variant = ButtonVariant.Outline,
+                                size = ButtonSize.Small,
+                                enabled = costingKey == null,
+                            )
+                        }
+                    }
+                }
+                costError?.let { problem ->
+                    Spacer(Modifier.height(10.dp))
+                    Text(problem, color = ChmabaGray900, fontSize = 11.sp, lineHeight = 16.sp)
                 }
                 order.note?.takeIf { it.isNotBlank() }?.let {
                     Spacer(Modifier.height(10.dp))
@@ -243,14 +350,22 @@ private fun PurchaseOrderSheet(order: PurchaseOrder, onDismiss: () -> Unit) {
     )
 }
 
-/** "3 ordered · 1.20 each · COF-001", omitting what the order did not record. */
-private fun orderedLabel(line: PurchaseLine): String {
-    val quantity = if (line.quantity == line.quantity.toLong().toDouble()) {
-        line.quantity.toLong().toString()
+private fun quantityText(value: Double): String =
+    if (value == value.toLong().toDouble()) {
+        value.toLong().toString()
     } else {
-        String.format(java.util.Locale.US, "%.3f", line.quantity)
+        String.format(java.util.Locale.US, "%.3f", value)
     }
-    val parts = mutableListOf(quantity + " ordered")
+
+/**
+ * "3 ordered · 2 received · 1.20 each · COF-001", omitting what the order did not record.
+ *
+ * What arrived is included once the line has been received, because a line with received units is
+ * the one whose cost can be corrected from this sheet.
+ */
+private fun orderedLabel(line: PurchaseLine): String {
+    val parts = mutableListOf(quantityText(line.quantity) + " ordered")
+    if (line.receivedQuantity > 0) parts.add(quantityText(line.receivedQuantity) + " received")
     line.unitCost?.takeIf { it.isNotBlank() }?.let { parts.add(it + " each") }
     line.sku.takeIf { it.isNotBlank() }?.let { parts.add(it) }
     return parts.joinToString(" · ")
@@ -285,10 +400,29 @@ fun PurchasingScreen(
     // And whose Cancel was tapped. Cancelling moves nothing, but it cannot be undone either.
     var cancellingOrder by remember { mutableStateOf<PurchaseOrder?>(null) }
     // The order whose row was tapped: the list already carries its lines, so no request is needed.
-    var viewing by remember { mutableStateOf<PurchaseOrder?>(null) }
+    // Held by id rather than by the object, so a corrected cost shows without reopening the sheet.
+    var viewingId by remember { mutableStateOf<String?>(null) }
 
-    viewing?.let { order ->
-        PurchaseOrderSheet(order = order, onDismiss = { viewing = null })
+    viewingId?.let { id -> orders.firstOrNull { it.id == id } }?.let { order ->
+        PurchaseOrderSheet(
+            order = order,
+            costingKey = viewModel.costing,
+            costError = viewModel.costError,
+            onClearCostError = { viewModel.clearCostError() },
+            onCorrectCost = { line, unitCost, onCorrected ->
+                viewModel.correctLineCost(
+                    orderId = order.id,
+                    productId = line.productId,
+                    variantId = line.variantId,
+                    unitCost = unitCost,
+                    onCorrected = onCorrected,
+                )
+            },
+            onDismiss = {
+                viewingId = null
+                viewModel.clearCostError()
+            },
+        )
     }
 
     if (raising) {
@@ -709,7 +843,7 @@ fun PurchasingScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { viewing = order }
+                        .clickable { viewingId = order.id }
                         .padding(horizontal = 16.dp, vertical = 13.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

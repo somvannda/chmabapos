@@ -175,6 +175,11 @@ data class PurchaseLineDto(
     @SerializedName("variant_name") val variantName: String? = null,
     @SerializedName("quantity") val quantity: Double = 0.0,
     @SerializedName("unit_cost") val unitCost: String? = null,
+    /**
+     * What actually arrived on the line. Absent until the order is received or partly received,
+     * and the signal that the line carries a cost which can be corrected.
+     */
+    @SerializedName("received_quantity") val receivedQuantity: Double = 0.0,
 )
 
 /** Mirrors the dict shape returned by `GET /purchases`. */
@@ -204,6 +209,19 @@ data class PurchaseCreateBody(
     @SerializedName("items") val items: List<PurchaseItemBody>,
     @SerializedName("supplier_id") val supplierId: String? = null,
     @SerializedName("note") val note: String? = null,
+)
+
+/**
+ * Restates what one received line actually cost.
+ *
+ * `PATCH /purchases/{id}/lines/cost` is schema-validated and keyed by product (and variant when
+ * the line has one). A product line sends no `variant_id`: Gson omits nulls, and the schema reads
+ * an absent variant as the product-level line.
+ */
+data class PurchaseLineCostBody(
+    @SerializedName("product_id") val productId: String,
+    @SerializedName("variant_id") val variantId: String? = null,
+    @SerializedName("unit_cost") val unitCost: String,
 )
 
 // ---------------------------------------------------------------- transport
@@ -347,6 +365,21 @@ interface StoreListApi {
         @Header("X-Store-ID") storeId: String,
         @Path("id") id: String,
     ): PurchaseDto
+
+    /**
+     * Restates the unit cost of one received line.
+     *
+     * The API updates the line snapshot, the receipt movement and every unit still on hand; units
+     * already sold keep the cost their sale was posted with. Answers 409 when the line has no
+     * received units or every unit has been sold.
+     */
+    @PATCH("purchases/{id}/lines/cost")
+    suspend fun correctPurchaseLineCost(
+        @Header("Authorization") bearer: String,
+        @Header("X-Store-ID") storeId: String,
+        @Path("id") id: String,
+        @Body body: PurchaseLineCostBody,
+    ): PurchaseDto
 }
 
 object StoreListHttp {
@@ -416,6 +449,10 @@ class StoreListRepository(private val api: StoreListApi = StoreListHttp.api) {
     /** Cancels an ordered purchase order. Nothing moves; the order just stops being receivable. */
     suspend fun cancelPurchase(id: String): PurchaseDto =
         api.cancelPurchase(bearer(), store(), id)
+
+    /** Corrects a received line's cost. The list must be re-read to see the new figures. */
+    suspend fun correctPurchaseLineCost(id: String, body: PurchaseLineCostBody): PurchaseDto =
+        api.correctPurchaseLineCost(bearer(), store(), id, body)
 
     /** The catalogue, for the order form's picker. */
     suspend fun productsForOrder(): List<com.chmaba.pos.data.catalog.ProductDto> =
