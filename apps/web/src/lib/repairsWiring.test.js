@@ -1,0 +1,41 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+// Rendering is unavailable in this suite, so pin the wiring that makes a repair
+// job reachable: the API helpers, the lifecycle actions and the workspace mount.
+const reading = (relative) => readFileSync(new URL(relative, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+const apiSource = reading("../api.js");
+const repairs = reading("../features/repairs.jsx");
+const workspace = reading("../features/workspace.jsx");
+const roleViews = reading("./roleViews.js");
+const routing = reading("../routing.js");
+
+test("repairs: the client exposes the job endpoints", () => {
+  assert.match(apiSource, /repairOrders:\s*\(token, storeId, params = \{\}\)/, "api.js must list repair orders");
+  assert.match(apiSource, /repairOrder:\s*\(token, storeId, id\)/, "api.js must load one job");
+  assert.match(apiSource, /createRepairOrder:\s*\(token, storeId, body\)/, "api.js must open a job");
+  assert.match(apiSource, /updateRepairOrder:\s*\(token, storeId, id, body\)/, "api.js must edit a job");
+  assert.match(apiSource, /addRepairOrderLine:\s*\(token, storeId, id, body\)/, "api.js must add quote lines");
+  assert.match(apiSource, /removeRepairOrderLine:\s*\(token, storeId, id, lineId\)/, "api.js must remove quote lines");
+  assert.match(apiSource, /repairOrderAction:\s*\(token, storeId, id, action, body = \{\}\)/, "api.js must run a status action");
+});
+
+test("repairs: the drawer offers the full lifecycle", () => {
+  for (const action of ["quote", "approve", "decline", "start", "ready", "collect", "cancel"]) {
+    assert.match(repairs, new RegExp(`act\\("${action}"`), `the drawer must offer ${action}`);
+  }
+  assert.match(repairs, /api\.addRepairOrderLine\(token, storeId, job\.id/, "a line must be addable");
+  assert.match(repairs, /api\.removeRepairOrderLine\(token, storeId, job\.id/, "a line must be removable");
+  assert.match(repairs, /linesEditable/, "lines must be locked once approved");
+  assert.match(repairs, /api\.createRepairOrder\(token, storeId, body\)/, "intake must open a job");
+});
+
+test("repairs: mounted, routed and reachable by the counter roles", () => {
+  assert.match(workspace, /import \{ LiveRepairsView \} from "\.\/repairs"/, "the workspace must import the view");
+  assert.match(workspace, /repairs: <LiveRepairsView/, "the view must be mounted");
+  assert.match(workspace, /\{ id: "repairs", label: "Repairs"/, "the sidebar must offer Repairs");
+  assert.match(roleViews, /repairs: \["owner", "manager", "inventory_manager", "cashier"\]/, "the counter roles must reach repairs");
+  assert.match(roleViews, /repairs: "repairs\.view"/, "a custom role needs the repair permission");
+  assert.match(routing, /repairs: "repairs"/, "the view must round-trip through the URL");
+});
