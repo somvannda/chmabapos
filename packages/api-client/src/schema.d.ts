@@ -4725,6 +4725,32 @@ export interface paths {
         patch: operations["update_canned_reply_api_v1_store_chat_canned_replies__reply_id__patch"];
         trace?: never;
     };
+    "/api/v1/expense-budgets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Expense Budgets */
+        get: operations["get_expense_budgets_api_v1_expense_budgets_get"];
+        /**
+         * Set Expense Budgets
+         * @description Set (or clear) this store's monthly budgets.
+         *
+         *     The items are authoritative for the categories they name: amount zero deletes
+         *     that budget and a positive amount upserts it. Categories the payload does not
+         *     mention keep their stored budget, so a partial client cannot erase a plan it
+         *     never loaded.
+         */
+        put: operations["set_expense_budgets_api_v1_expense_budgets_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/expense-categories": {
         parameters: {
             query?: never;
@@ -12000,6 +12026,96 @@ export interface components {
         ExchangeRateUpdateRequest: {
             /** Is Active */
             is_active: boolean;
+        };
+        /** ExpenseBudgetItem */
+        ExpenseBudgetItem: {
+            /**
+             * Category Id
+             * Format: uuid
+             */
+            category_id: string;
+            /** Amount */
+            amount: number | string;
+        };
+        /** ExpenseBudgetReport */
+        ExpenseBudgetReport: {
+            /** Month */
+            month: string;
+            /**
+             * From Date
+             * Format: date
+             */
+            from_date: string;
+            /**
+             * To Date
+             * Format: date
+             */
+            to_date: string;
+            /** Currency Code */
+            currency_code: string;
+            /**
+             * Total Budget
+             * @default 0.00
+             */
+            total_budget: string;
+            /**
+             * Total Actual
+             * @default 0.00
+             */
+            total_actual: string;
+            /**
+             * Unallocated Actual
+             * @default 0.00
+             */
+            unallocated_actual: string;
+            /**
+             * Over Budget
+             * @default false
+             */
+            over_budget: boolean;
+            /** Rows */
+            rows?: components["schemas"]["ExpenseBudgetRow"][];
+        };
+        /** ExpenseBudgetRow */
+        ExpenseBudgetRow: {
+            /**
+             * Category Id
+             * Format: uuid
+             */
+            category_id: string;
+            /** Category Name */
+            category_name: string;
+            /** Amount */
+            amount: string;
+            /** Actual */
+            actual: string;
+            /**
+             * Variance
+             * @default 0.00
+             */
+            variance: string;
+            /**
+             * Variance Percent
+             * @default 0
+             */
+            variance_percent: number;
+            /**
+             * Over Budget
+             * @default false
+             */
+            over_budget: boolean;
+            /**
+             * Is Active
+             * @default true
+             */
+            is_active: boolean;
+        };
+        /** ExpenseBudgetSetRequest */
+        ExpenseBudgetSetRequest: {
+            /** Month */
+            month: string;
+            /** Items */
+            items?: components["schemas"]["ExpenseBudgetItem"][];
         };
         /** ExpenseCategoryCreateRequest */
         ExpenseCategoryCreateRequest: {
@@ -28664,6 +28780,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StoreChatCannedReplyRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_expense_budgets_api_v1_expense_budgets_get: {
+        parameters: {
+            query?: {
+                month?: string | null;
+            };
+            header?: {
+                "X-Store-ID"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseBudgetReport"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_expense_budgets_api_v1_expense_budgets_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Store-ID"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExpenseBudgetSetRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseBudgetReport"];
                 };
             };
             /** @description Validation Error */
