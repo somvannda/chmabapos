@@ -6219,3 +6219,36 @@ class CashFlowReport(APIModel):
     net_cash: Decimal
     series: list[CashFlowPoint] = Field(default_factory=list)
     previous: CashFlowComparison | None = None
+
+class ConsolidatedStoreProfitLoss(APIModel):
+    store_id: UUID
+    store_name: str
+    currency_code: str
+    revenue: Decimal
+    cost_of_goods: Decimal
+    gross_profit: Decimal
+    warranty_claims: Decimal = Decimal("0.00")
+    warranty_supplier_credits: Decimal = Decimal("0.00")
+    write_offs: Decimal = Decimal("0.00")
+    contribution_profit: Decimal = Decimal("0.00")
+    expenses: Decimal
+    net_profit: Decimal
+
+
+class ConsolidatedProfitLossReport(APIModel):
+    from_date: date
+    to_date: date
+    base_currency_code: str
+    stores_count: int
+    revenue: Decimal
+    cost_of_goods: Decimal
+    gross_profit: Decimal
+    warranty_claims: Decimal = Decimal("0.00")
+    warranty_supplier_credits: Decimal = Decimal("0.00")
+    write_offs: Decimal = Decimal("0.00")
+    contribution_profit: Decimal = Decimal("0.00")
+    store_expenses: Decimal = Decimal("0.00")
+    company_expenses: Decimal = Decimal("0.00")
+    expenses_total: Decimal = Decimal("0.00")
+    net_profit: Decimal
+    per_store: list[ConsolidatedStoreProfitLoss] = Field(default_factory=list)

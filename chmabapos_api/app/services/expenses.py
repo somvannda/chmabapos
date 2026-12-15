@@ -146,12 +146,18 @@ class SaleRow:
     at: datetime
     revenue: Decimal
     cost: Decimal
+    # Carried for the consolidated report: the sale's own currency and the frozen
+    # rate booked on the order. The store-level P&L ignores both.
+    currency_code: str | None = None
+    base_rate: Decimal | None = None
 
 
 @dataclass
 class RefundEvent:
     at: datetime
     amount: Decimal
+    currency_code: str | None = None
+    base_rate: Decimal | None = None
 
 
 @dataclass
@@ -220,13 +226,13 @@ async def period_figures(db: AsyncSession, store, start_at: datetime, end_at: da
     for order in orders:
         cost = sum((item_cost(item) for item in order.items), Decimal("0.00"))
         at = order.paid_at or order.created_at
-        sales.append(SaleRow(at=at, revenue=order.total, cost=cost))
+        sales.append(SaleRow(at=at, revenue=order.total, cost=cost, currency_code=order.currency_code, base_rate=order.company_base_rate))
         gross_sales += order.total
         cost_of_goods += cost
 
     refunded_rows = (
         await db.execute(
-            select(func.coalesce(Order.paid_at, Order.created_at), Order.total).where(
+            select(func.coalesce(Order.paid_at, Order.created_at), Order.total, Order.currency_code, Order.company_base_rate).where(
                 Order.store_id == store.id,
                 Order.status == "refunded",
                 func.coalesce(Order.paid_at, Order.created_at) >= start_at,
@@ -234,18 +240,18 @@ async def period_figures(db: AsyncSession, store, start_at: datetime, end_at: da
             )
         )
     ).all()
-    refunded_orders = [RefundEvent(at=row[0], amount=row[1]) for row in refunded_rows]
+    refunded_orders = [RefundEvent(at=row[0], amount=row[1], currency_code=row[2], base_rate=row[3]) for row in refunded_rows]
 
     refund_rows = (
         await db.execute(
-            select(Refund.created_at, Refund.total).where(
+            select(Refund.created_at, Refund.total, Refund.currency_code).where(
                 Refund.store_id == store.id,
                 Refund.created_at >= start_at,
                 Refund.created_at < end_at,
             )
         )
     ).all()
-    refund_events = [RefundEvent(at=row[0], amount=row[1]) for row in refund_rows]
+    refund_events = [RefundEvent(at=row[0], amount=row[1], currency_code=row[2]) for row in refund_rows]
 
     return PeriodFigures(
         gross_sales=gross_sales,

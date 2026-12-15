@@ -5165,6 +5165,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/consolidated/profit-loss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Consolidated Profit Loss
+         * @description Profit and loss across stores, translated into the company base currency.
+         *
+         *     Each store's own statement is computed in its own currency first, then its
+         *     revenue uses the rate frozen on the sale (like the consolidated sales report),
+         *     while cost, warranty, write-offs and expenses use the rate effective on the
+         *     day the cost belongs to. Company-wide expenses are not allocated to stores;
+         *     they appear once in the company total.
+         */
+        get: operations["consolidated_profit_loss_api_v1_reports_consolidated_profit_loss_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/overview": {
         parameters: {
             query?: never;
@@ -11283,6 +11309,68 @@ export interface components {
              */
             defective: number;
         };
+        /** ConsolidatedProfitLossReport */
+        ConsolidatedProfitLossReport: {
+            /**
+             * From Date
+             * Format: date
+             */
+            from_date: string;
+            /**
+             * To Date
+             * Format: date
+             */
+            to_date: string;
+            /** Base Currency Code */
+            base_currency_code: string;
+            /** Stores Count */
+            stores_count: number;
+            /** Revenue */
+            revenue: string;
+            /** Cost Of Goods */
+            cost_of_goods: string;
+            /** Gross Profit */
+            gross_profit: string;
+            /**
+             * Warranty Claims
+             * @default 0.00
+             */
+            warranty_claims: string;
+            /**
+             * Warranty Supplier Credits
+             * @default 0.00
+             */
+            warranty_supplier_credits: string;
+            /**
+             * Write Offs
+             * @default 0.00
+             */
+            write_offs: string;
+            /**
+             * Contribution Profit
+             * @default 0.00
+             */
+            contribution_profit: string;
+            /**
+             * Store Expenses
+             * @default 0.00
+             */
+            store_expenses: string;
+            /**
+             * Company Expenses
+             * @default 0.00
+             */
+            company_expenses: string;
+            /**
+             * Expenses Total
+             * @default 0.00
+             */
+            expenses_total: string;
+            /** Net Profit */
+            net_profit: string;
+            /** Per Store */
+            per_store?: components["schemas"]["ConsolidatedStoreProfitLoss"][];
+        };
         /** ConsolidatedReportRead */
         ConsolidatedReportRead: {
             /**
@@ -11344,6 +11432,48 @@ export interface components {
              * @default false
              */
             transactions_detail_truncated: boolean;
+        };
+        /** ConsolidatedStoreProfitLoss */
+        ConsolidatedStoreProfitLoss: {
+            /**
+             * Store Id
+             * Format: uuid
+             */
+            store_id: string;
+            /** Store Name */
+            store_name: string;
+            /** Currency Code */
+            currency_code: string;
+            /** Revenue */
+            revenue: string;
+            /** Cost Of Goods */
+            cost_of_goods: string;
+            /** Gross Profit */
+            gross_profit: string;
+            /**
+             * Warranty Claims
+             * @default 0.00
+             */
+            warranty_claims: string;
+            /**
+             * Warranty Supplier Credits
+             * @default 0.00
+             */
+            warranty_supplier_credits: string;
+            /**
+             * Write Offs
+             * @default 0.00
+             */
+            write_offs: string;
+            /**
+             * Contribution Profit
+             * @default 0.00
+             */
+            contribution_profit: string;
+            /** Expenses */
+            expenses: string;
+            /** Net Profit */
+            net_profit: string;
         };
         /** ConsolidatedStoreReportRead */
         ConsolidatedStoreReportRead: {
@@ -30465,6 +30595,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    consolidated_profit_loss_api_v1_reports_consolidated_profit_loss_get: {
+        parameters: {
+            query?: {
+                from_date?: string | null;
+                to_date?: string | null;
+                store_ids?: string[] | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsolidatedProfitLossReport"];
                 };
             };
             /** @description Validation Error */

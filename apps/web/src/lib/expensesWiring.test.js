@@ -72,3 +72,11 @@ test("exports: the accountant can download the statement and the ledger", () => 
   assert.match(expenses, /api\.expensesCsv\(token, storeId/, "the ledger must call its export");
   assert.match(expenses, /> Export</, "the ledger must offer an export button");
 });
+
+test("consolidated profit and loss: all stores render one translated statement", () => {
+  assert.match(apiSource, /consolidatedProfitLoss:\s*\(token, params = \{\}\)/, "api.js must expose the consolidated P&L");
+  assert.match(reports, /api\.consolidatedProfitLoss\(token, params\)/, "reports must load the consolidated P&L");
+  assert.match(reports, /<ConsolidatedProfitLossSection report=\{consolidatedPnl\}/, "reports must render it");
+  assert.match(reports, /Profit &amp; loss — all stores/, "the card must say it covers all stores");
+  assert.match(reports, /company-wide expenses not allocated/, "company-wide costs must be explained");
+});
