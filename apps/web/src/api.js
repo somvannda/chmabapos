@@ -242,6 +242,7 @@ export const api = {
   createWarrantyClaim: (token, storeId, body) => request("/warranty-claims", { ...json("POST", body), token, storeId }),
   decideWarrantyClaim: (token, storeId, id, body) => request(`/warranty-claims/${id}/decide`, { ...json("POST", body), token, storeId }),
   resolveWarrantyClaim: (token, storeId, id, body) => request(`/warranty-claims/${id}/resolve`, { ...json("POST", body), token, storeId }),
+  recordWarrantySupplierCredit: (token, storeId, id, body) => request(`/warranty-claims/${id}/supplier-credit`, { ...json("POST", body), token, storeId }),
   diningAreas: (token, storeId) => request("/dining/areas", { token, storeId }),
   createDiningArea: (token, storeId, body) => request("/dining/areas", { ...json("POST", body), token, storeId }),
   updateDiningArea: (token, storeId, id, body) => request(`/dining/areas/${id}`, { ...json("PATCH", body), token, storeId }),

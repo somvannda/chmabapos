@@ -833,6 +833,11 @@ class WarrantyClaim(Base):
     # How the replacement's warranty was derived: ``carry_over`` keeps the
     # original expiry, ``reset`` starts a fresh term at ``exchanged_at``.
     warranty_policy: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    # What the supplier reimbursed for this claim (an RMA credit or a free
+    # replacement unit). Recognised when it is received, so the warranty expense
+    # in the profit-and-loss is the net cost the shop bore.
+    supplier_credit: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    supplier_credit_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # Snapshot of the term granted, so the claim document stands on its own even
     # if the replacement unit is later resold and re-dated.
     warranty_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

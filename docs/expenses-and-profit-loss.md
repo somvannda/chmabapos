@@ -72,6 +72,7 @@ gross sales (paid orders, net of discounts)
 − cost of goods sold (frozen line cost, serial cost, then variant/product)
 = gross profit
 − warranty claims resolved in the window
++ supplier warranty credits received in the window
 − stock written off (scrapped units at basis, downward stock adjustments)
 = contribution
 − posted operating expenses (store + company-wide)
@@ -86,7 +87,10 @@ subtracts twice.
 **Warranty claims** are recognised on `resolved_at` — the day the cost is
 incurred — never on the original sale date and never on the day the fault was
 reported. A replacement claim's cost defaults to the replacement unit's own
-cost; a repair claim carries the repair cost.
+cost; a repair claim carries the repair cost. A **supplier credit** recorded on
+the claim (an RMA credit or a free unit) is recognised on the day it was
+received: the claim's gross cost stays in its period and the credit offsets
+warranty cost in its own, so a late credit never rewrites a closed month.
 
 **Stock written off** counts a serial scrapped (`status = scrapped`) at its book
 basis (`cost_price + refurb_cost`, snapshotted on the unit) plus downward manual

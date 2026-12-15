@@ -44,6 +44,7 @@ function ProfitLossSection({ report, currency }) {
     { label: "Cost of goods sold", value: `− ${money(report.cost_of_goods)}`, detail: "The cost frozen on each sold unit", strong: false },
     { label: "Gross profit", value: money(report.gross_profit), detail: `${Number(report.gross_margin_percent || 0).toFixed(1)}% of revenue`, strong: true },
     { label: "Warranty claims", value: `− ${money(report.warranty_claims)}`, detail: "Repairs and replacements, on the day the claim is resolved", strong: false },
+    ...(Number(report.warranty_supplier_credits || 0) > 0 ? [{ label: "Supplier warranty credits", value: `+ ${money(report.warranty_supplier_credits)}`, detail: "Credits received from suppliers for warranty work", strong: false }] : []),
     { label: "Stock written off", value: `− ${money(report.write_offs)}`, detail: "Scrapped units and stock adjustments", strong: false },
     { label: "Contribution", value: money(report.contribution_profit), detail: `${Number(report.contribution_margin_percent || 0).toFixed(1)}% of revenue — after warranty and write-offs`, strong: true },
     { label: "Operating expenses", value: `− ${money(report.expenses_total)}`, detail: `${report.expense_count || 0} posted cost${Number(report.expense_count) === 1 ? "" : "s"}`, strong: false },

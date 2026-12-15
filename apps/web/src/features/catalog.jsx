@@ -797,6 +797,7 @@ function WarrantyClaimsModal({ token, storeId, notify, onClose, baseCurrency = "
   const [resolve, setResolve] = useState(null);
   const [units, setUnits] = useState([]);
   const [unitsLoading, setUnitsLoading] = useState(false);
+  const [credit, setCredit] = useState(null);
   const load = async () => { try { setRows(await api.warrantyClaims(token, storeId)); } catch { /* keep prior rows */ } finally { setLoading(false); } };
   useEffect(() => { load(); }, [token, storeId]);
   const fileClaim = async () => {
@@ -866,6 +867,20 @@ function WarrantyClaimsModal({ token, storeId, notify, onClose, baseCurrency = "
       setBusy(false);
     }
   };
+  const saveCredit = async (claim) => {
+    if (!credit) return;
+    setBusy(true);
+    try {
+      await api.recordWarrantySupplierCredit(token, storeId, claim.id, { amount: credit.amount === "" ? 0 : Number(credit.amount) });
+      notify("Supplier credit saved");
+      setCredit(null);
+      await load();
+    } catch (error) {
+      notify(error.message || "Could not save the supplier credit");
+    } finally {
+      setBusy(false);
+    }
+  };
   const statusTone = { open: "violet", approved: "violet", repaired: "green", replaced: "green", refunded: "blue", denied: "yellow" };
   const fieldClass = "h-9 rounded-lg border border-[#dfdfe8] px-2 text-xs outline-none focus:border-[#887bf3]";
   return <Modal open onClose={onClose} title="Warranty claims" description="File, decide and resolve warranty claims on sold serials. A replacement is an exchange, not a new sale." width="max-w-[720px]" dismissOnBackdrop={false}>
@@ -879,6 +894,8 @@ function WarrantyClaimsModal({ token, storeId, notify, onClose, baseCurrency = "
       </div>
       <p className="mt-1 text-[#777883]">{claim.issue}</p>
       {claim.cost != null && <p className="mt-1 text-[10px] font-semibold text-[#9e7628]">Cost {formatCurrencyAmount(Number(claim.cost), baseCurrency)}</p>}
+      {claim.supplier_credit != null && Number(claim.supplier_credit) > 0 && <p className="mt-1 text-[10px] font-semibold text-[#2f7d4f]">Supplier credit − {formatCurrencyAmount(Number(claim.supplier_credit), baseCurrency)}</p>}
+      {["repaired", "replaced"].includes(claim.status) && (credit?.id === claim.id ? <div className="mt-2 flex items-center gap-2"><input value={credit.amount} onChange={(event) => setCredit({ ...credit, amount: event.target.value })} type="number" min="0" step="0.01" placeholder="Supplier credit" className={`${fieldClass} w-40`} /><Button onClick={() => saveCredit(claim)} disabled={busy}>Save</Button><Button variant="outline" onClick={() => setCredit(null)}>Cancel</Button></div> : <button type="button" onClick={() => setCredit({ id: claim.id, amount: claim.supplier_credit != null ? String(claim.supplier_credit) : "" })} className="mt-2 text-[10px] font-bold text-[#6957f5] hover:underline">{claim.supplier_credit != null ? "Edit supplier credit" : "Add supplier credit"}</button>)}
       {claim.replacement_serial_number && <p className="mt-1 text-[10px] text-[#4d4e57]">Replaced with <span className="font-bold">{claim.replacement_serial_number}</span>{claim.warranty_until ? ` · warranty to ${formatDate(claim.warranty_until)}` : ""}{claim.warranty_policy ? ` (${claim.warranty_policy === "reset" ? "restarted at the swap" : "original expiry kept"})` : ""}</p>}
       {claim.status === "open" && <div className="mt-2 flex gap-2"><Button variant="outline" onClick={() => decide(claim, true)} disabled={busy}>Approve</Button><Button variant="outline" onClick={() => decide(claim, false)} disabled={busy}>Deny</Button></div>}
       {claim.status === "approved" && (resolve?.id === claim.id ? <div className="mt-2 space-y-2">

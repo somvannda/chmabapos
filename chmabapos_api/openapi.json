@@ -6278,6 +6278,82 @@
         }
       }
     },
+    "/api/v1/warranty-claims/{claim_id}/supplier-credit": {
+      "post": {
+        "tags": [
+          "catalog"
+        ],
+        "summary": "Record Warranty Supplier Credit",
+        "description": "Record what the supplier reimbursed for a resolved claim.\n\nThe claim's cost stays the gross expense on the day it was resolved; the\ncredit is recognised on the day it was received, so the profit and loss\nshows the net warranty cost the shop actually bore without rewriting a\nclosed period.",
+        "operationId": "record_warranty_supplier_credit_api_v1_warranty_claims__claim_id__supplier_credit_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "claim_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Claim Id"
+            }
+          },
+          {
+            "name": "X-Store-ID",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Store-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WarrantyClaimSupplierCreditRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WarrantyClaimRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/public/order/{token}": {
       "get": {
         "tags": [
@@ -46465,6 +46541,12 @@
             "title": "Warranty Claims",
             "default": "0.00"
           },
+          "warranty_supplier_credits": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Warranty Supplier Credits",
+            "default": "0.00"
+          },
           "write_offs": {
             "type": "string",
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
@@ -46550,6 +46632,12 @@
             "title": "Warranty Claims",
             "default": "0.00"
           },
+          "warranty_supplier_credits": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Warranty Supplier Credits",
+            "default": "0.00"
+          },
           "write_offs": {
             "type": "string",
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
@@ -46627,6 +46715,12 @@
             "type": "string",
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Warranty Claims",
+            "default": "0.00"
+          },
+          "warranty_supplier_credits": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Warranty Supplier Credits",
             "default": "0.00"
           },
           "write_offs": {
@@ -56480,6 +56574,30 @@
             ],
             "title": "Warranty Until"
           },
+          "supplier_credit": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Credit"
+          },
+          "supplier_credit_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Credit At"
+          },
           "refund_id": {
             "anyOf": [
               {
@@ -56672,6 +56790,53 @@
           "resolution"
         ],
         "title": "WarrantyClaimResolveRequest"
+      },
+      "WarrantyClaimSupplierCreditRequest": {
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,10}|(?=[\\d.]{1,13}0*$)\\d{0,10}\\.\\d{0,2}0*$)"
+              }
+            ],
+            "title": "Amount"
+          },
+          "received_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Received At"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "amount"
+        ],
+        "title": "WarrantyClaimSupplierCreditRequest",
+        "description": "What the supplier reimbursed for a resolved claim, and when."
       },
       "WorkspaceMembershipRead": {
         "properties": {
