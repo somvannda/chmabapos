@@ -210,6 +210,12 @@ final class APIClient: @unchecked Sendable {
         try await send(path, method: "PATCH", body: body, as: type)
     }
 
+    /// DELETE for the few ledgers that allow removing a draft. The route still
+    /// answers JSON (`{"ok": true}`), so the caller chooses a Decodable shape.
+    func delete<T: Decodable>(_ path: String, as type: T.Type) async throws -> T {
+        try await send(path, method: "DELETE", body: Optional<Never>.none, as: type)
+    }
+
     @discardableResult
     func post<B: Encodable>(_ path: String, body: B) async throws -> Data {
         try await sendRaw(path, method: "POST", body: body, allowRefresh: true)
