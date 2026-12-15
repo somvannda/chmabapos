@@ -120,6 +120,78 @@ struct ExpenseRequest: Encodable, Sendable {
     let submit: Bool
 }
 
+// MARK: - Budgets
+
+struct ExpenseBudgetRow: Codable, Sendable, Identifiable {
+    let categoryId: String
+    let categoryName: String
+    let amount: String
+    let actual: String
+    let variance: String
+    let variancePercent: Double
+    let overBudget: Bool
+    let isActive: Bool
+
+    var id: String { categoryId }
+    var amountValue: Decimal { Decimal(string: amount) ?? 0 }
+    var actualValue: Decimal { Decimal(string: actual) ?? 0 }
+}
+
+struct ExpenseBudgetReport: Codable, Sendable {
+    let month: String
+    let fromDate: String
+    let toDate: String
+    let currencyCode: String
+    let totalBudget: String
+    let totalActual: String
+    let unallocatedActual: String
+    let overBudget: Bool
+    let rows: [ExpenseBudgetRow]
+
+    var totalBudgetValue: Decimal { Decimal(string: totalBudget) ?? 0 }
+    var totalActualValue: Decimal { Decimal(string: totalActual) ?? 0 }
+}
+
+// MARK: - Cash flow
+
+struct CashFlowPoint: Codable, Sendable, Identifiable {
+    let date: String
+    let cashIn: String
+    let cashOut: String
+    let netCash: String
+
+    var id: String { date }
+}
+
+struct CashFlowComparison: Codable, Sendable {
+    let fromDate: String
+    let toDate: String
+    let cashSales: String
+    let cashRefunds: String
+    let cashExpenses: String
+    let cashBuybacks: String
+    let cashIn: String
+    let cashOut: String
+    let netCash: String
+}
+
+struct CashFlowReport: Codable, Sendable {
+    let fromDate: String
+    let toDate: String
+    let currencyCode: String
+    let cashSales: String
+    let cashRefunds: String
+    let cashExpenses: String
+    let cashBuybacks: String
+    let cashIn: String
+    let cashOut: String
+    let netCash: String
+    let series: [CashFlowPoint]
+    let previous: CashFlowComparison?
+
+    var netCashValue: Decimal { Decimal(string: netCash) ?? 0 }
+}
+
 // MARK: - Profit and loss
 
 struct ProfitLossCategory: Codable, Sendable, Identifiable {

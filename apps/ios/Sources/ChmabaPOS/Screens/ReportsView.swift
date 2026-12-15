@@ -20,6 +20,8 @@ struct ReportsView: View {
     /// Kept separate from [summary] so a refusal on the advanced report never hides
     /// the sales report beside it.
     @State private var profitLoss: ProfitLossReport?
+    /// The cash statement for the same window.
+    @State private var cashFlow: CashFlowReport?
 
     private var currency: String { summary?.currency ?? session.currencyCode }
 
@@ -103,6 +105,9 @@ struct ReportsView: View {
             salesByDay(summary)
             if let profitLoss {
                 profitLossCard(profitLoss)
+            }
+            if let cashFlow {
+                cashFlowCard(cashFlow)
             }
             breakdown("Payment breakdown", rows: summary.paymentMethods, empty: "No payments recorded in this period.")
             breakdown("Top categories", rows: summary.categorySales, empty: "No category sales in this period.")
@@ -233,8 +238,61 @@ struct ReportsView: View {
         .padding(.top, 12)
     }
 
-    private func breakdown(_ title: String, rows: [MixRow], empty: String) -> some View {
-        let mix = salesMix(rows)
+    private func cashFlowCard(_ report: CashFlowReport) -> some View {
+        let net = report.netCashValue
+        let components: [(String, String)] = [
+            ("Cash sales", "+ " + money(decimal(report.cashSales), code: currency)),
+            ("Cash refunds", "- " + money(decimal(report.cashRefunds), code: currency)),
+            ("Cash expenses", "- " + money(decimal(report.cashExpenses), code: currency)),
+            ("Cash buybacks", "- " + money(decimal(report.cashBuybacks), code: currency)),
+        ]
+        return POSPanel {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Cash flow")
+                        .font(.system(size: 13, weight: .heavy))
+                        .tracking(-0.025)
+                        .foregroundStyle(ChmabaColor.textPrimary)
+                    Text("Cash that moved through the drawer")
+                        .font(.system(size: 10))
+                        .foregroundStyle(ChmabaColor.faint)
+                }
+                Spacer()
+                ChmabaBadge(text: net < 0 ? "Net out" : "Net in", tone: net < 0 ? .red : .green)
+            }
+            StatGrid(columns: 3) {
+                StatTile(label: "In", value: money(decimal(report.cashIn), code: currency),
+                         tone: .green, compact: true)
+                StatTile(label: "Out", value: money(decimal(report.cashOut), code: currency),
+                         tone: .yellow, compact: true)
+                StatTile(label: "Net", value: money(decimal(report.netCash), code: currency),
+                         tone: net < 0 ? .red : .violet, compact: true)
+            }
+            .padding(.top, 10)
+            VStack(spacing: 6) {
+                ForEach(components.indices, id: \.self) { index in
+                    let row = components[index]
+                    HStack {
+                        Text(row.0)
+                            .font(.system(size: 11))
+                            .foregroundStyle(ChmabaColor.grey700)
+                        Spacer()
+                        Text(row.1)
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(ChmabaColor.textPrimary)
+                    }
+                }
+            }
+            .padding(.top, 10)
+            Text("Only cash movements; KHQR, bank and card settlements are excluded.")
+                .font(.system(size: 9.5))
+                .foregroundStyle(ChmabaColor.faint)
+                .padding(.top, 8)
+        }
+        .padding(.top, 12)
+    }
+
+    private func breakdown(_ title: String, rows: [MixRow], empty: String) -> some View {        let mix = salesMix(rows)
         return POSPanel {
             SectionHeading(title: title)
 
@@ -303,10 +361,14 @@ struct ReportsView: View {
         // Profit and loss is an advanced report and needs the expense permission.
         // A refusal leaves the sales report readable rather than replacing it.
         profitLoss = nil
+        cashFlow = nil
         if session.planFeatures.contains("advanced_reports") {
             var pnlPath = "reports/profit-loss?from_date=\(period.from)&compare=true"
             if let to = period.to { pnlPath += "&to_date=\(to)" }
             profitLoss = try? await APIClient.shared.get(pnlPath, as: ProfitLossReport.self)
+            var cashPath = "reports/cash-flow?from_date=\(period.from)&compare=true"
+            if let to = period.to { cashPath += "&to_date=\(to)" }
+            cashFlow = try? await APIClient.shared.get(cashPath, as: CashFlowReport.self)
         }
     }
 }

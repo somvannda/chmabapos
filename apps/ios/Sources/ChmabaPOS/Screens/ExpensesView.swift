@@ -34,6 +34,7 @@ struct ExpensesView: View {
     @State private var categories: [ExpenseCategory] = []
     @State private var loading = true
     @State private var error: String?
+    @State private var budget: ExpenseBudgetReport?
     @State private var actionError: String?
     @State private var period: ReportPeriod = .thisMonth
     @State private var filter: StatusFilter = .all
@@ -150,6 +151,11 @@ struct ExpensesView: View {
         }
         .padding(.bottom, 12)
 
+        if let budget, budget.totalBudgetValue > 0 {
+            budgetCard(budget)
+                .padding(.bottom, 12)
+        }
+
         if let actionError {
             Text(actionError)
                 .font(.system(size: 11))
@@ -215,6 +221,54 @@ struct ExpensesView: View {
             .padding(.top, 10)
     }
 
+    private func budgetCard(_ budget: ExpenseBudgetReport) -> some View {
+        let total = budget.totalBudgetValue
+        let spent = budget.totalActualValue
+        let over = spent > total
+        let fraction = total > 0
+            ? min(1, max(0, NSDecimalNumber(decimal: spent / total).doubleValue))
+            : 0
+        let rows = budget.rows.filter { $0.amountValue > 0 }.prefix(3)
+        return POSPanel {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Budget vs actual")
+                        .font(.system(size: 13, weight: .heavy))
+                        .tracking(-0.025)
+                        .foregroundStyle(ChmabaColor.textPrimary)
+                    Text("This month, posted expenses only")
+                        .font(.system(size: 10))
+                        .foregroundStyle(ChmabaColor.faint)
+                }
+                Spacer()
+                ChmabaBadge(text: over ? "Over" : "On track", tone: over ? .red : .green)
+            }
+            Text("\(money(spent, code: budget.currencyCode)) of \(money(total, code: budget.currencyCode))")
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(ChmabaColor.textPrimary)
+                .padding(.top, 10)
+            ProgressTrack(fraction: fraction)
+                .padding(.top, 6)
+            if !rows.isEmpty {
+                VStack(spacing: 6) {
+                    ForEach(rows) { row in
+                        HStack {
+                            Text(row.categoryName)
+                                .font(.system(size: 11))
+                                .foregroundStyle(ChmabaColor.grey700)
+                                .lineLimit(1)
+                            Spacer()
+                            Text("\(money(row.actualValue, code: budget.currencyCode)) / \(money(row.amountValue, code: budget.currencyCode))")
+                                .font(.system(size: 10.5, weight: .bold))
+                                .foregroundStyle(row.overBudget ? BadgeTone.red.foreground : ChmabaColor.textPrimary)
+                        }
+                    }
+                }
+                .padding(.top, 10)
+            }
+        }
+    }
+
     private func decimal(_ raw: String) -> Decimal { Decimal(string: raw) ?? 0 }
 
     private func load() async {
@@ -232,6 +286,14 @@ struct ExpensesView: View {
                 "expense-categories", as: [ExpenseCategory].self
             )
             categories = fetched.filter { $0.isActive }
+            if period == .thisMonth {
+                budget = try? await APIClient.shared.get(
+                    "expense-budgets?month=\(period.from.prefix(7))",
+                    as: ExpenseBudgetReport.self
+                )
+            } else {
+                budget = nil
+            }
             loading = false
         } catch let apiError as APIError {
             error = apiError.errorDescription
