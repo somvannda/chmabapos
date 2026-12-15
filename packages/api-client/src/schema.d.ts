@@ -16929,6 +16929,16 @@ export interface components {
              */
             cash_refunds: string;
             /**
+             * Cash Expenses
+             * @default 0.00
+             */
+            cash_expenses: string;
+            /**
+             * Cash Buybacks
+             * @default 0.00
+             */
+            cash_buybacks: string;
+            /**
              * Expected Cash
              * @default 0.00
              */
