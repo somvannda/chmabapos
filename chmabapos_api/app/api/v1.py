@@ -143,6 +143,9 @@ from app.models import (
     SupportTicketMessage,
     TenantAuditLog,
     TradeIn,
+    RepairOrder,
+    RepairOrderEvent,
+    RepairOrderLine,
     WarrantyClaim,
     WarrantyClaimEvent,
     Subscription,
@@ -281,6 +284,13 @@ from app.schemas import (
     WarrantyClaimRead,
     WarrantyClaimResolveRequest,
     WarrantyClaimSupplierCreditRequest,
+    RepairOrderActionRequest,
+    RepairOrderCreateRequest,
+    RepairOrderEventRead,
+    RepairOrderLineCreateRequest,
+    RepairOrderLineRead,
+    RepairOrderRead,
+    RepairOrderUpdateRequest,
     PublicMenuRead,
     PublicOrderStatusRead,
     ShopperCodeRequest,
@@ -473,6 +483,8 @@ report_roles = Depends(require_roles_or_permission(("owner", "manager", "invento
 sales_roles = Depends(require_roles_or_permission(("owner", "manager", "cashier"), "sales.create"))
 serials_roles = Depends(require_roles_or_permission(("owner", "manager", "inventory_manager"), "serials.manage"))
 warranty_roles = Depends(require_roles_or_permission(("owner", "manager", "inventory_manager"), "warranty.manage"))
+repair_manage_roles = Depends(require_roles_or_permission(("owner", "manager", "inventory_manager"), "repairs.manage"))
+repair_collect_roles = Depends(require_roles_or_permission(("owner", "manager"), "repairs.collect"))
 tradein_roles = Depends(require_roles_or_permission(("owner", "manager", "inventory_manager"), "trade_ins.manage"))
 purchasing_roles = Depends(require_roles_or_permission(("owner", "manager", "inventory_manager"), "purchasing.manage"))
 purchasing_view_roles = Depends(require_roles_or_permission(("owner", "manager", "inventory_manager"), "purchasing.view"))
@@ -821,6 +833,7 @@ _SEQUENCE_MODELS: dict[str, tuple[type, str]] = {
     "order": (Order, "order_number"),
     "purchase_order": (PurchaseOrder, "po_number"),
     "warranty": (WarrantyClaim, "claim_number"),
+    "repair": (RepairOrder, "job_number"),
 }
 
 
@@ -5729,6 +5742,290 @@ async def record_warranty_supplier_credit(claim_id: UUID, payload: WarrantyClaim
     claim_id = claim.id
     await db.commit()
     return (await _warranty_claims_read(db, [await _load_warranty_claim(db, claim_id, context.store.id)]))[0]
+
+
+# --- Repair orders (docs/repair-order-plan.md) -------------------------------
+
+_REPAIR_ACTIVE_STATUSES = ("intake", "quoted", "approved", "in_progress", "ready")
+_REPAIR_LINE_EDITABLE = ("intake", "quoted")
+
+
+def _repair_event(db: AsyncSession, order: RepairOrder, from_status: str | None, to_status: str, note: str | None, actor_id: UUID | None) -> None:
+    db.add(RepairOrderEvent(repair_order_id=order.id, from_status=from_status, to_status=to_status, note=note, actor_id=actor_id))
+
+
+def _repair_line_read(line: RepairOrderLine) -> RepairOrderLineRead:
+    return RepairOrderLineRead(
+        id=line.id,
+        kind=line.kind,
+        description=line.description,
+        quantity=line.quantity,
+        unit_price=line.unit_price,
+        line_total=(Decimal(str(line.unit_price)) * Decimal(str(line.quantity))).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP),
+        product_id=line.product_id,
+        variant_id=line.variant_id,
+        unit_cost=line.unit_cost,
+        stock_consumed=line.stock_consumed,
+    )
+
+
+def repair_order_read(order: RepairOrder, customer_name: str | None = None) -> RepairOrderRead:
+    return RepairOrderRead(
+        id=order.id,
+        store_id=order.store_id,
+        job_number=order.job_number,
+        customer_id=order.customer_id,
+        customer_name=customer_name,
+        serial_id=order.serial_id,
+        serial_number=order.serial_number,
+        imei=order.imei,
+        device_description=order.device_description,
+        accessories=list(order.accessories or []),
+        issue=order.issue,
+        diagnosis=order.diagnosis,
+        status=order.status,
+        technician_id=order.technician_id,
+        quote_total=order.quote_total,
+        approved_at=order.approved_at,
+        promised_at=order.promised_at,
+        order_id=order.order_id,
+        warranty_claim_id=order.warranty_claim_id,
+        service_ticket_id=order.service_ticket_id,
+        received_at=order.received_at,
+        completed_at=order.completed_at,
+        collected_at=order.collected_at,
+        created_at=order.created_at,
+        lines=[_repair_line_read(line) for line in order.lines],
+        events=[RepairOrderEventRead.model_validate(event) for event in order.events],
+    )
+
+
+async def _load_repair_order(db: AsyncSession, order_id: UUID, store_id: UUID, *, for_update: bool = False) -> RepairOrder:
+    statement = (
+        select(RepairOrder)
+        .where(RepairOrder.id == order_id, RepairOrder.store_id == store_id)
+        .options(selectinload(RepairOrder.lines), selectinload(RepairOrder.events))
+        .execution_options(populate_existing=True)
+    )
+    if for_update:
+        statement = statement.with_for_update()
+    order = (await db.execute(statement)).scalar_one_or_none()
+    if not order:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Repair order not found")
+    return order
+
+
+async def _repair_customer_name(db: AsyncSession, customer_id: UUID | None) -> str | None:
+    if not customer_id:
+        return None
+    return await db.scalar(select(Customer.name).where(Customer.id == customer_id))
+
+
+async def _repair_quote_total(db: AsyncSession, order_id: UUID) -> Decimal:
+    rows = (await db.execute(select(RepairOrderLine.quantity, RepairOrderLine.unit_price).where(RepairOrderLine.repair_order_id == order_id))).all()
+    total = sum((Decimal(str(quantity)) * Decimal(str(price)) for quantity, price in rows), Decimal("0.00"))
+    return total.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+async def _repair_read(db: AsyncSession, order_id: UUID, store_id: UUID) -> RepairOrderRead:
+    loaded = await _load_repair_order(db, order_id, store_id)
+    return repair_order_read(loaded, await _repair_customer_name(db, loaded.customer_id))
+
+
+async def _repair_transition(db: AsyncSession, order: RepairOrder, *, from_statuses: tuple[str, ...], to_status: str, note: str | None, actor_id: UUID, detail: str) -> None:
+    if order.status not in from_statuses:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Cannot {detail} while the repair order is {order.status}")
+    previous = order.status
+    order.status = to_status
+    _repair_event(db, order, previous, to_status, note, actor_id)
+
+
+@router.post("/repair-orders", response_model=RepairOrderRead, status_code=status.HTTP_201_CREATED, tags=["repairs"])
+async def create_repair_order(payload: RepairOrderCreateRequest, context: StoreContext = Depends(get_store_context), membership: Membership = repair_manage_roles, db: AsyncSession = Depends(get_db)) -> RepairOrderRead:
+    if payload.customer_id:
+        customer = await db.scalar(select(Customer.id).where(Customer.id == payload.customer_id, Customer.company_id == membership.company_id))
+        if not customer:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Customer not found")
+    serial_number = (payload.serial_number or "").strip() or None
+    imei = (payload.imei or "").strip() or None
+    if payload.serial_id:
+        serial = (await db.execute(select(ProductSerial).where(ProductSerial.id == payload.serial_id, ProductSerial.company_id == membership.company_id))).scalar_one_or_none()
+        if not serial:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Serial not found")
+        serial_number = serial.serial_number
+        imei = imei or serial.imei
+    order = RepairOrder(
+        company_id=membership.company_id,
+        store_id=context.store.id,
+        job_number=await next_document_number(db, store_id=context.store.id, scope="repair", prefix="RO"),
+        customer_id=payload.customer_id,
+        serial_id=payload.serial_id,
+        serial_number=serial_number,
+        imei=imei,
+        device_description=payload.device_description.strip(),
+        accessories=[str(item).strip() for item in payload.accessories if str(item).strip()] or None,
+        issue=payload.issue.strip(),
+        status="intake",
+        technician_id=payload.technician_id,
+        promised_at=as_utc(payload.promised_at) if payload.promised_at else None,
+        created_by=context.user.id,
+    )
+    db.add(order)
+    await db.flush()
+    _repair_event(db, order, None, "intake", "Job created", context.user.id)
+    order_id = order.id
+    await db.commit()
+    return await _repair_read(db, order_id, context.store.id)
+
+
+@router.get("/repair-orders", response_model=list[RepairOrderRead], tags=["repairs"])
+async def list_repair_orders(context: StoreContext = Depends(get_store_context), db: AsyncSession = Depends(get_db), status_filter: str | None = Query(default=None, alias="status"), limit: int = Query(default=200, ge=1, le=500)) -> list[RepairOrderRead]:
+    statement = select(RepairOrder).where(RepairOrder.store_id == context.store.id).order_by(RepairOrder.created_at.desc()).limit(limit)
+    if status_filter:
+        statement = statement.where(RepairOrder.status == status_filter)
+    orders = (await db.execute(statement)).scalars().unique().all()
+    customer_ids = {order.customer_id for order in orders if order.customer_id}
+    names = dict((await db.execute(select(Customer.id, Customer.name).where(Customer.id.in_(customer_ids)))).all()) if customer_ids else {}
+    return [repair_order_read(order, names.get(order.customer_id)) for order in orders]
+
+
+@router.get("/repair-orders/{repair_order_id}", response_model=RepairOrderRead, tags=["repairs"])
+async def get_repair_order(repair_order_id: UUID, context: StoreContext = Depends(get_store_context), db: AsyncSession = Depends(get_db)) -> RepairOrderRead:
+    return await _repair_read(db, repair_order_id, context.store.id)
+
+
+@router.patch("/repair-orders/{repair_order_id}", response_model=RepairOrderRead, tags=["repairs"])
+async def update_repair_order(repair_order_id: UUID, payload: RepairOrderUpdateRequest, context: StoreContext = Depends(get_store_context), membership: Membership = repair_manage_roles, db: AsyncSession = Depends(get_db)) -> RepairOrderRead:
+    order = await _load_repair_order(db, repair_order_id, context.store.id, for_update=True)
+    if order.status not in _REPAIR_ACTIVE_STATUSES:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="A finished repair order cannot be edited")
+    if payload.device_description is not None:
+        order.device_description = payload.device_description.strip()
+    if payload.issue is not None:
+        order.issue = payload.issue.strip()
+    if payload.diagnosis is not None:
+        order.diagnosis = payload.diagnosis.strip() or None
+    if payload.accessories is not None:
+        order.accessories = [str(item).strip() for item in payload.accessories if str(item).strip()] or None
+    if payload.technician_id is not None:
+        order.technician_id = payload.technician_id or None
+    if payload.promised_at is not None:
+        order.promised_at = as_utc(payload.promised_at)
+    await db.commit()
+    return await _repair_read(db, repair_order_id, context.store.id)
+
+
+@router.post("/repair-orders/{repair_order_id}/lines", response_model=RepairOrderRead, status_code=status.HTTP_201_CREATED, tags=["repairs"])
+async def add_repair_order_line(repair_order_id: UUID, payload: RepairOrderLineCreateRequest, context: StoreContext = Depends(get_store_context), membership: Membership = repair_manage_roles, db: AsyncSession = Depends(get_db)) -> RepairOrderRead:
+    order = await _load_repair_order(db, repair_order_id, context.store.id, for_update=True)
+    if order.status not in _REPAIR_LINE_EDITABLE:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Quote lines can only be changed before the customer approves")
+    if payload.kind == "part":
+        if payload.product_id is None:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="A part line needs a product")
+        product = (await db.execute(select(Product).where(Product.id == payload.product_id, Product.company_id == membership.company_id))).scalar_one_or_none()
+        if not product:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Product not found")
+        if payload.variant_id:
+            variant = (await db.execute(select(ProductVariant).where(ProductVariant.id == payload.variant_id, ProductVariant.product_id == product.id))).scalar_one_or_none()
+            if not variant:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Variant not found")
+    line = RepairOrderLine(
+        company_id=membership.company_id,
+        repair_order_id=order.id,
+        kind=payload.kind,
+        description=payload.description.strip(),
+        quantity=payload.quantity,
+        unit_price=payload.unit_price,
+        product_id=payload.product_id if payload.kind == "part" else None,
+        variant_id=payload.variant_id if payload.kind == "part" else None,
+    )
+    db.add(line)
+    await db.flush()
+    if order.status == "quoted":
+        order.quote_total = await _repair_quote_total(db, order.id)
+    await db.commit()
+    return await _repair_read(db, repair_order_id, context.store.id)
+
+
+@router.delete("/repair-orders/{repair_order_id}/lines/{line_id}", response_model=RepairOrderRead, tags=["repairs"])
+async def remove_repair_order_line(repair_order_id: UUID, line_id: UUID, context: StoreContext = Depends(get_store_context), membership: Membership = repair_manage_roles, db: AsyncSession = Depends(get_db)) -> RepairOrderRead:
+    order = await _load_repair_order(db, repair_order_id, context.store.id, for_update=True)
+    if order.status not in _REPAIR_LINE_EDITABLE:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Quote lines can only be changed before the customer approves")
+    line = (await db.execute(select(RepairOrderLine).where(RepairOrderLine.id == line_id, RepairOrderLine.repair_order_id == order.id, RepairOrderLine.company_id == membership.company_id))).scalar_one_or_none()
+    if not line:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Line not found")
+    await db.delete(line)
+    await db.flush()
+    if order.status == "quoted":
+        order.quote_total = await _repair_quote_total(db, order.id)
+    await db.commit()
+    return await _repair_read(db, repair_order_id, context.store.id)
+
+
+@router.post("/repair-orders/{repair_order_id}/quote", response_model=RepairOrderRead, tags=["repairs"])
+async def quote_repair_order(repair_order_id: UUID, payload: RepairOrderActionRequest | None = None, context: StoreContext = Depends(get_store_context), membership: Membership = repair_manage_roles, db: AsyncSession = Depends(get_db)) -> RepairOrderRead:
+    order = await _load_repair_order(db, repair_order_id, context.store.id, for_update=True)
+    total = await _repair_quote_total(db, order.id)
+    if total <= 0 and not order.lines:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Add at least one quote line before submitting the quote")
+    order.quote_total = total
+    await _repair_transition(db, order, from_statuses=("intake", "quoted"), to_status="quoted", note=(payload.note if payload else None) or "Quote submitted", actor_id=context.user.id, detail="submit the quote")
+    await db.commit()
+    return await _repair_read(db, repair_order_id, context.store.id)
+
+
+@router.post("/repair-orders/{repair_order_id}/approve", response_model=RepairOrderRead, tags=["repairs"])
+async def approve_repair_order(repair_order_id: UUID, payload: RepairOrderActionRequest | None = None, context: StoreContext = Depends(get_store_context), membership: Membership = repair_collect_roles, db: AsyncSession = Depends(get_db)) -> RepairOrderRead:
+    order = await _load_repair_order(db, repair_order_id, context.store.id, for_update=True)
+    await _repair_transition(db, order, from_statuses=("quoted",), to_status="approved", note=(payload.note if payload else None) or "Customer approved the quote", actor_id=context.user.id, detail="approve the quote")
+    order.approved_at = utcnow()
+    order.approved_by = context.user.id
+    await db.commit()
+    return await _repair_read(db, repair_order_id, context.store.id)
+
+
+@router.post("/repair-orders/{repair_order_id}/decline", response_model=RepairOrderRead, tags=["repairs"])
+async def decline_repair_order(repair_order_id: UUID, payload: RepairOrderActionRequest | None = None, context: StoreContext = Depends(get_store_context), membership: Membership = repair_collect_roles, db: AsyncSession = Depends(get_db)) -> RepairOrderRead:
+    order = await _load_repair_order(db, repair_order_id, context.store.id, for_update=True)
+    await _repair_transition(db, order, from_statuses=("quoted",), to_status="declined", note=(payload.note if payload else None) or "Customer declined the quote", actor_id=context.user.id, detail="decline the quote")
+    await db.commit()
+    return await _repair_read(db, repair_order_id, context.store.id)
+
+
+@router.post("/repair-orders/{repair_order_id}/start", response_model=RepairOrderRead, tags=["repairs"])
+async def start_repair_order(repair_order_id: UUID, payload: RepairOrderActionRequest | None = None, context: StoreContext = Depends(get_store_context), membership: Membership = repair_manage_roles, db: AsyncSession = Depends(get_db)) -> RepairOrderRead:
+    order = await _load_repair_order(db, repair_order_id, context.store.id, for_update=True)
+    await _repair_transition(db, order, from_statuses=("approved",), to_status="in_progress", note=(payload.note if payload else None) or "Repair started", actor_id=context.user.id, detail="start the repair")
+    await db.commit()
+    return await _repair_read(db, repair_order_id, context.store.id)
+
+
+@router.post("/repair-orders/{repair_order_id}/ready", response_model=RepairOrderRead, tags=["repairs"])
+async def ready_repair_order(repair_order_id: UUID, payload: RepairOrderActionRequest | None = None, context: StoreContext = Depends(get_store_context), membership: Membership = repair_manage_roles, db: AsyncSession = Depends(get_db)) -> RepairOrderRead:
+    order = await _load_repair_order(db, repair_order_id, context.store.id, for_update=True)
+    await _repair_transition(db, order, from_statuses=("in_progress",), to_status="ready", note=(payload.note if payload else None) or "Repair ready for collection", actor_id=context.user.id, detail="mark the repair ready")
+    order.completed_at = utcnow()
+    await db.commit()
+    return await _repair_read(db, repair_order_id, context.store.id)
+
+
+@router.post("/repair-orders/{repair_order_id}/collect", response_model=RepairOrderRead, tags=["repairs"])
+async def collect_repair_order(repair_order_id: UUID, payload: RepairOrderActionRequest | None = None, context: StoreContext = Depends(get_store_context), membership: Membership = repair_collect_roles, db: AsyncSession = Depends(get_db)) -> RepairOrderRead:
+    order = await _load_repair_order(db, repair_order_id, context.store.id, for_update=True)
+    await _repair_transition(db, order, from_statuses=("ready",), to_status="collected", note=(payload.note if payload else None) or "Collected", actor_id=context.user.id, detail="collect the repair")
+    order.collected_at = utcnow()
+    await db.commit()
+    return await _repair_read(db, repair_order_id, context.store.id)
+
+
+@router.post("/repair-orders/{repair_order_id}/cancel", response_model=RepairOrderRead, tags=["repairs"])
+async def cancel_repair_order(repair_order_id: UUID, payload: RepairOrderActionRequest | None = None, context: StoreContext = Depends(get_store_context), membership: Membership = repair_manage_roles, db: AsyncSession = Depends(get_db)) -> RepairOrderRead:
+    order = await _load_repair_order(db, repair_order_id, context.store.id, for_update=True)
+    await _repair_transition(db, order, from_statuses=_REPAIR_ACTIVE_STATUSES, to_status="cancelled", note=(payload.note if payload else None) or "Job cancelled", actor_id=context.user.id, detail="cancel the repair")
+    await db.commit()
+    return await _repair_read(db, repair_order_id, context.store.id)
 
 
 async def _public_merchant_payment_context(db: AsyncSession, store: Store, currency: str = "USD") -> tuple[str | None, str | None, str]:

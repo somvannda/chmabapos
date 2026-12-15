@@ -1526,6 +1526,92 @@ class WarrantyClaimSupplierCreditRequest(BaseModel):
     note: str | None = Field(default=None, max_length=1000)
 
 
+class RepairOrderCreateRequest(BaseModel):
+    customer_id: UUID | None = None
+    serial_id: UUID | None = None
+    serial_number: str | None = Field(default=None, max_length=120)
+    imei: str | None = Field(default=None, max_length=40)
+    device_description: str = Field(min_length=1, max_length=180)
+    accessories: list[str] = Field(default_factory=list, max_length=50)
+    issue: str = Field(min_length=1, max_length=2000)
+    technician_id: UUID | None = None
+    promised_at: datetime | None = None
+
+
+class RepairOrderUpdateRequest(BaseModel):
+    device_description: str | None = Field(default=None, min_length=1, max_length=180)
+    accessories: list[str] | None = Field(default=None, max_length=50)
+    issue: str | None = Field(default=None, min_length=1, max_length=2000)
+    diagnosis: str | None = Field(default=None, max_length=4000)
+    technician_id: UUID | None = None
+    promised_at: datetime | None = None
+
+
+class RepairOrderActionRequest(BaseModel):
+    note: str | None = Field(default=None, max_length=1000)
+
+
+class RepairOrderLineCreateRequest(BaseModel):
+    kind: Literal["labour", "part", "fee"] = "labour"
+    description: str = Field(min_length=1, max_length=180)
+    quantity: Decimal = Field(default=Decimal("1"), gt=0, max_digits=12, decimal_places=3)
+    unit_price: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
+    # A part line must name a product so it can be drawn from stock later.
+    product_id: UUID | None = None
+    variant_id: UUID | None = None
+
+
+class RepairOrderLineRead(APIModel):
+    id: UUID
+    kind: str
+    description: str
+    quantity: Decimal
+    unit_price: Decimal
+    line_total: Decimal
+    product_id: UUID | None = None
+    variant_id: UUID | None = None
+    unit_cost: Decimal | None = None
+    stock_consumed: bool = False
+
+
+class RepairOrderEventRead(APIModel):
+    id: UUID
+    from_status: str | None = None
+    to_status: str
+    note: str | None = None
+    actor_id: UUID | None = None
+    created_at: datetime
+
+
+class RepairOrderRead(APIModel):
+    id: UUID
+    store_id: UUID
+    job_number: str
+    customer_id: UUID | None = None
+    customer_name: str | None = None
+    serial_id: UUID | None = None
+    serial_number: str | None = None
+    imei: str | None = None
+    device_description: str
+    accessories: list[str] = Field(default_factory=list)
+    issue: str
+    diagnosis: str | None = None
+    status: str
+    technician_id: UUID | None = None
+    quote_total: Decimal | None = None
+    approved_at: datetime | None = None
+    promised_at: datetime | None = None
+    order_id: UUID | None = None
+    warranty_claim_id: UUID | None = None
+    service_ticket_id: UUID | None = None
+    received_at: datetime
+    completed_at: datetime | None = None
+    collected_at: datetime | None = None
+    created_at: datetime
+    lines: list[RepairOrderLineRead] = Field(default_factory=list)
+    events: list[RepairOrderEventRead] = Field(default_factory=list)
+
+
 class WarrantyClaimEventRead(APIModel):
     id: UUID
     from_status: str | None = None

@@ -38,7 +38,7 @@ from app.main import app
 BUSINESS_PREFIXES = {
     "approval-policy", "approvals", "billing", "categories", "combos", "company",
     "customers", "dining", "exchange-rates", "expense-budgets", "expense-categories", "expenses", "held-orders", "inventory", "media",
-    "modifier-groups", "orders", "products", "purchases", "reports", "roles",
+    "modifier-groups", "orders", "products", "purchases", "repair-orders", "reports", "roles",
     "serial-photos", "serials", "settings", "shifts", "stores", "suppliers",
     "team", "tickets", "trade-ins", "warranty-claims", "workspace",
 }
@@ -326,6 +326,19 @@ EXPECTED: dict[tuple[str, str], tuple[str, ...]] = {
     ("POST", "/api/v1/warranty-claims/{claim_id}/decide"): ('roles:inventory_manager,manager,owner+perm:warranty.manage',),
     ("POST", "/api/v1/warranty-claims/{claim_id}/resolve"): ('roles:inventory_manager,manager,owner+perm:warranty.manage',),
     ("POST", "/api/v1/warranty-claims/{claim_id}/supplier-credit"): ('roles:inventory_manager,manager,owner+perm:warranty.manage',),
+    ("GET", "/api/v1/repair-orders"): (),
+    ("POST", "/api/v1/repair-orders"): ('roles:inventory_manager,manager,owner+perm:repairs.manage',),
+    ("GET", "/api/v1/repair-orders/{repair_order_id}"): (),
+    ("PATCH", "/api/v1/repair-orders/{repair_order_id}"): ('roles:inventory_manager,manager,owner+perm:repairs.manage',),
+    ("POST", "/api/v1/repair-orders/{repair_order_id}/lines"): ('roles:inventory_manager,manager,owner+perm:repairs.manage',),
+    ("DELETE", "/api/v1/repair-orders/{repair_order_id}/lines/{line_id}"): ('roles:inventory_manager,manager,owner+perm:repairs.manage',),
+    ("POST", "/api/v1/repair-orders/{repair_order_id}/quote"): ('roles:inventory_manager,manager,owner+perm:repairs.manage',),
+    ("POST", "/api/v1/repair-orders/{repair_order_id}/approve"): ('roles:manager,owner+perm:repairs.collect',),
+    ("POST", "/api/v1/repair-orders/{repair_order_id}/decline"): ('roles:manager,owner+perm:repairs.collect',),
+    ("POST", "/api/v1/repair-orders/{repair_order_id}/start"): ('roles:inventory_manager,manager,owner+perm:repairs.manage',),
+    ("POST", "/api/v1/repair-orders/{repair_order_id}/ready"): ('roles:inventory_manager,manager,owner+perm:repairs.manage',),
+    ("POST", "/api/v1/repair-orders/{repair_order_id}/collect"): ('roles:manager,owner+perm:repairs.collect',),
+    ("POST", "/api/v1/repair-orders/{repair_order_id}/cancel"): ('roles:inventory_manager,manager,owner+perm:repairs.manage',),
     ("POST", "/api/v1/workspace/sample-products/clear"): ('roles:inventory_manager,manager,owner+perm:catalog.manage',),
 }
 
