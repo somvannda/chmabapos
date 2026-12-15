@@ -1,0 +1,96 @@
+# Expenses and profit & loss
+
+Status: shipped — expense recording, recurring bills, approval, and the
+profit-and-loss report are available on the web POS.
+
+## Why expenses are separate from purchasing
+
+A purchase order buys **stock**, which is an asset. The cost only becomes a cost
+of doing business when the unit is sold, at which point it enters the statement
+as cost of goods sold. Recording a purchase order as an expense *and* counting
+its cost again at sale time would deduct the same money twice. The expense
+ledger therefore holds operating costs only: rent, wages, utilities, supplies,
+transport, marketing, repairs, bank fees, taxes and other sundries.
+
+The starter chart of accounts is seeded per company. "Stock purchases" is
+deliberately absent.
+
+## Data model
+
+| Table | Purpose |
+|-------|---------|
+| `expense_categories` | Company-wide chart of accounts. Archived, not deleted, once a category has history. |
+| `expenses` | One operating cost: `spent_on`, amount, tax included, payee, payment method, reference, note, optional receipt photo, status, recurrence, approval link. |
+
+`store_id` null means a **company-wide** cost (head-office rent, an accountant).
+A store view includes its own costs plus the company-wide ones. Amounts are
+recorded in the current store's currency; multi-currency consolidation is a
+later piece of work.
+
+## Statuses
+
+| Status | Counts in reports? | Meaning |
+|--------|--------------------|---------|
+| `draft` | No | Saved but unfinished. |
+| `pending` | No | Waiting for an approver. |
+| `posted` | Yes | Entered and final. |
+| `rejected` | No | An approver declined it; can be edited and resubmitted. |
+| `void` | No | Was posted, now reversed. Kept for the audit trail. |
+
+Editing a pending expense withdraws the approval request and returns it to a
+draft. A posted expense is corrected by voiding it and recording the
+replacement, so a closed month never changes underneath a report that was already
+read.
+
+## Approval
+
+`expense` is an action in the company approval policy (Settings → Approval
+policy). When the policy is enabled and the amount is over the threshold:
+
+* an owner (or an approver when maker-checker allows) posts immediately;
+* anyone else's expense is created as `pending` and an `approval_requests` row
+  points at it;
+* approving posts it, rejecting marks it `rejected`;
+* nothing reaches profit and loss until it is posted.
+
+## Recurring bills
+
+An expense can repeat weekly, monthly, quarterly or yearly. The API stores
+`next_due_on`; an in-process worker posts the next occurrence on its date and
+advances the schedule. A partial unique index on `(source_expense_id, spent_on)`
+makes the sweep idempotent. Voiding a recurring bill stops its schedule.
+
+## Profit and loss
+
+`GET /reports/profit-loss` (advanced reports + `expenses.view`):
+
+```
+gross sales (paid orders, net of discounts)
++ revenue of orders fully refunded in the window
+− refunds issued in the window
+= net revenue
+− cost of goods sold (frozen line cost, serial cost, then variant/product)
+= gross profit
+− posted operating expenses (store + company-wide)
+= net profit
+```
+
+Cost of goods uses the same precedence as `/reports/margin`; a test pins the two
+together so they cannot drift. A fully refunded order leaves the paid set and is
+added back to revenue, exactly as the sales summary already does, so it never
+subtracts twice.
+
+The report returns totals, margins, a breakdown by category / vendor / payment
+method, a day-or-month series (day for a window up to 62 days, month beyond), and
+the same figures for the immediately preceding period.
+
+## Useful reports built on this
+
+1. **Profit & loss** — the statement above, with the previous period alongside.
+2. **Expenses** — the register, with posted/pending/draft totals and filters.
+3. **Where the money went** — category share of spend, inside the P&L card.
+4. **Cash out** — payment-method split, useful beside the shift drawer.
+5. **Vendor spend** — top payees for the period (returned by the P&L endpoint).
+
+Budget vs actual, vendor bills due, and per-category allocation are natural next
+steps and are not implemented yet.

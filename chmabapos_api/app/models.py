@@ -1461,6 +1461,82 @@ class PurchaseOrder(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class ExpenseCategory(Base):
+    """A merchant-owned bucket for operating costs (rent, wages, utilities...).
+
+    Categories are company-wide rather than per-store: the same chart of
+    expense accounts is what a profit-and-loss statement groups by, and a
+    per-store copy would split one bill into several unrelated buckets.
+    """
+
+    __tablename__ = "expense_categories"
+    __table_args__ = (UniqueConstraint("company_id", "name", name="uq_expense_category_company_name"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("companies.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    # Archived rather than deleted once a category has history, so old expenses
+    # keep their label instead of becoming "Uncategorized" in past reports.
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Expense(Base):
+    """One operating cost, recorded against the month it belongs to.
+
+    ``amount`` is the gross amount actually paid and ``tax_amount`` is the tax
+    included in it, if the merchant tracked one. Only ``posted`` rows count in
+    the profit-and-loss statement: ``draft`` and ``pending`` are waiting to be
+    entered or approved, and ``rejected``/``void`` are kept for the audit trail.
+
+    A null ``store_id`` is a company-wide cost (head-office rent, an accountant)
+    and is included in every store's profit-and-loss view. A purchase order is
+    deliberately not an expense: stock is an asset until it is sold, at which
+    point its cost enters the statement as cost of goods sold. Counting both
+    would understate profit twice over.
+    """
+
+    __tablename__ = "expenses"
+    __table_args__ = (
+        Index("ix_expense_company_spent", "company_id", "spent_on"),
+        Index("ix_expense_store_status_spent", "store_id", "status", "spent_on"),
+        Index("ix_expense_recurring_due", "next_due_on", postgresql_where=text("next_due_on IS NOT NULL")),
+        # One generated occurrence per source and date. A worker that runs twice,
+        # or two API workers racing, cannot post the same rent twice.
+        Index("uq_expense_recurring_occurrence", "source_expense_id", "spent_on", unique=True, postgresql_where=text("source_expense_id IS NOT NULL")),
+        CheckConstraint("amount >= 0", name="ck_expense_amount_non_negative"),
+        CheckConstraint("tax_amount >= 0", name="ck_expense_tax_non_negative"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("companies.id", ondelete="CASCADE"), index=True)
+    store_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("stores.id", ondelete="SET NULL"), nullable=True)
+    category_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("expense_categories.id", ondelete="CASCADE"), index=True)
+    spent_on: Mapped[date] = mapped_column(Date, index=True)
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    tax_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0.00"))
+    currency_code: Mapped[str] = mapped_column(String(3), ForeignKey("currencies.code"))
+    payee: Mapped[str | None] = mapped_column(String(180), nullable=True)
+    payment_method: Mapped[str] = mapped_column(String(20), default="cash")
+    reference: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    note: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    receipt_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="posted", index=True)
+    approval_request_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("approval_requests.id", ondelete="SET NULL"), nullable=True)
+    # "monthly" here means "every month on the same day as spent_on". The worker
+    # clones a posted expense forward and advances next_due_on.
+    recurrence: Mapped[str] = mapped_column(String(20), default="none")
+    next_due_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    recurrence_end_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    source_expense_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("expenses.id", ondelete="SET NULL"), nullable=True)
+    created_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"))
+    approved_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    voided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
 class TenantAuditLog(Base):
     __tablename__ = "tenant_audit_logs"
     __table_args__ = (Index("ix_tenant_audit_company_created", "company_id", "created_at"),)

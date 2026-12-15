@@ -243,6 +243,11 @@ class Settings(BaseSettings):
     analytics_enabled: bool = True
     analytics_worker_enabled: bool = True
     analytics_worker_interval_seconds: int = 3600
+    # Recurring expense bills (rent, salaries) are cloned forward by a worker so
+    # the month's profit-and-loss statement is complete without a manual entry.
+    # The unique index on (source_expense_id, spent_on) makes a repeated run safe.
+    expense_recurring_worker_enabled: bool = True
+    expense_recurring_interval_seconds: int = 3600
     # Raw events are kept for diagnosis; only the rollups are long-lived.
     analytics_raw_retention_days: int = 90
     analytics_rollup_retention_days: int = 730

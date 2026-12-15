@@ -21,6 +21,7 @@ from app.services import health as health_service
 from app.services.mailing import release_scheduled_campaigns, run_mailing_drip, send_pending_emails
 from app.services.public_limits import client_key
 from app.services.reminders import run_reminder_job
+from app.services.expenses import run_recurring_expenses
 from app.services.support import check_rate_limit
 from app.services.quota_warnings import run_quota_warnings
 from app.services.store_chat import run_unanswered_alerts
@@ -115,6 +116,25 @@ async def _expire_reservations() -> None:
         except Exception:  # a bad batch must never kill the worker
             logger.exception("reservation expiry sweep failed")
         await asyncio.sleep(max(60, settings.reservation_expiry_interval_seconds))
+
+
+async def _post_recurring_expenses() -> None:
+    """Post each recurring bill once its date arrives.
+
+    Idempotent by the unique ``(source_expense_id, spent_on)`` index, so a short
+    interval only ever acts on what is actually due.
+    """
+    while True:
+        try:
+            async with SessionLocal() as db:
+                stats = await run_recurring_expenses(db)
+            if stats["created"]:
+                logger.info("recurring expenses posted: %s", stats)
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # a bad batch must never kill the worker
+            logger.exception("recurring expense sweep failed")
+        await asyncio.sleep(max(60, settings.expense_recurring_interval_seconds))
 
 
 async def _queue_chat_alerts() -> None:
@@ -343,6 +363,8 @@ async def lifespan(_: FastAPI):
             workers.append(asyncio.create_task(_expire_reservations()))
         if settings.chat_alert_worker_enabled:
             workers.append(asyncio.create_task(_queue_chat_alerts()))
+        if settings.expense_recurring_worker_enabled:
+            workers.append(asyncio.create_task(_post_recurring_expenses()))
         if settings.analytics_worker_enabled:
             workers.append(asyncio.create_task(_run_analytics_maintenance()))
     yield
