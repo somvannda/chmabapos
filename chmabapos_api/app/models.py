@@ -894,6 +894,9 @@ class RepairOrder(Base):
     approved_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     promised_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     order_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("orders.id", ondelete="SET NULL"), nullable=True)
+    # Unguessable link for the customer's status page; generated when the job
+    # exists and sent when the repair is ready.
+    public_token: Mapped[str | None] = mapped_column(String(64), nullable=True)
     warranty_claim_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("warranty_claims.id", ondelete="SET NULL"), nullable=True)
     service_ticket_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("serial_service_tickets.id", ondelete="SET NULL"), nullable=True)
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

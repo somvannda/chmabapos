@@ -37,6 +37,7 @@ RECEIPT_SOURCE = "receipt"
 REFUND_SOURCE = "refund_confirmation"
 ONLINE_ORDER_ACK_SOURCE = "online_order_ack"
 SERVICE_TICKET_SOURCE = "service_ticket"
+REPAIR_READY_SOURCE = "repair_ready"
 TRANSACTIONAL_SOURCES = frozenset(
     {
         SALE_ALERT_SOURCE,
@@ -44,6 +45,7 @@ TRANSACTIONAL_SOURCES = frozenset(
         REFUND_SOURCE,
         ONLINE_ORDER_ACK_SOURCE,
         SERVICE_TICKET_SOURCE,
+        REPAIR_READY_SOURCE,
         "store_note",
         "billing_receipt",
         "billing_failure",
@@ -433,6 +435,57 @@ async def queue_service_ticket_email(
             body_html=html,
             status="queued",
             source=SERVICE_TICKET_SOURCE,
+        )
+    )
+    return 1
+
+
+async def queue_repair_ready(
+    db: AsyncSession,
+    store: Store,
+    *,
+    recipient: str,
+    customer_name: str | None,
+    job_number: str,
+    device_description: str,
+    status_url: str,
+) -> int:
+    """Email the customer that their repair is ready for collection.
+
+    Gated on the paid ``email_receipts`` capability, like the receipt, and
+    deduped on the job so a retried status change cannot send it twice.
+    """
+    if not await _has_email_receipts(db, store.company_id):
+        return 0
+    greeting = f"Hi {escape(customer_name)}, " if customer_name else ""
+    rows = [
+        ["Repair", escape(job_number)],
+        ["Device", escape(device_description)],
+        ["Status", "Ready for collection"],
+    ]
+    body = (
+        f'<p style="margin:0 0 4px 0;">{greeting}the repair for your device at '
+        f"<strong>{escape(store.name)}</strong> is ready to collect.</p>"
+        + data_table(["", ""], rows, aligns=["left", "right"], show_header=False)
+        + f'<p style="margin:18px 0 0 0;"><a href="{escape(status_url)}">View the repair status</a></p>'
+    )
+    html = transactional_email(
+        heading="Your repair is ready",
+        preview=f"Repair {job_number} is ready at {store.name}.",
+        body=body,
+        badge="Repair",
+    )
+    recipient_email = recipient.strip().lower()
+    subject = f"Repair ready \u00b7 {store.name}"
+    if await _already_queued(db, REPAIR_READY_SOURCE, recipient_email, subject):
+        return 0
+    db.add(
+        EmailSend(
+            recipient_email=recipient_email,
+            subject=subject,
+            body_html=html,
+            status="queued",
+            source=REPAIR_READY_SOURCE,
         )
     )
     return 1

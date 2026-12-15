@@ -42,3 +42,14 @@ test("repairs: mounted, routed and reachable by the counter roles", () => {
   assert.match(roleViews, /repairs: "repairs\.view"/, "a custom role needs the repair permission");
   assert.match(routing, /repairs: "repairs"/, "the view must round-trip through the URL");
 });
+
+test("repairs: the customer status link is public and wired", () => {
+  const app = reading("../App.jsx");
+  const statusPage = reading("../features/repairStatus.jsx");
+  assert.match(apiSource, /publicRepairStatus:\s*\(repairToken\)/, "api.js must read the public repair status");
+  assert.match(routing, /parts\[0\] === "repair"/, "the /repair/<token> path must parse");
+  assert.match(app, /initialRoute\.kind === "repair" \? "repair"/, "the app must open the repair screen");
+  assert.match(app, /<RepairStatusPage token=/, "the app must render the status page");
+  assert.match(statusPage, /api\.publicRepairStatus\(token\)/, "the page must load the public status");
+  assert.match(statusPage, /Ready for collection/, "the page must show the collection step");
+});

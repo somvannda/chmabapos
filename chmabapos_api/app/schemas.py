@@ -2722,6 +2722,23 @@ class PublicOrderStatusRead(APIModel):
     created_at: datetime
 
 
+class RepairStatusRead(APIModel):
+    """What a customer may see about their own repair, keyed by the job token."""
+
+    store_name: str
+    store_phone: str | None = None
+    job_number: str
+    device_description: str
+    issue: str
+    status: str
+    quote_total: Decimal | None = None
+    currency_code: str
+    promised_at: datetime | None = None
+    received_at: datetime
+    completed_at: datetime | None = None
+    collected_at: datetime | None = None
+
+
 class PublicOrderItemRequest(BaseModel):
     product_id: UUID
     variant_id: UUID | None = None

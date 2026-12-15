@@ -2491,6 +2491,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/public/repairs/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Public Repair Status
+         * @description Follow a repair with its unguessable job token.
+         *
+         *     The token is the whole authorisation, so the response is narrow: device,
+         *     issue, status and dates - no customer details and no row ids.
+         */
+        get: operations["public_repair_status_api_v1_public_repairs__token__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/public/store/{company_slug}/{store_slug}/orders": {
         parameters: {
             query?: never;
@@ -16751,6 +16774,39 @@ export interface components {
             /** Promised At */
             promised_at?: string | null;
         };
+        /**
+         * RepairStatusRead
+         * @description What a customer may see about their own repair, keyed by the job token.
+         */
+        RepairStatusRead: {
+            /** Store Name */
+            store_name: string;
+            /** Store Phone */
+            store_phone?: string | null;
+            /** Job Number */
+            job_number: string;
+            /** Device Description */
+            device_description: string;
+            /** Issue */
+            issue: string;
+            /** Status */
+            status: string;
+            /** Quote Total */
+            quote_total?: string | null;
+            /** Currency Code */
+            currency_code: string;
+            /** Promised At */
+            promised_at?: string | null;
+            /**
+             * Received At
+             * Format: date-time
+             */
+            received_at: string;
+            /** Completed At */
+            completed_at?: string | null;
+            /** Collected At */
+            collected_at?: string | null;
+        };
         /** ReportSummary */
         ReportSummary: {
             /**
@@ -24587,6 +24643,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicOrderStatusRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    public_repair_status_api_v1_public_repairs__token__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepairStatusRead"];
                 };
             };
             /** @description Validation Error */
