@@ -14,11 +14,12 @@ const STATUS_META = {
   ready: { label: "Ready", tone: "green" },
   collected: { label: "Collected", tone: "neutral" },
   returned_to_stock: { label: "Back in stock", tone: "green" },
+  warranty: { label: "Warranty", tone: "blue" },
   declined: { label: "Declined", tone: "red" },
   cancelled: { label: "Cancelled", tone: "neutral" },
 };
 const ACTIVE_STATUSES = ["intake", "quoted", "approved", "in_progress", "ready"];
-const FILTERS = ["", "intake", "quoted", "in_progress", "ready", "collected", "returned_to_stock"];
+const FILTERS = ["", "intake", "quoted", "in_progress", "ready", "collected", "returned_to_stock", "warranty"];
 const FIELD = "h-9 rounded-lg border border-[#dfdfe8] bg-white px-2.5 text-xs outline-none focus:border-[#887bf3]";
 
 function StatusBadge({ status }) {
@@ -83,11 +84,12 @@ function NewRepairModal({ token, storeId, customers, onCreated, onClose, notify 
   </Modal>;
 }
 
-function RepairJobModal({ token, storeId, job, products, currency, defaultLabourId = "", onChanged, onClose, notify }) {
+function RepairJobModal({ token, storeId, job, products, currency, defaultLabourId = "", warrantyClaims = [], onChanged, onClose, notify }) {
   const [diagnosis, setDiagnosis] = useState(job.diagnosis || "");
   const [line, setLine] = useState({ kind: "labour", description: "", quantity: "1", unit_price: "", product_id: "" });
   const [collecting, setCollecting] = useState(false);
   const [collectMethod, setCollectMethod] = useState("cash");
+  const [warrantyClaimId, setWarrantyClaimId] = useState("");
   const [pendingInvoice, setPendingInvoice] = useState(null);
   const [labourId, setLabourId] = useState(defaultLabourId);
   const [serialNumber, setSerialNumber] = useState("");
@@ -97,6 +99,7 @@ function RepairJobModal({ token, storeId, job, products, currency, defaultLabour
   const [error, setError] = useState("");
   const linesEditable = ["intake", "quoted"].includes(job.status);
   const active = ACTIVE_STATUSES.includes(job.status);
+  const eligibleClaims = (warrantyClaims || []).filter((claim) => claim.serial_id && claim.serial_id === job.serial_id && ["open", "approved", "repaired"].includes(claim.status));
   const lineTotal = (job.lines || []).reduce((sum, item) => sum + Number(item.line_total || 0), 0);
   const total = job.quote_total != null ? Number(job.quote_total) : lineTotal;
   const selectedPart = products.find((product) => product.id === line.product_id);
@@ -166,11 +169,11 @@ function RepairJobModal({ token, storeId, job, products, currency, defaultLabour
       () => { setLine({ kind: "labour", description: "", quantity: "1", unit_price: "", product_id: "" }); setSerialNumber(""); },
     );
   };
-  const act = async (action, message) => {
+  const act = async (action, message, body = {}) => {
     setBusy(true);
     setError("");
     try {
-      const result = await api.repairOrderAction(token, storeId, job.id, action);
+      const result = await api.repairOrderAction(token, storeId, job.id, action, body);
       if (result?.status === "pending_approval") {
         // A high-value quote above the approval threshold waits for a manager;
         // the job stays quoted until the approval request is decided.
@@ -249,6 +252,13 @@ function RepairJobModal({ token, storeId, job, products, currency, defaultLabour
           </select>}
         </form>}
       </div>
+      {active && !job.shop_owned && eligibleClaims.length > 0 && <div className="flex flex-wrap items-center gap-2 rounded-xl border border-dashed border-[#ddd6fe] p-2">
+        <select value={warrantyClaimId} onChange={(event) => setWarrantyClaimId(event.target.value)} className={`${FIELD} min-w-[200px]`}>
+          <option value="">Warranty claim…</option>
+          {eligibleClaims.map((claim) => <option key={claim.id} value={claim.id}>{claim.claim_number} · {claim.issue}</option>)}
+        </select>
+        <Button variant="outline" onClick={() => act("warranty", "Repair closed as warranty work", { claim_id: warrantyClaimId })} disabled={busy || !warrantyClaimId}>Close as warranty</Button>
+      </div>}
       <div className="flex flex-wrap gap-2 border-t border-[#f0f0f3] pt-3">
         {job.status === "intake" && <Button onClick={() => act("quote", "Quote submitted")} disabled={busy || (job.lines || []).length === 0}>Submit quote</Button>}
         {job.status === "quoted" && <><Button onClick={() => act("approve", "Customer approved")} disabled={busy}><Check size={14} /> Approve</Button><Button variant="outline" onClick={() => act("decline", "Quote declined")} disabled={busy}>Decline</Button></>}
@@ -304,6 +314,7 @@ export function LiveRepairsView({ token, storeId, workspace, notify }) {
   const [creating, setCreating] = useState(false);
   const [products, setProducts] = useState([]);
   const [customers, setCustomers] = useState([]);
+  const [claims, setClaims] = useState([]);
 
   const load = async () => {
     setLoading(true);
@@ -318,9 +329,10 @@ export function LiveRepairsView({ token, storeId, workspace, notify }) {
   };
   const loadPickers = async () => {
     try {
-      const [productRows, customerRows] = await Promise.all([api.products(token, storeId, { limit: 500 }), api.customers(token, { limit: 500 })]);
+      const [productRows, customerRows, claimRows] = await Promise.all([api.products(token, storeId, { limit: 500 }), api.customers(token, { limit: 500 }), api.warrantyClaims(token, storeId).catch(() => [])]);
       setProducts(asList(productRows));
       setCustomers(asList(customerRows));
+      setClaims(asList(claimRows));
     } catch { /* the pickers simply stay empty */ }
   };
   useEffect(() => { load(); }, [token, storeId]);
@@ -377,6 +389,6 @@ export function LiveRepairsView({ token, storeId, workspace, notify }) {
     </div>
 
     {creating && <NewRepairModal token={token} storeId={storeId} customers={customers} notify={notify} onClose={() => setCreating(false)} onCreated={(job) => { setCreating(false); changed(job); }} />}
-    {selected && <RepairJobModal token={token} storeId={storeId} job={selected} products={products} currency={currency} defaultLabourId={defaultLabourId} notify={notify} onChanged={changed} onClose={() => setSelected(null)} />}
+    {selected && <RepairJobModal token={token} storeId={storeId} job={selected} products={products} currency={currency} defaultLabourId={defaultLabourId} warrantyClaims={claims} notify={notify} onChanged={changed} onClose={() => setSelected(null)} />}
   </div>;
 }

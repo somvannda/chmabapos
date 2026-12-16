@@ -292,6 +292,7 @@ from app.schemas import (
     RepairOrderActionRequest,
     RepairOrderCollectRequest,
     RepairOrderCreateRequest,
+    RepairOrderWarrantyRequest,
     RepairOrderEventRead,
     RepairOrderLineCreateRequest,
     RepairOrderLineRead,
@@ -6109,6 +6110,52 @@ async def decline_repair_order(repair_order_id: UUID, payload: RepairOrderAction
     order = await _load_repair_order(db, repair_order_id, context.store.id, for_update=True)
     await _repair_transition(db, order, from_statuses=("quoted",), to_status="declined", note=(payload.note if payload else None) or "Customer declined the quote", actor_id=context.user.id, detail="decline the quote")
     await _expire_repair_quote_requests(db, membership.company_id, order.id, "Quote declined")
+    await db.commit()
+    return await _repair_read(db, repair_order_id, context.store.id)
+
+
+@router.post("/repair-orders/{repair_order_id}/warranty", response_model=RepairOrderRead, tags=["repairs"])
+async def close_repair_order_as_warranty(repair_order_id: UUID, payload: RepairOrderWarrantyRequest, context: StoreContext = Depends(get_store_context), membership: Membership = repair_manage_roles, db: AsyncSession = Depends(get_db)) -> RepairOrderRead:
+    """Close an open repair as warranty work and link the customer's claim.
+
+    No invoice is created: any parts held for the job go back to the shelf and
+    the warranty claim's own resolution/cost rules carry the expense. The claim
+    itself is not decided or resolved here; it stays at its current status.
+    """
+    order = await _load_repair_order(db, repair_order_id, context.store.id, for_update=True)
+    if order.status not in _REPAIR_ACTIVE_STATUSES:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Only an open repair can be closed as warranty work")
+    if order.shop_owned:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="A shop-owned unit cannot be linked to a warranty claim")
+    if order.order_id:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This repair is already linked to an invoice")
+    claim = (await db.execute(select(WarrantyClaim).where(WarrantyClaim.id == payload.claim_id, WarrantyClaim.company_id == membership.company_id).with_for_update())).scalar_one_or_none()
+    if claim is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Warranty claim not found")
+    if claim.store_id != context.store.id:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="That warranty claim belongs to another store")
+    claim_serial = await db.get(ProductSerial, claim.serial_id)
+    if claim_serial is None:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="The claimed unit no longer exists")
+    if order.serial_id is None:
+        if order.serial_number and order.serial_number == claim_serial.serial_number:
+            order.serial_id = claim.serial_id
+        else:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Link the repair job to the claimed unit's serial first")
+    elif order.serial_id != claim.serial_id:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="That warranty claim is for a different unit")
+    if claim.status not in ("open", "approved", "repaired"):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"A {claim.status} warranty claim cannot take a repair job")
+    already_linked = await db.scalar(select(RepairOrder.id).where(RepairOrder.company_id == membership.company_id, RepairOrder.warranty_claim_id == claim.id, RepairOrder.id != order.id).limit(1))
+    if already_linked:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="That warranty claim is already linked to another repair job")
+    await _release_repair_parts(db, order, context.store.id, context.user.id, reason="repair_order_warranty")
+    await _expire_repair_quote_requests(db, membership.company_id, order.id, "Closed as warranty work")
+    note = (payload.note or "").strip() or f"Warranty work · {claim.claim_number}"
+    await _repair_transition(db, order, from_statuses=_REPAIR_ACTIVE_STATUSES, to_status="warranty", note=note, actor_id=context.user.id, detail="close the repair as warranty work")
+    order.warranty_claim_id = claim.id
+    if order.completed_at is None:
+        order.completed_at = utcnow()
     await db.commit()
     return await _repair_read(db, repair_order_id, context.store.id)
 

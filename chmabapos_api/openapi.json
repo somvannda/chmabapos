@@ -7038,6 +7038,82 @@
         }
       }
     },
+    "/api/v1/repair-orders/{repair_order_id}/warranty": {
+      "post": {
+        "tags": [
+          "repairs"
+        ],
+        "summary": "Close Repair Order As Warranty",
+        "description": "Close an open repair as warranty work and link the customer's claim.\n\nNo invoice is created: any parts held for the job go back to the shelf and\nthe warranty claim's own resolution/cost rules carry the expense. The claim\nitself is not decided or resolved here; it stays at its current status.",
+        "operationId": "close_repair_order_as_warranty_api_v1_repair_orders__repair_order_id__warranty_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "repair_order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Repair Order Id"
+            }
+          },
+          {
+            "name": "X-Store-ID",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Store-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RepairOrderWarrantyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepairOrderRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/repair-orders/{repair_order_id}/start": {
       "post": {
         "tags": [
@@ -52211,6 +52287,33 @@
         },
         "type": "object",
         "title": "RepairOrderUpdateRequest"
+      },
+      "RepairOrderWarrantyRequest": {
+        "properties": {
+          "claim_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Claim Id"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "claim_id"
+        ],
+        "title": "RepairOrderWarrantyRequest",
+        "description": "Close an open repair as warranty work by linking the customer's claim."
       },
       "RepairStatusRead": {
         "properties": {

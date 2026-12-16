@@ -86,6 +86,7 @@ func repairStatusLabel(_ status: String) -> String {
     case "ready": return "Ready"
     case "collected": return "Collected"
     case "returned_to_stock": return "Back in stock"
+    case "warranty": return "Warranty"
     case "declined": return "Declined"
     case "cancelled": return "Cancelled"
     default: return status.capitalized

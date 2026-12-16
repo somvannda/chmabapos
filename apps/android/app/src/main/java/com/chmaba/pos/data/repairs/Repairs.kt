@@ -108,6 +108,7 @@ fun repairStatusLabel(status: String): String = when (status) {
     "ready" -> "Ready"
     "collected" -> "Collected"
     "returned_to_stock" -> "Back in stock"
+    "warranty" -> "Warranty"
     "declined" -> "Declined"
     "cancelled" -> "Cancelled"
     else -> status.replaceFirstChar { it.uppercase() }

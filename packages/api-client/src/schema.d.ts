@@ -2034,6 +2034,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/repair-orders/{repair_order_id}/warranty": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Close Repair Order As Warranty
+         * @description Close an open repair as warranty work and link the customer's claim.
+         *
+         *     No invoice is created: any parts held for the job go back to the shelf and
+         *     the warranty claim's own resolution/cost rules carry the expense. The claim
+         *     itself is not decided or resolved here; it stays at its current status.
+         */
+        post: operations["close_repair_order_as_warranty_api_v1_repair_orders__repair_order_id__warranty_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/repair-orders/{repair_order_id}/start": {
         parameters: {
             query?: never;
@@ -17281,6 +17305,19 @@ export interface components {
             promised_at?: string | null;
         };
         /**
+         * RepairOrderWarrantyRequest
+         * @description Close an open repair as warranty work by linking the customer's claim.
+         */
+        RepairOrderWarrantyRequest: {
+            /**
+             * Claim Id
+             * Format: uuid
+             */
+            claim_id: string;
+            /** Note */
+            note?: string | null;
+        };
+        /**
          * RepairStatusRead
          * @description What a customer may see about their own repair, keyed by the job token.
          */
@@ -24546,6 +24583,43 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": components["schemas"]["RepairOrderActionRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepairOrderRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    close_repair_order_as_warranty_api_v1_repair_orders__repair_order_id__warranty_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Store-ID"?: string | null;
+            };
+            path: {
+                repair_order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RepairOrderWarrantyRequest"];
             };
         };
         responses: {
