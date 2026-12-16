@@ -6176,6 +6176,21 @@ async def collect_repair_order(repair_order_id: UUID, payload: RepairOrderCollec
     order = await _load_repair_order(db, repair_order_id, context.store.id, for_update=True)
     if order.status != "ready":
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Only a ready repair can be collected")
+    if order.order_id:
+        linked_invoice = await db.get(Order, order.order_id)
+        if linked_invoice is not None:
+            if linked_invoice.status == "payment_pending":
+                raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Invoice {linked_invoice.order_number} is awaiting payment; cancel it in Orders to collect another way")
+            if linked_invoice.status == "paid":
+                # The payment settled without the job being flipped (e.g. linked late).
+                order.collected_at = linked_invoice.paid_at or utcnow()
+                order.status = "collected"
+                for line in order.lines:
+                    if line.kind == "part":
+                        line.stock_consumed = True
+                _repair_event(db, order, "ready", "collected", f"Collected \u00b7 invoice {linked_invoice.order_number}", context.user.id)
+                await db.commit()
+                return await _repair_read(db, repair_order_id, context.store.id)
     if not order.lines:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="The repair has no lines to invoice")
     preferences = dict(context.store.preferences or {})
@@ -6234,19 +6249,24 @@ async def collect_repair_order(repair_order_id: UUID, payload: RepairOrderCollec
         _sales=membership,
         db=db,
     )
-    if not isinstance(invoice, OrderRead) or invoice.status != "paid":
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="The repair invoice did not settle at the counter")
+    if not isinstance(invoice, OrderRead):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="The repair invoice could not be created")
     # create_order commits its own transaction, so reload the job before linking.
     order = await _load_repair_order(db, repair_order_id, context.store.id, for_update=True)
     if order.status != "ready":
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This repair was already collected")
     order.order_id = invoice.id
-    order.collected_at = utcnow()
-    order.status = "collected"
-    for line in order.lines:
-        if line.kind == "part":
-            line.stock_consumed = True
-    _repair_event(db, order, "ready", "collected", (payload.note if payload else None) or f"Collected · invoice {invoice.order_number}", context.user.id)
+    if invoice.status == "paid":
+        order.collected_at = utcnow()
+        order.status = "collected"
+        for line in order.lines:
+            if line.kind == "part":
+                line.stock_consumed = True
+        _repair_event(db, order, "ready", "collected", (payload.note if payload else None) or f"Collected · invoice {invoice.order_number}", context.user.id)
+    else:
+        # Asynchronous payment (KHQR): the invoice is linked now and complete_order
+        # marks the job collected the moment the payment settles.
+        _repair_event(db, order, "ready", "ready", (payload.note if payload else None) or f"QR payment requested · invoice {invoice.order_number}", context.user.id)
     await db.commit()
     return await _repair_read(db, repair_order_id, context.store.id)
 
@@ -6254,6 +6274,10 @@ async def collect_repair_order(repair_order_id: UUID, payload: RepairOrderCollec
 @router.post("/repair-orders/{repair_order_id}/cancel", response_model=RepairOrderRead, tags=["repairs"])
 async def cancel_repair_order(repair_order_id: UUID, payload: RepairOrderActionRequest | None = None, context: StoreContext = Depends(get_store_context), membership: Membership = repair_manage_roles, db: AsyncSession = Depends(get_db)) -> RepairOrderRead:
     order = await _load_repair_order(db, repair_order_id, context.store.id, for_update=True)
+    if order.order_id:
+        linked_invoice = await db.get(Order, order.order_id)
+        if linked_invoice is not None and linked_invoice.status == "payment_pending":
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Invoice {linked_invoice.order_number} is awaiting payment; cancel it in Orders before cancelling this repair")
     await _release_repair_parts(db, order, context.store.id, context.user.id, reason="repair_order_cancelled")
     await _repair_transition(db, order, from_statuses=_REPAIR_ACTIVE_STATUSES, to_status="cancelled", note=(payload.note if payload else None) or "Job cancelled", actor_id=context.user.id, detail="cancel the repair")
     await db.commit()

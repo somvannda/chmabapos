@@ -51187,7 +51187,8 @@
             "enum": [
               "cash",
               "card",
-              "bank"
+              "bank",
+              "khqr"
             ],
             "title": "Payment Method",
             "default": "cash"

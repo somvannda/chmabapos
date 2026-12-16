@@ -16943,7 +16943,7 @@ export interface components {
              * @default cash
              * @enum {string}
              */
-            payment_method: "cash" | "card" | "bank";
+            payment_method: "cash" | "card" | "bank" | "khqr";
             /** Note */
             note?: string | null;
         };
