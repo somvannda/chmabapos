@@ -1675,6 +1675,50 @@ class ExpenseBudget(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
 
+class SupplierBill(Base):
+    """A supplier invoice owed by the store, and its due date.
+
+    A bill is a payable, not an expense: recording it does not touch profit and
+    loss. Paying it creates exactly one posted expense (linked through
+    ``expense_id``), dated on ``paid_on``, so the cost reaches profit and loss and
+    the cash-flow statement on the day it was actually paid. Unpaid bills are
+    commitments shown in the bills-due report; deleting a paid bill is refused,
+    and the unique index stops one bill producing two expenses.
+    """
+
+    __tablename__ = "supplier_bills"
+    __table_args__ = (
+        Index("ix_supplier_bill_company_due", "company_id", "due_on"),
+        Index("ix_supplier_bill_store_status_due", "store_id", "status", "due_on"),
+        Index("uq_supplier_bill_expense", "expense_id", unique=True, postgresql_where=text("expense_id IS NOT NULL")),
+        CheckConstraint("amount >= 0", name="ck_supplier_bill_amount_non_negative"),
+        CheckConstraint("tax_amount >= 0", name="ck_supplier_bill_tax_non_negative"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("companies.id", ondelete="CASCADE"), index=True)
+    store_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("stores.id", ondelete="CASCADE"), index=True)
+    supplier_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("suppliers.id", ondelete="SET NULL"), nullable=True, index=True)
+    # Snapshot of the vendor name, so a renamed or deleted supplier does not
+    # rewrite an old invoice or its eventual expense row.
+    vendor_name: Mapped[str] = mapped_column(String(180))
+    category_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("expense_categories.id", ondelete="CASCADE"), index=True)
+    invoice_number: Mapped[str] = mapped_column(String(80))
+    issued_on: Mapped[date] = mapped_column(Date)
+    due_on: Mapped[date] = mapped_column(Date)
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    tax_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0.00"))
+    currency_code: Mapped[str] = mapped_column(String(3), ForeignKey("currencies.code"))
+    status: Mapped[str] = mapped_column(String(20), default="open", index=True)
+    paid_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    payment_method: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    expense_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("expenses.id", ondelete="SET NULL"), nullable=True)
+    notes: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    created_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
 class TenantAuditLog(Base):
     __tablename__ = "tenant_audit_logs"
     __table_args__ = (Index("ix_tenant_audit_company_created", "company_id", "created_at"),)
