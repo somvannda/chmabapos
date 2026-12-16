@@ -161,8 +161,9 @@ path. Only open bills can be edited, voided or paid.
 61-90, 90+ days) and a per-vendor summary. `GET /supplier-bills` lists all
 statuses for the store, filterable by status and vendor/invoice search.
 
-The web page is **Bills** in the workspace sidebar, owner/manager only. Mobile
-clients do not have a bills screen yet.
+The web page is **Bills** in the workspace sidebar, owner/manager only, and both
+Android and iOS expose the same Bills destination: aging summary, status tabs,
+record/edit/void and a pay dialog that explains the accrual replacement.
 
 ## Profit and loss
 
@@ -249,9 +250,9 @@ them as **P&L CSV** in Reports and **Export** on the Expenses page.
   the P&L, cash flow and consolidated cards in Reports.
 - **Android** — Expenses destination under More → Business: period and status
   filters, summary tiles, add/edit drafts, post, void, delete, recurring bills,
-  a read-only budget-vs-actual card for the current month, and the P&L and cash
-  flow cards on Reports.
-- **iOS** — the same destination and the same read-only budget, P&L and cash flow
-  cards. Editing/adding uses a sheet form with the same statuses and recurrence
-  choices. Receipt photo upload, category management and budget planning remain
+  a read-only budget-vs-actual card for the current month, the P&L and cash
+  flow cards on Reports, and the Bills destination (aging, record/edit/void,
+  pay).
+- **iOS** — the same destinations and read-only budget, P&L and cash flow cards,
+  plus Bills with the same list, aging, forms and pay dialog. Receipt photo upload, category management and budget planning remain
   web-only for now.
