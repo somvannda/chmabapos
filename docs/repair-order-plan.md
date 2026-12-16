@@ -183,8 +183,13 @@ line stay the single source of truth.
   serialised unit), so neither the till nor another repair can take it while the
   work is open. Collecting releases the hold just before the invoice draws the
   part itself; cancelling releases it back to the shelf.
-- Cash, card and bank collection settle immediately; QR remains a point-of-sale
-  flow.
+- Cash, card and bank collection settle immediately. **KHQR** collection creates a
+  payment-pending invoice, links it and leaves the job `ready`; the job becomes
+  `collected` when the payment settles (webhook or payment recheck). Collecting
+  again while that invoice is pending, or cancelling the job, is refused until
+  the pending invoice is cancelled in Orders; cancelling it lets the job be
+  collected another way. The web drawer shows the payment QR and polls the
+  linked invoice; mobile collection stays cash/card/bank for now.
 
 ## 7. API
 

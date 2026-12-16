@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Check, Plus, RefreshCw, Trash2, Wrench } from "lucide-react";
+import { QRCodeSVG } from "qrcode.react";
 import { api } from "../api";
 import { formatDate, formatDateTime } from "../lib/dateFormat";
 import { Badge, Button, Field, Modal, formatCurrencyAmount } from "../components/ui";
@@ -86,6 +87,7 @@ function RepairJobModal({ token, storeId, job, products, currency, defaultLabour
   const [line, setLine] = useState({ kind: "labour", description: "", quantity: "1", unit_price: "", product_id: "" });
   const [collecting, setCollecting] = useState(false);
   const [collectMethod, setCollectMethod] = useState("cash");
+  const [pendingInvoice, setPendingInvoice] = useState(null);
   const [labourId, setLabourId] = useState(defaultLabourId);
   const [serialNumber, setSerialNumber] = useState("");
   const [serialOptions, setSerialOptions] = useState([]);
@@ -108,6 +110,26 @@ function RepairJobModal({ token, storeId, job, products, currency, defaultLabour
       .finally(() => { if (active) setSerialsLoading(false); });
     return () => { active = false; };
   }, [needsSerial, line.product_id, token, storeId]);
+  const awaitingQr = job.status === "ready" && Boolean(job.order_id);
+  const qrValue = ((pendingInvoice?.payments || []).map((payment) => payment.qr_string).find(Boolean)) || "";
+  useEffect(() => {
+    if (!awaitingQr) { setPendingInvoice(null); return undefined; }
+    let active = true;
+    const refresh = async () => {
+      try {
+        const invoice = await api.order(token, storeId, job.order_id);
+        if (!active) return;
+        setPendingInvoice(invoice);
+        if (invoice.status === "paid") {
+          const next = await api.repairOrder(token, storeId, job.id);
+          if (active) onChanged(next);
+        }
+      } catch { /* keep the panel as it is */ }
+    };
+    refresh();
+    const timer = setInterval(refresh, 4000);
+    return () => { active = false; clearInterval(timer); };
+  }, [awaitingQr, job.id, job.order_id, token, storeId]);
 
   const run = async (fn, message, after) => {
     setBusy(true);
@@ -210,7 +232,7 @@ function RepairJobModal({ token, storeId, job, products, currency, defaultLabour
         {job.status === "quoted" && <><Button onClick={() => act("approve", "Customer approved")} disabled={busy}><Check size={14} /> Approve</Button><Button variant="outline" onClick={() => act("decline", "Quote declined")} disabled={busy}>Decline</Button></>}
         {job.status === "approved" && <Button onClick={() => act("start", "Repair started")} disabled={busy}>Start repair</Button>}
         {job.status === "in_progress" && <Button onClick={() => act("ready", "Repair marked ready")} disabled={busy}>Mark ready</Button>}
-        {job.status === "ready" && (collecting ? <div className="flex w-full flex-wrap items-center gap-2 rounded-xl border border-dashed border-[#dcd9fb] p-2">
+        {job.status === "ready" && !awaitingQr && (collecting ? <div className="flex w-full flex-wrap items-center gap-2 rounded-xl border border-dashed border-[#dcd9fb] p-2">
           <select value={labourId} onChange={(event) => setLabourId(event.target.value)} className={`${FIELD} min-w-[180px]`}>
             <option value="">Repair labour product…</option>
             {products.filter((product) => product.track_inventory === false).map((product) => <option key={product.id} value={product.id}>{product.name}</option>)}
@@ -219,10 +241,19 @@ function RepairJobModal({ token, storeId, job, products, currency, defaultLabour
             <option value="cash">Cash</option>
             <option value="card">Card</option>
             <option value="bank">Bank transfer</option>
+            <option value="khqr">KHQR</option>
           </select>
-          <Button onClick={() => run(() => api.repairOrderAction(token, storeId, job.id, "collect", { labour_product_id: labourId || null, payment_method: collectMethod }), "Repair collected")} disabled={busy}>Confirm collection</Button>
+          <Button onClick={() => run(() => api.repairOrderAction(token, storeId, job.id, "collect", { labour_product_id: labourId || null, payment_method: collectMethod }), collectMethod === "khqr" ? "QR payment requested" : "Repair collected", () => setCollecting(false))} disabled={busy}>Confirm collection</Button>
           <Button variant="outline" onClick={() => setCollecting(false)}>Cancel</Button>
         </div> : <Button onClick={() => setCollecting(true)} disabled={busy}>Collect payment</Button>)}
+        {awaitingQr && <div className="w-full rounded-xl border border-dashed border-[#dcd9fb] bg-[#faf9ff] p-3">
+          <div className="flex items-center justify-between gap-2">
+            <p className="font-extrabold text-[#34353d]">Awaiting KHQR payment</p>
+            <p className="font-extrabold text-[#303139]">{pendingInvoice ? formatCurrencyAmount(Number(pendingInvoice.total || 0), currency) : "\u2026"}</p>
+          </div>
+          {qrValue ? <div className="mt-3 flex flex-col items-center gap-2"><QRCodeSVG value={qrValue} size={168} /><p className="text-center text-[10px] text-[#92939d]">Scan to pay invoice {pendingInvoice?.order_number}. This job is collected automatically once the payment settles.</p></div> : <p className="mt-2 text-[10px] text-[#92939d]">Preparing the payment QR for invoice {pendingInvoice?.order_number || "\u2026"}\u2026</p>}
+          <p className="mt-2 text-[10px] text-[#92939d]">To take payment another way, cancel invoice {pendingInvoice?.order_number || "this invoice"} from Orders first.</p>
+        </div>}
         {active && <Button variant="outline" onClick={() => act("cancel", "Job cancelled")} disabled={busy}>Cancel job</Button>}
         <Button variant="outline" className="ml-auto" onClick={onClose}>Close</Button>
       </div>

@@ -40,6 +40,13 @@ test("repairs: serialised parts pick and send a unit serial", () => {
   assert.match(repairs, /item\.serial_number/, "a line must show its serial");
 });
 
+test("repairs: KHQR collection shows a QR and waits for settlement", () => {
+  assert.match(repairs, /import \{ QRCodeSVG \} from "qrcode\.react"/, "the pending QR must render");
+  assert.match(repairs, /<option value="khqr">KHQR<\/option>/, "KHQR must be offered at collection");
+  assert.match(repairs, /awaitingQr/, "a pending QR invoice keeps the panel open");
+  assert.match(repairs, /api\.order\(token, storeId, job\.order_id\)/, "the linked invoice must be polled");
+});
+
 test("repairs: mounted, routed and reachable by the counter roles", () => {
   assert.match(workspace, /import \{ LiveRepairsView \} from "\.\/repairs"/, "the workspace must import the view");
   assert.match(workspace, /repairs: <LiveRepairsView/, "the view must be mounted");

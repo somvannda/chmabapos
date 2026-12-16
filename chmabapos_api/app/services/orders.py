@@ -14,7 +14,7 @@ from sqlalchemy.orm import selectinload
 from app.analytics import emit
 from app.billing import grace_deadline, load_entitlement
 from app.timeutil import add_months
-from app.models import Company, Customer, ExchangeRate, InventoryBalance, Order, OrderItem, Payment, Plan, Product, ProductBatch, ProductSerial, ProductVariant, StockMovement, Store, Subscription, VariantInventoryBalance
+from app.models import Company, Customer, ExchangeRate, InventoryBalance, Order, OrderItem, Payment, Plan, Product, ProductBatch, ProductSerial, ProductVariant, RepairOrder, RepairOrderEvent, StockMovement, Store, Subscription, VariantInventoryBalance
 from app.services.activity import record_activity
 from app.services.pricing import cycle_months
 from app.services.sale_emails import queue_sale_emails
@@ -626,6 +626,16 @@ async def complete_order(db: AsyncSession, order_id: UUID, approved_at: datetime
     # The drawer reconciles against when the sale was keyed in, not the business
     # date it may have been backdated to.
     order.recorded_at = order.recorded_at or datetime.now(timezone.utc)
+    # A repair whose invoice is paid asynchronously (KHQR) becomes collected here,
+    # whenever the webhook or payment recheck settles the linked sale.
+    repair = (await db.execute(select(RepairOrder).where(RepairOrder.order_id == order.id, RepairOrder.status == "ready").with_for_update())).scalar_one_or_none()
+    if repair is not None:
+        repair.status = "collected"
+        repair.collected_at = completed_at
+        for repair_line in repair.lines:
+            if repair_line.kind == "part":
+                repair_line.stock_consumed = True
+        db.add(RepairOrderEvent(repair_order_id=repair.id, from_status="ready", to_status="collected", note=f"Collected · invoice {order.order_number}", actor_id=order.created_by))
     # The single authoritative transition to paid, whichever path settled the
     # sale (till checkout, KHQR webhook/reconcile, manual mark-paid, reservation
     # collection). emit() adds the row to this transaction and never raises, so

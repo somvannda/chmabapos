@@ -1557,7 +1557,7 @@ class RepairOrderCollectRequest(BaseModel):
     # The non-inventory product that bills labour/fee lines. Remembered on the
     # store after the first collection.
     labour_product_id: UUID | None = None
-    payment_method: Literal["cash", "card", "bank"] = "cash"
+    payment_method: Literal["cash", "card", "bank", "khqr"] = "cash"
     note: str | None = Field(default=None, max_length=1000)
 
 
