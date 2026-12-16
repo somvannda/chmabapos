@@ -142,16 +142,19 @@ configured is refused with a clear error rather than silently treated as 1:1.
 
 ## Vendor bills
 
-`supplier_bills` tracks a supplier invoice and its due date without touching the
-expense ledger. A bill is a payable, not an expense: recording it does not change
-profit and loss.
+`supplier_bills` tracks a supplier invoice and its due date. A bill is a payable:
+an open bill issued inside a P&L window is **accrued** as a separate "unpaid
+bills" deduction, so the cost lands in the period it belongs to even before it is
+paid.
 
 Paying a bill (`POST /supplier-bills/{id}/pay`) creates one posted expense with the
-bill's category, tax and vendor, dated on `paid_on` and carrying the payment
-method, then links it through `expense_id`. A partial unique index on
-`expense_id` makes paying twice impossible, and a paid bill cannot be edited or
-voided; voiding an expense is the ledger's correction path. Only open bills can be
-edited, voided or paid.
+bill's category, tax and vendor, dated on the bill's `issued_on` (not the payment
+date), then links it through `expense_id`. The posted expense replaces the
+accrual in that period, so the cost is counted once; the expense's entry time is
+the payment day, so the cash-flow statement sees the cash leave on `paid_on`. A
+partial unique index on `expense_id` makes paying twice impossible, and a paid
+bill cannot be edited or voided; voiding an expense is the ledger's correction
+path. Only open bills can be edited, voided or paid.
 
 `GET /reports/bills-due?as_of_date&horizon_days` returns the open bills, totals
 (open, overdue, due within the horizon), aging buckets (Current, 1-30, 31-60,
@@ -177,6 +180,7 @@ gross sales (paid orders, net of discounts)
 − stock written off (scrapped units at basis, downward stock adjustments)
 = contribution
 − posted operating expenses (store + company-wide)
+− unpaid supplier bills accrued (open bills issued in the window)
 = net profit
 ```
 
@@ -202,7 +206,8 @@ capitalise into `refurb_cost`, so its resale's cost of goods is the repair only.
 
 The report returns totals, margins, a breakdown by category / vendor / payment
 method, a day-or-month series (day for a window up to 62 days, month beyond), and
-the same figures for the immediately preceding period.
+the same figures for the immediately preceding period. The series and previous
+period carry the accrued-bill line the same way.
 
 ## Useful reports built on this
 
@@ -212,8 +217,7 @@ the same figures for the immediately preceding period.
 4. **Where the money went** — category share of spend, inside the P&L card.
 5. **Cash flow** — cash in, cash out and net cash by day, with the four components.
 6. **Vendor spend** — top payees for the period (returned by the P&L endpoint).
-
-6. **Bills due** — open vendor invoices by aging bucket and vendor.
+7. **Bills due** — open vendor invoices by aging bucket and vendor.
 
 Consolidated multi-store exports and a mobile bills screen are natural next steps
 and are not implemented yet.
