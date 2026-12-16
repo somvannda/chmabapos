@@ -62,6 +62,7 @@ import com.chmaba.pos.ui.screens.pos.POSScreen
 import com.chmaba.pos.ui.screens.products.ProductEditorScreen
 import com.chmaba.pos.ui.screens.products.ProductsScreen
 import com.chmaba.pos.ui.screens.purchasing.PurchasingScreen
+import com.chmaba.pos.ui.screens.bills.BillsScreen
 import com.chmaba.pos.ui.screens.expenses.ExpensesScreen
 import com.chmaba.pos.ui.screens.repairs.RepairsScreen
 import com.chmaba.pos.ui.screens.reports.ReportsScreen
@@ -79,7 +80,7 @@ private val ShellBg = Color(0xFFF7F7FA)
 private val RowDivider = Color(0xFFF2F2F5)
 
 /** Destinations reachable from the More tab (the web sidebar's other pages). */
-enum class MoreDest { Products, Categories, Customers, Inventory, Purchasing, Suppliers, Repairs, Expenses, Reports, Team, Activity, Billing, Settings, StoreDetails, Help }
+enum class MoreDest { Products, Categories, Customers, Inventory, Purchasing, Suppliers, Repairs, Expenses, Bills, Reports, Team, Activity, Billing, Settings, StoreDetails, Help }
 
 private val NAV_ITEMS = listOf(
     BottomNavItem(NavTab.Home, ChmabaIcons.Home, "Home"),
@@ -479,6 +480,8 @@ fun MainShell(
                             }
 
                             dest == MoreDest.Expenses -> ExpensesScreen()
+
+                            dest == MoreDest.Bills -> BillsScreen()
                             dest == MoreDest.Repairs -> RepairsScreen()
 
                             dest == MoreDest.Reports -> ReportsScreen(
@@ -707,6 +710,7 @@ private fun MoreScreen(onOpen: (MoreDest) -> Unit) {
         ),
         "Business" to listOf(
             MoreRow("Expenses", "Rent, wages and costs", ChmabaIcons.Wallet, MoreDest.Expenses),
+            MoreRow("Bills", "Vendor invoices and due dates", ChmabaIcons.Receipt, MoreDest.Bills),
             MoreRow("Reports", "Sales, margin, breakdowns", ChmabaIcons.BarChart, MoreDest.Reports),
             MoreRow("Team", "Members and their roles", ChmabaIcons.UserPlus, MoreDest.Team),
             MoreRow("Activity", "Everything your team changed", ChmabaIcons.Clock, MoreDest.Activity),
@@ -835,6 +839,7 @@ private fun DrawerContent(
         ),
         "Business" to listOf(
             DrawerEntry("Expenses", ChmabaIcons.Wallet, dest = MoreDest.Expenses),
+            DrawerEntry("Bills", ChmabaIcons.Receipt, dest = MoreDest.Bills),
             DrawerEntry("Reports", ChmabaIcons.BarChart, dest = MoreDest.Reports),
             DrawerEntry("Team", ChmabaIcons.UserPlus, dest = MoreDest.Team),
             DrawerEntry("Activity", ChmabaIcons.Clock, dest = MoreDest.Activity),

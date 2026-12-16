@@ -1,0 +1,10 @@
+{
+  "vendor_name": "Paper Co",
+  "category_id": "cat-1",
+  "invoice_number": "INV-9",
+  "issued_on": "2026-12-01",
+  "due_on": "2026-12-15",
+  "amount": "100.00",
+  "tax_amount": "10.00",
+  "notes": "Stationery"
+}
