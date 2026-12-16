@@ -87,12 +87,27 @@ function RepairJobModal({ token, storeId, job, products, currency, defaultLabour
   const [collecting, setCollecting] = useState(false);
   const [collectMethod, setCollectMethod] = useState("cash");
   const [labourId, setLabourId] = useState(defaultLabourId);
+  const [serialNumber, setSerialNumber] = useState("");
+  const [serialOptions, setSerialOptions] = useState([]);
+  const [serialsLoading, setSerialsLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const linesEditable = ["intake", "quoted"].includes(job.status);
   const active = ACTIVE_STATUSES.includes(job.status);
   const lineTotal = (job.lines || []).reduce((sum, item) => sum + Number(item.line_total || 0), 0);
   const total = job.quote_total != null ? Number(job.quote_total) : lineTotal;
+  const selectedPart = products.find((product) => product.id === line.product_id);
+  const needsSerial = line.kind === "part" && selectedPart?.track_serials === true;
+  useEffect(() => {
+    if (!needsSerial || !line.product_id) { setSerialOptions([]); return undefined; }
+    let active = true;
+    setSerialsLoading(true);
+    api.productSerials(token, storeId, line.product_id, { status: "in_stock" })
+      .then((rows) => { if (active) setSerialOptions(rows || []); })
+      .catch(() => { if (active) setSerialOptions([]); })
+      .finally(() => { if (active) setSerialsLoading(false); });
+    return () => { active = false; };
+  }, [needsSerial, line.product_id, token, storeId]);
 
   const run = async (fn, message, after) => {
     setBusy(true);
@@ -114,16 +129,18 @@ function RepairJobModal({ token, storeId, job, products, currency, defaultLabour
     event.preventDefault();
     if (!line.description.trim() || line.unit_price === "") return;
     if (line.kind === "part" && !line.product_id) { setError("Choose the part product"); return; }
+    if (needsSerial && !serialNumber) { setError("Choose the serial number of the part unit"); return; }
     await run(
       () => api.addRepairOrderLine(token, storeId, job.id, {
         kind: line.kind,
         description: line.description.trim(),
-        quantity: Number(line.quantity) || 1,
+        quantity: needsSerial ? 1 : Number(line.quantity) || 1,
         unit_price: Number(line.unit_price),
         product_id: line.kind === "part" ? line.product_id : null,
+        serial_number: needsSerial ? serialNumber : null,
       }),
       "Line added",
-      () => setLine({ kind: "labour", description: "", quantity: "1", unit_price: "", product_id: "" }),
+      () => { setLine({ kind: "labour", description: "", quantity: "1", unit_price: "", product_id: "" }); setSerialNumber(""); },
     );
   };
   const act = (action, message) => run(() => api.repairOrderAction(token, storeId, job.id, action), message);
@@ -158,7 +175,7 @@ function RepairJobModal({ token, storeId, job, products, currency, defaultLabour
             <div key={item.id} className="flex items-center justify-between gap-2 rounded-lg bg-[#fafafd] px-3 py-2">
               <span className="min-w-0">
                 <span className="rounded bg-white px-1.5 py-0.5 text-[9px] font-bold uppercase text-[#777883]">{item.kind}</span>
-                <span className="ml-1 font-semibold text-[#34353d]">{item.description}</span>
+                <span className="ml-1 font-semibold text-[#34353d]">{item.description}</span>{item.serial_number ? <span className="ml-1 text-[10px] font-semibold text-[#777883]">#{item.serial_number}</span> : null}
                 <span className="text-[#92939d]"> × {Number(item.quantity)} · {formatCurrencyAmount(Number(item.unit_price), currency)}</span>
               </span>
               <span className="flex shrink-0 items-center gap-2">
@@ -175,12 +192,16 @@ function RepairJobModal({ token, storeId, job, products, currency, defaultLabour
             <option value="fee">Fee</option>
           </select>
           <input value={line.description} onChange={(event) => setLine({ ...line, description: event.target.value })} placeholder="Description" className={`${FIELD} min-w-0`} />
-          <input value={line.quantity} onChange={(event) => setLine({ ...line, quantity: event.target.value })} type="number" min="1" step="1" placeholder="Qty" className={FIELD} />
+          <input value={needsSerial ? "1" : line.quantity} onChange={(event) => setLine({ ...line, quantity: event.target.value })} type="number" min="1" step="1" placeholder="Qty" disabled={needsSerial} className={`${FIELD} disabled:opacity-50`} />
           <input value={line.unit_price} onChange={(event) => setLine({ ...line, unit_price: event.target.value })} type="number" min="0" step="0.01" placeholder="Price" className={FIELD} />
           <Button type="submit" disabled={busy}><Plus size={13} /> Add</Button>
-          {line.kind === "part" && <select value={line.product_id} onChange={(event) => { const product = products.find((entry) => entry.id === event.target.value); setLine({ ...line, product_id: event.target.value, description: line.description || product?.name || "" }); }} className={`${FIELD} sm:col-span-5`}>
+          {line.kind === "part" && <select value={line.product_id} onChange={(event) => { const product = products.find((entry) => entry.id === event.target.value); setLine({ ...line, product_id: event.target.value, description: line.description || product?.name || "", quantity: product?.track_serials ? "1" : line.quantity }); setSerialNumber(""); }} className={`${FIELD} sm:col-span-5`}>
             <option value="">Choose the part product</option>
-            {products.filter((product) => product.track_inventory !== false).map((product) => <option key={product.id} value={product.id}>{product.name}</option>)}
+            {products.filter((product) => product.track_inventory !== false || product.track_serials === true).map((product) => <option key={product.id} value={product.id}>{product.name}</option>)}
+          </select>}
+          {needsSerial && <select value={serialNumber} onChange={(event) => setSerialNumber(event.target.value)} className={`${FIELD} sm:col-span-5`}>
+            <option value="">{serialsLoading ? "Loading stock..." : serialOptions.length ? "Choose the part unit serial" : "No unit in stock for this part"}</option>
+            {serialOptions.map((unit) => <option key={unit.id} value={unit.serial_number}>{unit.serial_number}</option>)}
           </select>}
         </form>}
       </div>

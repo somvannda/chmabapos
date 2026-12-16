@@ -12,6 +12,7 @@ struct RepairOrderLine: Codable, Hashable, Identifiable {
     let lineTotal: String
     let productId: String?
     let variantId: String?
+    let serialNumber: String?
     let unitCost: String?
     let stockConsumed: Bool?
 }
@@ -57,6 +58,7 @@ struct RepairOrderLineBody: Encodable {
     let quantity: String
     let unitPrice: String
     let productId: String?
+    let serialNumber: String?
 }
 
 struct RepairOrderActionBody: Encodable {
@@ -111,7 +113,8 @@ enum RepairsAPI {
         description: String,
         quantity: String,
         unitPrice: String,
-        productId: String?
+        productId: String?,
+        serialNumber: String?
     ) async throws -> RepairOrder {
         try await APIClient.shared.post(
             "repair-orders/\(id)/lines",
@@ -120,7 +123,8 @@ enum RepairsAPI {
                 description: description,
                 quantity: quantity,
                 unitPrice: unitPrice,
-                productId: productId
+                productId: productId,
+                serialNumber: serialNumber
             ),
             as: RepairOrder.self
         )

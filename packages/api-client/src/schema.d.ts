@@ -16792,6 +16792,8 @@ export interface components {
             product_id?: string | null;
             /** Variant Id */
             variant_id?: string | null;
+            /** Serial Number */
+            serial_number?: string | null;
         };
         /** RepairOrderLineRead */
         RepairOrderLineRead: {
@@ -16814,6 +16816,8 @@ export interface components {
             product_id?: string | null;
             /** Variant Id */
             variant_id?: string | null;
+            /** Serial Number */
+            serial_number?: string | null;
             /** Unit Cost */
             unit_cost?: string | null;
             /**

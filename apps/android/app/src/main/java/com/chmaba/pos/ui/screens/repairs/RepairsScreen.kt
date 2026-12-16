@@ -184,8 +184,8 @@ fun RepairsScreen(
             busy = viewModel.busy,
             error = viewModel.actionError,
             onDismiss = { viewModel.close() },
-            onAddLine = { kind, description, quantity, unitPrice, productId ->
-                viewModel.addLine(job.id, kind, description, quantity, unitPrice, productId)
+            onAddLine = { kind, description, quantity, unitPrice, productId, serialNumber ->
+                viewModel.addLine(job.id, kind, description, quantity, unitPrice, productId, serialNumber)
             },
             onRemoveLine = { lineId -> viewModel.removeLine(job.id, lineId) },
             onAction = { action -> viewModel.action(job.id, action) },
@@ -272,13 +272,13 @@ private fun RepairJobDialog(
     busy: Boolean,
     error: String?,
     onDismiss: () -> Unit,
-    onAddLine: (kind: String, description: String, quantity: String, unitPrice: String, productId: String?) -> Unit,
+    onAddLine: (kind: String, description: String, quantity: String, unitPrice: String, productId: String?, serialNumber: String?) -> Unit,
     onRemoveLine: (lineId: String) -> Unit,
     onAction: (action: String) -> Unit,
     onCollect: (labourProductId: String?, paymentMethod: String) -> Unit,
 ) {
     val editable = canEditRepairLines(job.status)
-    val partProducts = products.filter { it.trackSerials != true }
+    val partProducts = products
     val labourProducts = products.filter { it.trackInventory == false && it.trackSerials != true }
 
     var kind by remember(job.id) { mutableStateOf("labour") }
@@ -286,8 +286,11 @@ private fun RepairJobDialog(
     var quantity by remember(job.id) { mutableStateOf("1") }
     var price by remember(job.id) { mutableStateOf("") }
     var productId by remember(job.id) { mutableStateOf<String?>(null) }
+    var serialNumber by remember(job.id) { mutableStateOf("") }
     var labourProductId by remember(job.id) { mutableStateOf<String?>(null) }
     var paymentMethod by remember(job.id) { mutableStateOf("cash") }
+    val selectedPart = products.firstOrNull { it.id == productId }
+    val needsSerial = kind == "part" && selectedPart?.trackSerials == true
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -353,6 +356,8 @@ private fun RepairJobDialog(
                                 ChmabaButton(
                                     onClick = {
                                         productId = product.id
+                                        serialNumber = ""
+                                        if (product.trackSerials == true) quantity = "1"
                                         if (description.isBlank()) description = product.name
                                     },
                                     text = product.name,
@@ -363,14 +368,19 @@ private fun RepairJobDialog(
                             }
                         }
                     }
+                    if (needsSerial) {
+                        Spacer(Modifier.height(6.dp))
+                        ChmabaTextField(value = serialNumber, onValueChange = { serialNumber = it }, label = "Part serial number")
+                    }
                     Spacer(Modifier.height(6.dp))
                     ChmabaTextField(value = description, onValueChange = { description = it }, label = "Description")
                     Spacer(Modifier.height(6.dp))
                     Row {
                         ChmabaTextField(
-                            value = quantity,
+                            value = if (needsSerial) "1" else quantity,
                             onValueChange = { quantity = it },
                             label = "Qty",
+                            enabled = !needsSerial,
                             modifier = Modifier.weight(1f),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         )
@@ -386,11 +396,12 @@ private fun RepairJobDialog(
                     Spacer(Modifier.height(6.dp))
                     ChmabaButton(
                         onClick = {
-                            onAddLine(kind, description, quantity, price, productId)
+                            onAddLine(kind, description, quantity, price, productId, serialNumber)
                             description = ""
                             quantity = "1"
                             price = ""
                             productId = null
+                            serialNumber = ""
                         },
                         text = "Add line",
                         variant = ButtonVariant.Outline,
@@ -497,7 +508,7 @@ private fun LineRow(line: RepairOrderLineDto, editable: Boolean, busy: Boolean, 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text("${line.kind.replaceFirstChar { it.uppercase() }} · ${line.description}", color = ChmabaGray900, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+            Text("${line.kind.replaceFirstChar { it.uppercase() }} · ${line.description}" + (line.serialNumber?.takeIf { it.isNotBlank() }?.let { " · #$it" } ?: ""), color = ChmabaGray900, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
             Text(
                 "× ${line.quantity} · ${money(line.unitPrice, Session.currencyCode)}",
                 color = ChmabaGray500,

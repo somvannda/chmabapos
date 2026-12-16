@@ -50642,6 +50642,18 @@
               }
             ],
             "title": "Variant Id"
+          },
+          "serial_number": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serial Number"
           }
         },
         "type": "object",
@@ -50704,6 +50716,17 @@
               }
             ],
             "title": "Variant Id"
+          },
+          "serial_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serial Number"
           },
           "unit_cost": {
             "anyOf": [

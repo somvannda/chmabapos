@@ -251,6 +251,7 @@ private struct RepairJobSheet: View {
     @State private var quantity = "1"
     @State private var unitPrice = ""
     @State private var partProductId: UUID?
+    @State private var serialNumber = ""
     @State private var labourProductId: UUID?
     @State private var paymentMethod = "cash"
 
@@ -263,7 +264,11 @@ private struct RepairJobSheet: View {
     private var cancellable: Bool {
         ["intake", "quoted", "approved", "in_progress", "ready"].contains(job.status)
     }
-    private var partProducts: [ProductRead] { products.filter { !$0.trackSerials } }
+    private var partProducts: [ProductRead] { products }
+    private var selectedPart: ProductRead? {
+        partProductId.flatMap { id in products.first { $0.id == id } }
+    }
+    private var needsSerial: Bool { kind == "part" && selectedPart?.trackSerials == true }
     private var labourProducts: [ProductRead] { products.filter { !$0.trackInventory && !$0.trackSerials } }
     private var quoteLabel: String {
         job.quoteTotal.map { "Quote \(money(Decimal(string: $0) ?? 0, code: session.currencyCode))" } ?? "Not quoted yet"
@@ -362,7 +367,7 @@ private struct RepairJobSheet: View {
     private func lineRow(_ line: RepairOrderLine) -> some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
-                Text("\(line.kind.capitalized) · \(line.description)")
+                Text("\(line.kind.capitalized) · \(line.description)" + (line.serialNumber.map { " · #\($0)" } ?? ""))
                     .font(.system(size: 11.5, weight: .semibold))
                     .foregroundStyle(ChmabaColor.textPrimary)
                 Text("× \(line.quantity) · \(money(Decimal(string: line.unitPrice) ?? 0, code: session.currencyCode))")
@@ -396,10 +401,17 @@ private struct RepairJobSheet: View {
                                 size: .small
                             ) {
                                 partProductId = product.id
+                                serialNumber = ""
+                                if product.trackSerials { quantity = "1" }
                                 if descriptionText.isEmpty { descriptionText = product.name }
                             }
                         }
                     }
+                }
+            }
+            if needsSerial {
+                ChmabaField(label: "Part serial number") {
+                    TextField("Serial on the unit", text: $serialNumber)
                 }
             }
             ChmabaField(label: "Description") {
@@ -407,7 +419,7 @@ private struct RepairJobSheet: View {
             }
             HStack(spacing: 8) {
                 ChmabaField(label: "Qty") {
-                    TextField("1", text: $quantity).keyboardType(.decimalPad)
+                    TextField("1", text: $quantity).keyboardType(.decimalPad).disabled(needsSerial)
                 }
                 ChmabaField(label: "Price") {
                     TextField("0.00", text: $unitPrice).keyboardType(.decimalPad)
@@ -538,14 +550,16 @@ private struct RepairJobSheet: View {
                     job.id,
                     kind: kind,
                     description: descriptionText.trimmingCharacters(in: .whitespaces),
-                    quantity: quantity.isEmpty ? "1" : quantity,
+                    quantity: needsSerial ? "1" : (quantity.isEmpty ? "1" : quantity),
                     unitPrice: unitPrice,
-                    productId: kind == "part" ? partProductId?.uuidString : nil
+                    productId: kind == "part" ? partProductId?.uuidString : nil,
+                    serialNumber: needsSerial ? serialNumber.trimmingCharacters(in: .whitespaces) : nil
                 ))
                 descriptionText = ""
                 quantity = "1"
                 unitPrice = ""
                 partProductId = nil
+                serialNumber = ""
             } catch {
                 fail(error, fallback: "Could not add the line.")
             }

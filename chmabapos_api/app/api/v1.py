@@ -5772,6 +5772,7 @@ def _repair_line_read(line: RepairOrderLine) -> RepairOrderLineRead:
         line_total=(Decimal(str(line.unit_price)) * Decimal(str(line.quantity))).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP),
         product_id=line.product_id,
         variant_id=line.variant_id,
+        serial_number=line.serial_number,
         unit_cost=line.unit_cost,
         stock_consumed=line.stock_consumed,
     )
@@ -5929,6 +5930,7 @@ async def add_repair_order_line(repair_order_id: UUID, payload: RepairOrderLineC
     order = await _load_repair_order(db, repair_order_id, context.store.id, for_update=True)
     if order.status not in _REPAIR_LINE_EDITABLE:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Quote lines can only be changed before the customer approves")
+    serial_number: str | None = None
     if payload.kind == "part":
         if payload.product_id is None:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="A part line needs a product")
@@ -5939,6 +5941,40 @@ async def add_repair_order_line(repair_order_id: UUID, payload: RepairOrderLineC
             variant = (await db.execute(select(ProductVariant).where(ProductVariant.id == payload.variant_id, ProductVariant.product_id == product.id))).scalar_one_or_none()
             if not variant:
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Variant not found")
+        wanted = (payload.serial_number or "").strip() or None
+        if product.track_serials:
+            # A serialised part is one exact stock unit, validated when quoted and
+            # sold by the invoice at collect.
+            if Decimal(str(payload.quantity)) != Decimal("1"):
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="A serialised part must be one unit per line")
+            if not wanted:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Enter the serial number of the part unit")
+            serial = (await db.execute(select(ProductSerial).where(ProductSerial.company_id == membership.company_id, ProductSerial.product_id == product.id, ProductSerial.serial_number == wanted))).scalar_one_or_none()
+            if not serial:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Serial not found for this product")
+            if serial.status != "in_stock":
+                raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="That part unit is not in stock")
+            if serial.store_id not in (None, context.store.id):
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="That part unit belongs to another store")
+            if payload.variant_id and serial.variant_id not in (None, payload.variant_id):
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="That serial does not match the variant")
+            busy = await db.scalar(
+                select(func.count())
+                .select_from(RepairOrderLine)
+                .join(RepairOrder, RepairOrder.id == RepairOrderLine.repair_order_id)
+                .where(
+                    RepairOrder.company_id == membership.company_id,
+                    RepairOrderLine.serial_number == wanted,
+                    RepairOrderLine.kind == "part",
+                    RepairOrder.status.in_(_REPAIR_ACTIVE_STATUSES),
+                    RepairOrder.id != order.id,
+                )
+            )
+            if busy:
+                raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="That serial is already on another open repair order")
+            serial_number = wanted
+        elif wanted:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="This product does not track serials")
     line = RepairOrderLine(
         company_id=membership.company_id,
         repair_order_id=order.id,
@@ -5948,6 +5984,7 @@ async def add_repair_order_line(repair_order_id: UUID, payload: RepairOrderLineC
         unit_price=payload.unit_price,
         product_id=payload.product_id if payload.kind == "part" else None,
         variant_id=payload.variant_id if payload.kind == "part" else None,
+        serial_number=serial_number,
     )
     db.add(line)
     await db.flush()
@@ -6073,26 +6110,33 @@ async def collect_repair_order(repair_order_id: UUID, payload: RepairOrderCollec
             preferences["repair_service_product_id"] = str(labour_product.id)
             context.store.preferences = preferences
     part_ids = {line.product_id for line in order.lines if line.kind == "part" and line.product_id}
+    serial_tracked_ids: set[UUID] = set()
     if part_ids:
-        serialised = await db.scalar(select(func.count()).select_from(Product).where(Product.id.in_(part_ids), Product.track_serials.is_(True)))
-        if serialised:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Serialised parts are not supported on a repair invoice yet; sell the part at the register")
-    grouped: dict[tuple[UUID, UUID | None], dict[str, Decimal]] = {}
+        serial_tracked_ids = set((await db.execute(select(Product.id).where(Product.id.in_(part_ids), Product.track_serials.is_(True)))).scalars().all())
+    grouped: dict[tuple[UUID, UUID | None], dict] = {}
     for line in order.lines:
         product_id = line.product_id if line.kind == "part" else labour_product.id
         if product_id is None:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="A part line is missing its product")
         variant_id = line.variant_id if line.kind == "part" else None
-        entry = grouped.setdefault((product_id, variant_id), {"quantity": Decimal("0"), "amount": Decimal("0")})
+        entry = grouped.setdefault((product_id, variant_id), {"quantity": Decimal("0"), "amount": Decimal("0"), "serials": []})
         quantity = Decimal(str(line.quantity))
         entry["quantity"] += quantity
         entry["amount"] += quantity * Decimal(str(line.unit_price))
+        if line.kind == "part" and product_id in serial_tracked_ids:
+            if not line.serial_number:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="A serialised part line is missing its serial number; remove it and add the unit again")
+            if quantity != Decimal("1"):
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="A serialised part must be one unit per line")
+            entry["serials"].append(line.serial_number)
     sale_items: list[OrderItemRequest] = []
     for (product_id, variant_id), entry in grouped.items():
         if entry["quantity"] <= 0:
             continue
+        if product_id in serial_tracked_ids and len(entry["serials"]) != int(entry["quantity"]):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="A serialised part line is missing its serial number; remove it and add the unit again")
         unit_price = (entry["amount"] / entry["quantity"]).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-        sale_items.append(OrderItemRequest(product_id=product_id, variant_id=variant_id, quantity=entry["quantity"], unit_price=unit_price))
+        sale_items.append(OrderItemRequest(product_id=product_id, variant_id=variant_id, quantity=entry["quantity"], unit_price=unit_price, serial_numbers=entry["serials"]))
     if not sale_items:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="The repair has no billable lines")
     invoice = await create_order(
