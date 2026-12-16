@@ -929,6 +929,10 @@ class RepairOrderLine(Base):
     # The exact stock unit when the part product tracks serials; one serial per
     # unit, validated in stock when quoted and sold by the invoice at collect.
     serial_number: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    # Held from the moment the repair starts: non-serial stock is drawn from its
+    # balance and serial units flip to reserved, then released so the invoice at
+    # collect (or cancel) puts the stock movement back in step.
+    stock_reserved: Mapped[bool] = mapped_column(Boolean, default=False)
     stock_consumed: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
