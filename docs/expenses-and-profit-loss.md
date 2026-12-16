@@ -140,6 +140,27 @@ it in **All stores** mode above the sales-by-store table. A store with no sales
 or costs still appears with zeros; a store in a currency with no exchange rate
 configured is refused with a clear error rather than silently treated as 1:1.
 
+## Vendor bills
+
+`supplier_bills` tracks a supplier invoice and its due date without touching the
+expense ledger. A bill is a payable, not an expense: recording it does not change
+profit and loss.
+
+Paying a bill (`POST /supplier-bills/{id}/pay`) creates one posted expense with the
+bill's category, tax and vendor, dated on `paid_on` and carrying the payment
+method, then links it through `expense_id`. A partial unique index on
+`expense_id` makes paying twice impossible, and a paid bill cannot be edited or
+voided; voiding an expense is the ledger's correction path. Only open bills can be
+edited, voided or paid.
+
+`GET /reports/bills-due?as_of_date&horizon_days` returns the open bills, totals
+(open, overdue, due within the horizon), aging buckets (Current, 1-30, 31-60,
+61-90, 90+ days) and a per-vendor summary. `GET /supplier-bills` lists all
+statuses for the store, filterable by status and vendor/invoice search.
+
+The web page is **Bills** in the workspace sidebar, owner/manager only. Mobile
+clients do not have a bills screen yet.
+
 ## Profit and loss
 
 `GET /reports/profit-loss` (advanced reports + `expenses.view`):
@@ -192,8 +213,10 @@ the same figures for the immediately preceding period.
 5. **Cash flow** — cash in, cash out and net cash by day, with the four components.
 6. **Vendor spend** — top payees for the period (returned by the P&L endpoint).
 
-Vendor bills due, per-category allocation and a consolidated multi-store P&L with
-currency conversion are natural next steps and are not implemented yet.
+6. **Bills due** — open vendor invoices by aging bucket and vendor.
+
+Consolidated multi-store exports and a mobile bills screen are natural next steps
+and are not implemented yet.
 
 ## Exports
 
@@ -212,7 +235,8 @@ them as **P&L CSV** in Reports and **Export** on the Expenses page.
 ## Client coverage
 
 - **Web** — full ledger: add/edit/void/submit/delete, receipts, recurring bills,
-  category management, monthly budgets, and the P&L card in Reports.
+  category management, monthly budgets, vendor bills with aging and payments, and
+  the P&L, cash flow and consolidated cards in Reports.
 - **Android** — Expenses destination under More → Business: period and status
   filters, summary tiles, add/edit drafts, post, void, delete, recurring bills,
   a read-only budget-vs-actual card for the current month, and the P&L and cash
