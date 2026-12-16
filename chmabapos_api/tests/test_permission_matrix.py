@@ -351,6 +351,7 @@ EXPECTED: dict[tuple[str, str], tuple[str, ...]] = {
     ("POST", "/api/v1/repair-orders/{repair_order_id}/start"): ('roles:inventory_manager,manager,owner+perm:repairs.manage',),
     ("POST", "/api/v1/repair-orders/{repair_order_id}/ready"): ('roles:inventory_manager,manager,owner+perm:repairs.manage',),
     ("POST", "/api/v1/repair-orders/{repair_order_id}/collect"): ('roles:manager,owner+perm:repairs.collect',),
+    ("POST", "/api/v1/repair-orders/{repair_order_id}/return-to-stock"): ('roles:inventory_manager,manager,owner+perm:repairs.manage',),
     ("POST", "/api/v1/repair-orders/{repair_order_id}/cancel"): ('roles:inventory_manager,manager,owner+perm:repairs.manage',),
     ("POST", "/api/v1/workspace/sample-products/clear"): ('roles:inventory_manager,manager,owner+perm:catalog.manage',),
 }

@@ -60,6 +60,7 @@ class RepairsContractTest {
               "device_description": "MacBook Pro",
               "issue": "No power",
               "status": "quoted",
+              "shop_owned": true,
               "quote_total": "200.00",
               "customer_name": "Sokha",
               "lines": [
@@ -73,6 +74,7 @@ class RepairsContractTest {
         )
         assertEquals("RO-000001", job.jobNumber)
         assertEquals("quoted", job.status)
+        assertTrue(job.shopOwned)
         assertEquals("200.00", job.quoteTotal)
         assertEquals(2, job.lines.size)
         assertEquals("p1", job.lines[1].productId)
@@ -104,5 +106,6 @@ class RepairsContractTest {
         assertFalse(canCancelRepair("declined"))
         assertEquals("In progress", repairStatusLabel("in_progress"))
         assertEquals("Ready", repairStatusLabel("ready"))
+        assertEquals("Back in stock", repairStatusLabel("returned_to_stock"))
     }
 }

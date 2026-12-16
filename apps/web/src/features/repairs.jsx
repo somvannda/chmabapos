@@ -13,11 +13,12 @@ const STATUS_META = {
   in_progress: { label: "In progress", tone: "blue" },
   ready: { label: "Ready", tone: "green" },
   collected: { label: "Collected", tone: "neutral" },
+  returned_to_stock: { label: "Back in stock", tone: "green" },
   declined: { label: "Declined", tone: "red" },
   cancelled: { label: "Cancelled", tone: "neutral" },
 };
 const ACTIVE_STATUSES = ["intake", "quoted", "approved", "in_progress", "ready"];
-const FILTERS = ["", "intake", "quoted", "in_progress", "ready", "collected"];
+const FILTERS = ["", "intake", "quoted", "in_progress", "ready", "collected", "returned_to_stock"];
 const FIELD = "h-9 rounded-lg border border-[#dfdfe8] bg-white px-2.5 text-xs outline-none focus:border-[#887bf3]";
 
 function StatusBadge({ status }) {
@@ -110,7 +111,7 @@ function RepairJobModal({ token, storeId, job, products, currency, defaultLabour
       .finally(() => { if (active) setSerialsLoading(false); });
     return () => { active = false; };
   }, [needsSerial, line.product_id, token, storeId]);
-  const awaitingQr = job.status === "ready" && Boolean(job.order_id);
+  const awaitingQr = job.status === "ready" && Boolean(job.order_id) && !job.shop_owned;
   const qrValue = ((pendingInvoice?.payments || []).map((payment) => payment.qr_string).find(Boolean)) || "";
   useEffect(() => {
     if (!awaitingQr) { setPendingInvoice(null); return undefined; }
@@ -196,6 +197,7 @@ function RepairJobModal({ token, storeId, job, products, currency, defaultLabour
         {job.serial_number && <span className="text-[#777883]">· Serial {job.serial_number}</span>}
         {job.promised_at && <span className="text-[#777883]">· Promised {formatDate(job.promised_at)}</span>}
       </div>
+      {job.shop_owned && <p className="rounded-lg bg-[#f6f4ff] px-3 py-2 text-[11px] font-semibold text-[#5b4dc9]">Shop-owned unit: no customer invoice. Returning it to stock consumes the parts and adds their cost to the unit&apos;s refurb cost.</p>}
       <div className="grid gap-3 rounded-xl bg-[#fafafd] p-3 sm:grid-cols-2">
         <div><p className="text-[10px] font-bold uppercase tracking-wide text-[#92939d]">Reported issue</p><p className="mt-1 font-semibold text-[#34353d]">{job.issue}</p></div>
         <div><p className="text-[10px] font-bold uppercase tracking-wide text-[#92939d]">Accessories</p><p className="mt-1 text-[#4d4e57]">{(job.accessories || []).join(", ") || "None recorded"}</p></div>
@@ -252,7 +254,8 @@ function RepairJobModal({ token, storeId, job, products, currency, defaultLabour
         {job.status === "quoted" && <><Button onClick={() => act("approve", "Customer approved")} disabled={busy}><Check size={14} /> Approve</Button><Button variant="outline" onClick={() => act("decline", "Quote declined")} disabled={busy}>Decline</Button></>}
         {job.status === "approved" && <Button onClick={() => act("start", "Repair started")} disabled={busy}>Start repair</Button>}
         {job.status === "in_progress" && <Button onClick={() => act("ready", "Repair marked ready")} disabled={busy}>Mark ready</Button>}
-        {job.status === "ready" && !awaitingQr && (collecting ? <div className="flex w-full flex-wrap items-center gap-2 rounded-xl border border-dashed border-[#dcd9fb] p-2">
+        {job.status === "ready" && job.shop_owned && <Button onClick={() => act("return-to-stock", "Unit returned to stock")} disabled={busy}>Return to stock</Button>}
+        {job.status === "ready" && !job.shop_owned && !awaitingQr && (collecting ? <div className="flex w-full flex-wrap items-center gap-2 rounded-xl border border-dashed border-[#dcd9fb] p-2">
           <select value={labourId} onChange={(event) => setLabourId(event.target.value)} className={`${FIELD} min-w-[180px]`}>
             <option value="">Repair labour product…</option>
             {products.filter((product) => product.track_inventory === false).map((product) => <option key={product.id} value={product.id}>{product.name}</option>)}

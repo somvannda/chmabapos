@@ -36,6 +36,7 @@ struct RepairOrder: Codable, Hashable, Identifiable {
     let issue: String
     let diagnosis: String?
     let status: String
+    let shopOwned: Bool?
     let quoteTotal: String?
     let promisedAt: String?
     let orderId: String?
@@ -84,6 +85,7 @@ func repairStatusLabel(_ status: String) -> String {
     case "in_progress": return "In progress"
     case "ready": return "Ready"
     case "collected": return "Collected"
+    case "returned_to_stock": return "Back in stock"
     case "declined": return "Declined"
     case "cancelled": return "Cancelled"
     default: return status.capitalized

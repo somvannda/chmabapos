@@ -2092,6 +2092,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/repair-orders/{repair_order_id}/return-to-stock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Return Repair Order To Stock
+         * @description Finish a shop-owned repair without an invoice.
+         *
+         *     Parts are consumed from stock and their cost is capitalised into the
+         *     unit's ``refurb_cost``; the unit goes back to the shelf as in stock. No
+         *     order, payment or revenue is created, and the resale carries the repair
+         *     as its cost of goods.
+         */
+        post: operations["return_repair_order_to_stock_api_v1_repair_orders__repair_order_id__return_to_stock_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/repair-orders/{repair_order_id}/cancel": {
         parameters: {
             query?: never;
@@ -17202,6 +17227,11 @@ export interface components {
             diagnosis?: string | null;
             /** Status */
             status: string;
+            /**
+             * Shop Owned
+             * @default false
+             */
+            shop_owned: boolean;
             /** Technician Id */
             technician_id?: string | null;
             /** Quote Total */
@@ -24627,6 +24657,43 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": components["schemas"]["RepairOrderCollectRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepairOrderRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    return_repair_order_to_stock_api_v1_repair_orders__repair_order_id__return_to_stock_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Store-ID"?: string | null;
+            };
+            path: {
+                repair_order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RepairOrderActionRequest"] | null;
             };
         };
         responses: {

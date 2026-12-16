@@ -7285,6 +7285,89 @@
         }
       }
     },
+    "/api/v1/repair-orders/{repair_order_id}/return-to-stock": {
+      "post": {
+        "tags": [
+          "repairs"
+        ],
+        "summary": "Return Repair Order To Stock",
+        "description": "Finish a shop-owned repair without an invoice.\n\nParts are consumed from stock and their cost is capitalised into the\nunit's ``refurb_cost``; the unit goes back to the shelf as in stock. No\norder, payment or revenue is created, and the resale carries the repair\nas its cost of goods.",
+        "operationId": "return_repair_order_to_stock_api_v1_repair_orders__repair_order_id__return_to_stock_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "repair_order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Repair Order Id"
+            }
+          },
+          {
+            "name": "X-Store-ID",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Store-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RepairOrderActionRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepairOrderRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/repair-orders/{repair_order_id}/cancel": {
       "post": {
         "tags": [
@@ -51894,6 +51977,11 @@
           "status": {
             "type": "string",
             "title": "Status"
+          },
+          "shop_owned": {
+            "type": "boolean",
+            "title": "Shop Owned",
+            "default": false
           },
           "technician_id": {
             "anyOf": [

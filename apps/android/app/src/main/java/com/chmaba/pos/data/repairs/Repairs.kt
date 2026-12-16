@@ -64,6 +64,7 @@ data class RepairOrderDto(
     @SerializedName("issue") val issue: String = "",
     @SerializedName("diagnosis") val diagnosis: String? = null,
     @SerializedName("status") val status: String = "intake",
+    @SerializedName("shop_owned") val shopOwned: Boolean = false,
     @SerializedName("quote_total") val quoteTotal: String? = null,
     @SerializedName("promised_at") val promisedAt: String? = null,
     @SerializedName("order_id") val orderId: String? = null,
@@ -106,6 +107,7 @@ fun repairStatusLabel(status: String): String = when (status) {
     "in_progress" -> "In progress"
     "ready" -> "Ready"
     "collected" -> "Collected"
+    "returned_to_stock" -> "Back in stock"
     "declined" -> "Declined"
     "cancelled" -> "Cancelled"
     else -> status.replaceFirstChar { it.uppercase() }

@@ -1610,6 +1610,7 @@ class RepairOrderRead(APIModel):
     issue: str
     diagnosis: str | None = None
     status: str
+    shop_owned: bool = False
     technician_id: UUID | None = None
     quote_total: Decimal | None = None
     approved_at: datetime | None = None
