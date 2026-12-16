@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AlertTriangle, Ban, CalendarDays, Check, CircleDollarSign, Clock3, Edit3, Plus, RefreshCw, Search } from "lucide-react";
+import { AlertTriangle, Ban, CalendarDays, Check, CircleDollarSign, Clock3, Download, Edit3, Plus, RefreshCw, Search } from "lucide-react";
 import { api } from "../api";
 import { formatDate } from "../lib/dateFormat";
 import { Button, Badge, Field, Modal, Dropdown, IconButton, formatCurrencyAmount } from "../components/ui";
@@ -241,6 +241,21 @@ export function LiveBillsView({ token, storeId, workspace, notify }) {
   const aging = report?.aging || [];
   const reportCurrency = currency;
 
+  const exportDues = async () => {
+    try {
+      const csv = await api.billsDueCsv(token, storeId);
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = `bills-due-${report?.as_of_date || todayIso}.csv`;
+      link.click();
+      URL.revokeObjectURL(link.href);
+      notify("Bills due exported");
+    } catch (requestError) {
+      notify(requestError.message || "Could not export bills");
+    }
+  };
+
   return <div className="mx-auto max-w-[1460px] p-5 lg:p-8">
     <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
       <div>
@@ -248,6 +263,7 @@ export function LiveBillsView({ token, storeId, workspace, notify }) {
         <p className="mt-1 text-sm text-[#898a95]">Vendor invoices, due dates and what is overdue. Paying a bill records it as an expense.</p>
       </div>
       <div className="flex flex-wrap gap-2">
+        <Button variant="outline" onClick={exportDues}><Download size={15} /> Export</Button>
         <Button variant="outline" onClick={() => load(statusFilter, true)} disabled={loading}><RefreshCw size={15} /> Refresh</Button>
         <Button onClick={() => setFormOpen({ bill: null })}><Plus size={15} /> Record bill</Button>
       </div>
