@@ -140,6 +140,12 @@ it in **All stores** mode above the sales-by-store table. A store with no sales
 or costs still appears with zeros; a store in a currency with no exchange rate
 configured is refused with a clear error rather than silently treated as 1:1.
 
+`GET /reports/consolidated/cash-flow` does the same for the drawer: per store
+cash sales, refunds, expenses and buybacks, cash in/out and net cash, plus company
+totals in the base currency. Each cash movement is translated at the rate
+effective on its own day. Company-wide costs without a store have no drawer and
+are excluded. The web shows it beside the consolidated P&L card.
+
 ## Vendor bills
 
 `supplier_bills` tracks a supplier invoice and its due date. A bill is a payable:
@@ -247,7 +253,7 @@ them as **P&L CSV** in Reports and **Export** on the Expenses page.
 
 - **Web** — full ledger: add/edit/void/submit/delete, receipts, recurring bills,
   category management, monthly budgets, vendor bills with aging and payments, and
-  the P&L, cash flow and consolidated cards in Reports.
+  the P&L, cash flow and consolidated P&L/cash-flow cards in Reports.
 - **Android** — Expenses destination under More → Business: period and status
   filters, summary tiles, add/edit drafts, post, void, delete, recurring bills,
   a read-only budget-vs-actual card for the current month, the P&L and cash

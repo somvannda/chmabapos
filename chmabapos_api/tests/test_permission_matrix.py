@@ -268,6 +268,7 @@ EXPECTED: dict[tuple[str, str], tuple[str, ...]] = {
     ("GET", "/api/v1/reports/bills-due.csv"): ('roles:manager,owner+perm:expenses.view',),
     ("GET", "/api/v1/reports/condition"): ('roles:inventory_manager,manager,owner+perm:reports.view',),
     ("GET", "/api/v1/reports/consolidated"): ('roles:manager,owner',),
+    ("GET", "/api/v1/reports/consolidated/cash-flow"): ('roles:manager,owner',),
     ("GET", "/api/v1/reports/consolidated/profit-loss"): ('roles:manager,owner',),
     ("GET", "/api/v1/reports/consolidated/profit-loss.csv"): ('roles:manager,owner',),
     ("GET", "/api/v1/reports/expenses.csv"): ('roles:manager,owner+perm:expenses.view',),

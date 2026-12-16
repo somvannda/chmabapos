@@ -353,6 +353,8 @@ from app.schemas import (
     ConsolidatedProfitLossReport,
     ConsolidatedStoreProfitLoss,
     ConsolidatedStoreReportRead,
+    ConsolidatedCashFlowReport,
+    ConsolidatedStoreCashFlow,
     AttributeSuggestions,
     APPROVAL_ACTIONS,
     ApprovalDecisionRequest,
@@ -17578,3 +17580,111 @@ async def report_bills_due_csv(
     content = "\ufeff" + "\n".join(lines) + "\n"
     filename = f"bills-due-{report.as_of_date}.csv"
     return Response(content=content, media_type="text/csv; charset=utf-8", headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+
+@router.get("/reports/consolidated/cash-flow", response_model=ConsolidatedCashFlowReport, tags=["reports"])
+async def consolidated_cash_flow(
+    membership: Membership = manager_roles,
+    db: AsyncSession = Depends(get_db),
+    from_date: date | None = Query(default=None),
+    to_date: date | None = Query(default=None),
+    store_ids: list[UUID] | None = Query(default=None),
+) -> ConsolidatedCashFlowReport:
+    """Cash in, cash out and net cash across stores, translated to base currency.
+
+    Cash movements are translated at the rate effective on the day they happened,
+    which is the same day the store's own cash-flow statement uses.
+    """
+    await require_plan_feature(db, membership.company_id, "consolidated_reports")
+    end_date = to_date or now_utc().date()
+    start_date = from_date or end_date.replace(day=1)
+    if start_date > end_date:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="from_date must be before to_date")
+    start_at = datetime.combine(start_date, datetime.min.time(), tzinfo=timezone.utc)
+    end_at = datetime.combine(end_date + timedelta(days=1), datetime.min.time(), tzinfo=timezone.utc)
+    store_query = select(Store).where(Store.company_id == membership.company_id, Store.is_active.is_(True))
+    if membership.role != "owner":
+        store_query = store_query.join(MembershipStore, MembershipStore.store_id == Store.id).where(MembershipStore.membership_id == membership.id)
+    stores = (await db.execute(store_query.order_by(Store.created_at))).scalars().unique().all()
+    if not stores:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No active stores to report on")
+    if store_ids:
+        allowed_ids = {store.id for store in stores}
+        requested = set(store_ids)
+        if not requested.issubset(allowed_ids):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="One or more selected stores are not available to report on")
+        stores = [store for store in stores if store.id in requested]
+    if not stores:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No active stores match the selected report scope")
+    company = await get_company(db, membership.company_id)
+    base_code = (company.default_currency_code or "USD").upper()
+    base_currency = await get_currency(db, base_code)
+    quantum = Decimal("1") if base_currency.decimal_places == 0 else Decimal("1") / (Decimal("10") ** base_currency.decimal_places)
+    rate_cache: dict[tuple[str, str], Decimal] = {}
+
+    def money(value: Decimal) -> Decimal:
+        return value.quantize(quantum, rounding=ROUND_HALF_UP)
+
+    async def to_base(amount: Decimal, currency_code: str, at: datetime) -> Decimal:
+        code = (currency_code or base_code).upper()
+        if code == base_code:
+            return amount
+        key = (code, as_utc(at).date().isoformat())
+        rate = rate_cache.get(key)
+        if rate is None:
+            rate = await get_exchange_rate(db, membership.company_id, code, base_code, at)
+            rate_cache[key] = rate
+        return (amount * rate).quantize(quantum, rounding=ROUND_HALF_UP)
+
+    async def converted(events: list[tuple[datetime, Decimal]], currency_code: str) -> Decimal:
+        total = Decimal("0.00")
+        for at, amount in events:
+            if amount <= 0:
+                continue
+            total += await to_base(amount, currency_code, at)
+        return total
+
+    per_store: list[ConsolidatedStoreCashFlow] = []
+    totals = {"cash_sales": Decimal("0"), "cash_refunds": Decimal("0"), "cash_expenses": Decimal("0"), "cash_buybacks": Decimal("0")}
+    for store in stores:
+        figures = await _cash_flow_figures(db, store, start_at, end_at)
+        cash_sales = await converted(figures["sales"], store.currency_code)
+        cash_refunds = await converted(figures["refunds"], store.currency_code)
+        cash_expenses = await converted(figures["expenses"], store.currency_code)
+        cash_buybacks = await converted(figures["buybacks"], store.currency_code)
+        cash_in = cash_sales
+        cash_out = cash_refunds + cash_expenses + cash_buybacks
+        per_store.append(
+            ConsolidatedStoreCashFlow(
+                store_id=store.id,
+                store_name=store.name,
+                currency_code=store.currency_code,
+                cash_sales=money(cash_sales),
+                cash_refunds=money(cash_refunds),
+                cash_expenses=money(cash_expenses),
+                cash_buybacks=money(cash_buybacks),
+                cash_in=money(cash_in),
+                cash_out=money(cash_out),
+                net_cash=money(cash_in - cash_out),
+            )
+        )
+        totals["cash_sales"] += cash_sales
+        totals["cash_refunds"] += cash_refunds
+        totals["cash_expenses"] += cash_expenses
+        totals["cash_buybacks"] += cash_buybacks
+
+    cash_in_total = totals["cash_sales"]
+    cash_out_total = totals["cash_refunds"] + totals["cash_expenses"] + totals["cash_buybacks"]
+    return ConsolidatedCashFlowReport(
+        from_date=start_date,
+        to_date=end_date,
+        base_currency_code=base_code,
+        stores_count=len(stores),
+        cash_sales=money(totals["cash_sales"]),
+        cash_refunds=money(totals["cash_refunds"]),
+        cash_expenses=money(totals["cash_expenses"]),
+        cash_buybacks=money(totals["cash_buybacks"]),
+        cash_in=money(cash_in_total),
+        cash_out=money(cash_out_total),
+        net_cash=money(cash_in_total - cash_out_total),
+        per_store=per_store,
+    )

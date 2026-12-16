@@ -6356,3 +6356,30 @@ class BillsDueReport(APIModel):
     aging: list[BillAgingBucket] = Field(default_factory=list)
     by_vendor: list[BillVendorRow] = Field(default_factory=list)
     bills: list[SupplierBillRead] = Field(default_factory=list)
+
+class ConsolidatedStoreCashFlow(APIModel):
+    store_id: UUID
+    store_name: str
+    currency_code: str
+    cash_sales: Decimal = Decimal("0.00")
+    cash_refunds: Decimal = Decimal("0.00")
+    cash_expenses: Decimal = Decimal("0.00")
+    cash_buybacks: Decimal = Decimal("0.00")
+    cash_in: Decimal = Decimal("0.00")
+    cash_out: Decimal = Decimal("0.00")
+    net_cash: Decimal = Decimal("0.00")
+
+
+class ConsolidatedCashFlowReport(APIModel):
+    from_date: date
+    to_date: date
+    base_currency_code: str
+    stores_count: int
+    cash_sales: Decimal = Decimal("0.00")
+    cash_refunds: Decimal = Decimal("0.00")
+    cash_expenses: Decimal = Decimal("0.00")
+    cash_buybacks: Decimal = Decimal("0.00")
+    cash_in: Decimal = Decimal("0.00")
+    cash_out: Decimal = Decimal("0.00")
+    net_cash: Decimal = Decimal("0.00")
+    per_store: list[ConsolidatedStoreCashFlow] = Field(default_factory=list)

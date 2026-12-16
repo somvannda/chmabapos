@@ -20424,6 +20424,99 @@
         }
       }
     },
+    "/api/v1/reports/consolidated/cash-flow": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "Consolidated Cash Flow",
+        "description": "Cash in, cash out and net cash across stores, translated to base currency.\n\nCash movements are translated at the rate effective on the day they happened,\nwhich is the same day the store's own cash-flow statement uses.",
+        "operationId": "consolidated_cash_flow_api_v1_reports_consolidated_cash_flow_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "from_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From Date"
+            }
+          },
+          {
+            "name": "to_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To Date"
+            }
+          },
+          {
+            "name": "store_ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Store Ids"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsolidatedCashFlowReport"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/overview": {
       "get": {
         "tags": [
@@ -36436,6 +36529,85 @@
         "type": "object",
         "title": "ConditionSupplierRow"
       },
+      "ConsolidatedCashFlowReport": {
+        "properties": {
+          "from_date": {
+            "type": "string",
+            "format": "date",
+            "title": "From Date"
+          },
+          "to_date": {
+            "type": "string",
+            "format": "date",
+            "title": "To Date"
+          },
+          "base_currency_code": {
+            "type": "string",
+            "title": "Base Currency Code"
+          },
+          "stores_count": {
+            "type": "integer",
+            "title": "Stores Count"
+          },
+          "cash_sales": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Cash Sales",
+            "default": "0.00"
+          },
+          "cash_refunds": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Cash Refunds",
+            "default": "0.00"
+          },
+          "cash_expenses": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Cash Expenses",
+            "default": "0.00"
+          },
+          "cash_buybacks": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Cash Buybacks",
+            "default": "0.00"
+          },
+          "cash_in": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Cash In",
+            "default": "0.00"
+          },
+          "cash_out": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Cash Out",
+            "default": "0.00"
+          },
+          "net_cash": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Net Cash",
+            "default": "0.00"
+          },
+          "per_store": {
+            "items": {
+              "$ref": "#/components/schemas/ConsolidatedStoreCashFlow"
+            },
+            "type": "array",
+            "title": "Per Store"
+          }
+        },
+        "type": "object",
+        "required": [
+          "from_date",
+          "to_date",
+          "base_currency_code",
+          "stores_count"
+        ],
+        "title": "ConsolidatedCashFlowReport"
+      },
       "ConsolidatedProfitLossReport": {
         "properties": {
           "from_date": {
@@ -36682,6 +36854,72 @@
           "base_currency_code"
         ],
         "title": "ConsolidatedReportRead"
+      },
+      "ConsolidatedStoreCashFlow": {
+        "properties": {
+          "store_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Store Id"
+          },
+          "store_name": {
+            "type": "string",
+            "title": "Store Name"
+          },
+          "currency_code": {
+            "type": "string",
+            "title": "Currency Code"
+          },
+          "cash_sales": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Cash Sales",
+            "default": "0.00"
+          },
+          "cash_refunds": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Cash Refunds",
+            "default": "0.00"
+          },
+          "cash_expenses": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Cash Expenses",
+            "default": "0.00"
+          },
+          "cash_buybacks": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Cash Buybacks",
+            "default": "0.00"
+          },
+          "cash_in": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Cash In",
+            "default": "0.00"
+          },
+          "cash_out": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Cash Out",
+            "default": "0.00"
+          },
+          "net_cash": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Net Cash",
+            "default": "0.00"
+          }
+        },
+        "type": "object",
+        "required": [
+          "store_id",
+          "store_name",
+          "currency_code"
+        ],
+        "title": "ConsolidatedStoreCashFlow"
       },
       "ConsolidatedStoreProfitLoss": {
         "properties": {

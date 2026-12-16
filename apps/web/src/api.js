@@ -390,6 +390,16 @@ export const api = {
     const queryString = query.toString();
     return request(`/reports/consolidated/profit-loss.csv${queryString ? `?${queryString}` : ""}`, { token });
   },
+  consolidatedCashFlow: (token, params = {}) => {
+    const query = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => {
+      if (value === undefined || value === null || value === "") return;
+      if (Array.isArray(value)) value.forEach((item) => query.append(key, item));
+      else query.append(key, value);
+    });
+    const queryString = query.toString();
+    return request(`/reports/consolidated/cash-flow${queryString ? `?${queryString}` : ""}`, { token });
+  },
   expenseCategories: (token, params = {}) => {
     const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== undefined && value !== null && value !== ""));
     return request(`/expense-categories${query.toString() ? `?${query}` : ""}`, { token });
