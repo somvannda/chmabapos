@@ -6040,10 +6040,88 @@ async def decline_repair_order(repair_order_id: UUID, payload: RepairOrderAction
     return await _repair_read(db, repair_order_id, context.store.id)
 
 
+async def _hold_repair_parts(db: AsyncSession, order: RepairOrder, store_id: UUID, user_id: UUID) -> None:
+    """Reserve every part line's stock when the repair starts.
+
+    Non-serial stock comes off its balance with a repair_reservation movement and
+    serial units flip to reserved, so neither another repair nor the till can take
+    a quoted part while the work is open. The hold is released before the invoice
+    at collect (or on cancel), keeping the sale the movement that finally draws it.
+    """
+    lines = [line for line in order.lines if line.kind == "part" and line.product_id and not line.stock_reserved]
+    if not lines:
+        return
+    products = {product.id: product for product in (await db.execute(select(Product).where(Product.id.in_({line.product_id for line in lines})))).scalars().all()}
+    needed: dict[tuple[UUID, UUID | None], Decimal] = {}
+    held_ids: set[UUID] = set()
+    for line in lines:
+        product = products.get(line.product_id)
+        if product is None:
+            continue
+        if product.track_serials:
+            if not line.serial_number:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="A serialised part line is missing its serial number; remove it and add the unit again")
+            serial = (await db.execute(select(ProductSerial).where(ProductSerial.company_id == order.company_id, ProductSerial.product_id == product.id, ProductSerial.serial_number == line.serial_number).with_for_update())).scalar_one_or_none()
+            if serial is None or serial.status != "in_stock":
+                raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"The part unit {line.serial_number} is no longer in stock")
+            serial.status = "reserved"
+            held_ids.add(line.id)
+        elif product.track_inventory:
+            key = (product.id, line.variant_id)
+            needed[key] = needed.get(key, Decimal("0")) + Decimal(str(line.quantity))
+            held_ids.add(line.id)
+    for (product_id, variant_id), quantity in needed.items():
+        product = products[product_id]
+        if variant_id:
+            balance = (await db.execute(select(VariantInventoryBalance).where(VariantInventoryBalance.store_id == store_id, VariantInventoryBalance.variant_id == variant_id).with_for_update())).scalar_one_or_none()
+        else:
+            balance = (await db.execute(select(InventoryBalance).where(InventoryBalance.store_id == store_id, InventoryBalance.product_id == product_id).with_for_update())).scalar_one_or_none()
+        if balance is None or balance.on_hand < quantity:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Not enough stock for {product.name} to start this repair")
+        balance.on_hand -= quantity
+        db.add(StockMovement(store_id=store_id, product_id=product_id, variant_id=variant_id, quantity=-quantity, movement_type="repair_reservation", reason="repair_order_reserved", reference_id=order.job_number, created_by=user_id))
+    for line in lines:
+        if line.id in held_ids:
+            line.stock_reserved = True
+
+
+async def _release_repair_parts(db: AsyncSession, order: RepairOrder, store_id: UUID, user_id: UUID, *, reason: str) -> None:
+    """Put back any part stock held at start, before collecting or cancelling."""
+    lines = [line for line in order.lines if line.kind == "part" and line.stock_reserved]
+    if not lines:
+        return
+    product_ids = {line.product_id for line in lines if line.product_id}
+    products = {product.id: product for product in (await db.execute(select(Product).where(Product.id.in_(product_ids)))).scalars().all()} if product_ids else {}
+    for line in lines:
+        product = products.get(line.product_id) if line.product_id else None
+        if product is not None and product.track_serials and line.serial_number:
+            serial = (await db.execute(select(ProductSerial).where(ProductSerial.company_id == order.company_id, ProductSerial.product_id == product.id, ProductSerial.serial_number == line.serial_number).with_for_update())).scalar_one_or_none()
+            if serial is not None and serial.status == "reserved":
+                serial.status = "in_stock"
+        elif product is not None and product.track_inventory:
+            quantity = Decimal(str(line.quantity))
+            if line.variant_id:
+                balance = (await db.execute(select(VariantInventoryBalance).where(VariantInventoryBalance.store_id == store_id, VariantInventoryBalance.variant_id == line.variant_id).with_for_update())).scalar_one_or_none()
+                if balance is None:
+                    balance = VariantInventoryBalance(store_id=store_id, variant_id=line.variant_id, on_hand=Decimal("0"), reorder_point=10)
+                    db.add(balance)
+                    await db.flush()
+            else:
+                balance = (await db.execute(select(InventoryBalance).where(InventoryBalance.store_id == store_id, InventoryBalance.product_id == product.id).with_for_update())).scalar_one_or_none()
+                if balance is None:
+                    balance = InventoryBalance(store_id=store_id, product_id=product.id, on_hand=Decimal("0"), reorder_point=10)
+                    db.add(balance)
+                    await db.flush()
+            balance.on_hand += quantity
+            db.add(StockMovement(store_id=store_id, product_id=product.id, variant_id=line.variant_id, quantity=quantity, movement_type="repair_reservation_release", reason=reason, reference_id=order.job_number, created_by=user_id))
+        line.stock_reserved = False
+
+
 @router.post("/repair-orders/{repair_order_id}/start", response_model=RepairOrderRead, tags=["repairs"])
 async def start_repair_order(repair_order_id: UUID, payload: RepairOrderActionRequest | None = None, context: StoreContext = Depends(get_store_context), membership: Membership = repair_manage_roles, db: AsyncSession = Depends(get_db)) -> RepairOrderRead:
     order = await _load_repair_order(db, repair_order_id, context.store.id, for_update=True)
     await _repair_transition(db, order, from_statuses=("approved",), to_status="in_progress", note=(payload.note if payload else None) or "Repair started", actor_id=context.user.id, detail="start the repair")
+    await _hold_repair_parts(db, order, context.store.id, context.user.id)
     await db.commit()
     return await _repair_read(db, repair_order_id, context.store.id)
 
@@ -6139,6 +6217,9 @@ async def collect_repair_order(repair_order_id: UUID, payload: RepairOrderCollec
         sale_items.append(OrderItemRequest(product_id=product_id, variant_id=variant_id, quantity=entry["quantity"], unit_price=unit_price, serial_numbers=entry["serials"]))
     if not sale_items:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="The repair has no billable lines")
+    # Hand back any parts held at start so the invoice below draws them itself.
+    await _release_repair_parts(db, order, context.store.id, context.user.id, reason="repair_order_collected")
+    await db.flush()
     invoice = await create_order(
         payload=OrderCreateRequest(items=sale_items, payment_method=payload.payment_method if payload else "cash", customer_id=order.customer_id),
         context=context,
@@ -6165,6 +6246,7 @@ async def collect_repair_order(repair_order_id: UUID, payload: RepairOrderCollec
 @router.post("/repair-orders/{repair_order_id}/cancel", response_model=RepairOrderRead, tags=["repairs"])
 async def cancel_repair_order(repair_order_id: UUID, payload: RepairOrderActionRequest | None = None, context: StoreContext = Depends(get_store_context), membership: Membership = repair_manage_roles, db: AsyncSession = Depends(get_db)) -> RepairOrderRead:
     order = await _load_repair_order(db, repair_order_id, context.store.id, for_update=True)
+    await _release_repair_parts(db, order, context.store.id, context.user.id, reason="repair_order_cancelled")
     await _repair_transition(db, order, from_statuses=_REPAIR_ACTIVE_STATUSES, to_status="cancelled", note=(payload.note if payload else None) or "Job cancelled", actor_id=context.user.id, detail="cancel the repair")
     await db.commit()
     return await _repair_read(db, repair_order_id, context.store.id)

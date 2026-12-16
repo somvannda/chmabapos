@@ -178,6 +178,11 @@ line stay the single source of truth.
   in-stock unit on the line (one unit per line): the serial is checked in stock
   and not already on another open job when quoted, and sold by the invoice at
   collect, freezing that unit's own cost as COGS.
+- **Parts are held from `start`.** Starting a repair takes each quoted part off
+  the shelf (a `repair_reservation` movement for stock, `reserved` status for a
+  serialised unit), so neither the till nor another repair can take it while the
+  work is open. Collecting releases the hold just before the invoice draws the
+  part itself; cancelling releases it back to the shelf.
 - Cash, card and bank collection settle immediately; QR remains a point-of-sale
   flow.
 
@@ -229,10 +234,11 @@ Owner and manager get all three by default; cashier gets view + collect.
 
 ## 10. Open decisions
 
-1. **When stock leaves the shelf.** Recommendation: **reserve at start,
-   consume at collect** (release on cancel). This stops a quoted job from
-   silently consuming a part another customer wants, without marking a part as
-   sold before money changes hands. Simpler alternative: consume at start.
+1. **When stock leaves the shelf.** Resolved: **hold at start, consume at
+   collect** (release on cancel). Starting a repair draws non-serial part stock
+   from its balance and marks serialised units reserved; collecting releases the
+   hold just before the invoice draws the part as a sale, and cancelling releases
+   it back to the shelf.
 2. **When the invoice exists.** Recommendation: create the `Order` at **collect**
    only. A deposit, if wanted, reuses the reservation `.deposit` machinery.
 3. **Labour line mapping.** Recommendation: a per-store setting naming the
