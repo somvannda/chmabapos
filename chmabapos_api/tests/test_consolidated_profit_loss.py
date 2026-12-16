@@ -119,6 +119,15 @@ async def test_consolidated_profit_loss_translates_each_store() -> None:
             assert Decimal(body["accrued_bills"]) == Decimal("0.00")
             assert Decimal(body["net_profit"]) == Decimal("29.60")
 
+            statement_csv = await client.get(f"/api/v1/reports/consolidated/profit-loss.csv?from_date={today}&to_date={today}", headers=headers)
+            assert statement_csv.status_code == 200, statement_csv.text
+            assert statement_csv.headers["content-type"].startswith("text/csv")
+            csv_text = statement_csv.text
+            assert "Chmaba consolidated profit & loss" in csv_text
+            assert "By store,Revenue,Cost of goods" in csv_text
+            assert "Branch KHR" in csv_text
+            assert "29.60" in csv_text
+
             # An open bill is accrued per store and once in the total.
             accrual_bill = await client.post(
                 "/api/v1/supplier-bills",
