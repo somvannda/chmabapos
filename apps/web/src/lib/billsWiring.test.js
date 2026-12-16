@@ -18,6 +18,7 @@ test("bills: the client exposes the bill and due-report endpoints", () => {
   assert.match(apiSource, /paySupplierBill:\s*\(token, storeId, id, body\)/, "api.js must pay a bill");
   assert.match(apiSource, /voidSupplierBill:\s*\(token, storeId, id\)/, "api.js must void a bill");
   assert.match(apiSource, /billsDue:\s*\(token, storeId, params = \{\}\)/, "api.js must read the due report");
+  assert.match(apiSource, /billsDueCsv:\s*\(token, storeId, params = \{\}\)/, "api.js must export the due report");
 });
 
 test("bills: the view records, pays, edits and voids through the API", () => {
@@ -27,6 +28,7 @@ test("bills: the view records, pays, edits and voids through the API", () => {
   assert.match(bills, /api\.voidSupplierBill\(token, storeId, target\.id\)/, "an open bill must be voidable");
   assert.match(bills, /Paying records a posted expense/, "the pay dialog must explain the ledger effect");
   assert.match(bills, /accrued in profit/, "the page must say unpaid bills are accrued in P&L");
+  assert.match(bills, /api\.billsDueCsv\(token, storeId\)/, "the page must export the aging schedule");
 });
 
 test("bills: the view is mounted, routed and owner/manager only", () => {

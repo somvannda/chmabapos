@@ -231,6 +231,12 @@ Two CSV exports hand the same figures to an accountant:
   rebuilding it, so the file and the screen cannot disagree.
 - `GET /reports/expenses.csv` — one row per expense in the window (date, category,
   store, payee, method, amount, tax, currency, status, reference, note, repeat).
+- `GET /reports/consolidated/profit-loss.csv` — the consolidated statement in the
+  company base currency with a row per store. The web offers it as
+  **Consolidated P&L CSV** in All stores mode.
+- `GET /reports/bills-due.csv` — the open-bill aging schedule: summary, buckets, by
+  vendor and one line per open bill with days overdue. The web offers it as
+  **Export** on the Bills page.
 
 Both are UTF-8 with a byte-order mark so Excel opens accents and riel signs
 correctly, and both quote fields containing commas or quotes. The web exposes

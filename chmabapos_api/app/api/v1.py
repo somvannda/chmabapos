@@ -17379,3 +17379,104 @@ async def report_bills_due(
         ],
         bills=reads,
     )
+
+@router.get("/reports/consolidated/profit-loss.csv", tags=["reports"])
+async def report_consolidated_profit_loss_csv(
+    membership: Membership = manager_roles,
+    db: AsyncSession = Depends(get_db),
+    from_date: date | None = Query(default=None),
+    to_date: date | None = Query(default=None),
+    store_ids: list[UUID] | None = Query(default=None),
+) -> Response:
+    """The consolidated statement, translated to the base currency, as CSV."""
+    report = await consolidated_profit_loss(membership=membership, db=db, from_date=from_date, to_date=to_date, store_ids=store_ids)
+    lines: list[str] = []
+
+    def row(*cells: object) -> None:
+        lines.append(",".join(_csv_cell(cell) for cell in cells))
+
+    row("Chmaba consolidated profit & loss", report.from_date, report.to_date)
+    row("Base currency", report.base_currency_code)
+    row("Stores", report.stores_count)
+    row()
+    row("Statement")
+    row("Revenue", report.revenue)
+    row("Cost of goods sold", report.cost_of_goods)
+    row("Gross profit", report.gross_profit)
+    row("Warranty claims", report.warranty_claims)
+    row("Supplier warranty credits", report.warranty_supplier_credits)
+    row("Stock written off", report.write_offs)
+    row("Contribution", report.contribution_profit)
+    row("Store expenses", report.store_expenses)
+    row("Company-wide expenses", report.company_expenses)
+    row("Operating expenses", report.expenses_total)
+    row("Unpaid bills (accrued)", report.accrued_bills)
+    row("Net profit", report.net_profit)
+    row()
+    row("By store", "Revenue", "Cost of goods", "Gross profit", "Warranty", "Credits", "Write-offs", "Expenses", "Unpaid bills", "Net profit")
+    for store in report.per_store:
+        row(
+            store.store_name,
+            store.revenue,
+            store.cost_of_goods,
+            store.gross_profit,
+            store.warranty_claims,
+            store.warranty_supplier_credits,
+            store.write_offs,
+            store.expenses,
+            store.accrued_bills,
+            store.net_profit,
+        )
+    content = "\ufeff" + "\n".join(lines) + "\n"
+    filename = f"consolidated-profit-loss-{report.from_date}-{report.to_date}.csv"
+    return Response(content=content, media_type="text/csv; charset=utf-8", headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+
+
+@router.get("/reports/bills-due.csv", tags=["reports"])
+async def report_bills_due_csv(
+    context: StoreContext = Depends(get_store_context_read),
+    membership: Membership = expenses_view_roles,
+    db: AsyncSession = Depends(get_db),
+    as_of_date: date | None = Query(default=None),
+    horizon_days: int = Query(default=30, ge=1, le=365),
+) -> Response:
+    """The open-bill aging schedule as CSV."""
+    report = await report_bills_due(context=context, membership=membership, db=db, as_of_date=as_of_date, horizon_days=horizon_days)
+    lines: list[str] = []
+
+    def row(*cells: object) -> None:
+        lines.append(",".join(_csv_cell(cell) for cell in cells))
+
+    row("Chmaba bills due", report.as_of_date)
+    row("Currency", report.currency_code)
+    row("Horizon days", report.horizon_days)
+    row()
+    row("Summary")
+    row("Open bills", report.total_open, report.open_count)
+    row("Overdue", report.total_overdue, report.overdue_count)
+    row("Due within horizon", report.total_due_soon, report.due_soon_count)
+    row()
+    row("Aging", "Amount", "Count")
+    for bucket in report.aging:
+        row(bucket.label, bucket.amount, bucket.count)
+    row()
+    row("By vendor", "Open total", "Overdue total", "Count")
+    for vendor in report.by_vendor:
+        row(vendor.vendor_name, vendor.open_total, vendor.overdue_total, vendor.count)
+    row()
+    row("Open bills", "Invoice", "Category", "Issued", "Due", "Days overdue", "Amount", "Currency", "Status")
+    for bill in report.bills:
+        row(
+            bill.vendor_name,
+            bill.invoice_number,
+            bill.category_name,
+            bill.issued_on,
+            bill.due_on,
+            bill.days_overdue,
+            bill.amount,
+            bill.currency_code,
+            "overdue" if bill.is_overdue else "open",
+        )
+    content = "\ufeff" + "\n".join(lines) + "\n"
+    filename = f"bills-due-{report.as_of_date}.csv"
+    return Response(content=content, media_type="text/csv; charset=utf-8", headers={"Content-Disposition": f'attachment; filename="{filename}"'})

@@ -201,6 +201,16 @@ async def test_supplier_bill_lifecycle_and_bills_due_report() -> None:
             assert Decimal(buckets["1-30 days"]["amount"]) == Decimal("50.00")
             assert buckets["1-30 days"]["count"] == 1
 
+            dues_csv = await client.get(f"/api/v1/reports/bills-due.csv?as_of_date={today_iso}", headers=store_headers)
+            assert dues_csv.status_code == 200, dues_csv.text
+            assert dues_csv.headers["content-type"].startswith("text/csv")
+            csv_text = dues_csv.text
+            assert "Chmaba bills due" in csv_text
+            assert "Aging,Amount,Count" in csv_text
+            assert "1-30 days" in csv_text
+            assert '"Late Vendor, Ltd"' in csv_text
+            assert "overdue" in csv_text
+
             # Voiding removes an open bill from the due report; editing works while open.
             edited = await client.patch(f"/api/v1/supplier-bills/{overdue.json()['id']}", headers=store_headers, json={"amount": "55.00"})
             assert edited.status_code == 200, edited.text
