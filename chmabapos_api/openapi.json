@@ -19316,7 +19316,7 @@
           "reports"
         ],
         "summary": "Report Profit Loss",
-        "description": "Revenue, cost of goods, operating expenses and the profit left over.\n\nRevenue and cost of goods come from the same paid-order set the margin\nreport uses; expenses are the posted rows whose ``spent_on`` falls in the\nwindow. A purchase order is intentionally absent: stock is an asset, and\ncounting it here as well as in cost of goods would double the deduction.",
+        "description": "Revenue, cost of goods, operating expenses and the profit left over.\n\nRevenue and cost of goods come from the same paid-order set the margin\nreport uses; expenses are the posted rows whose ``spent_on`` falls in the\nwindow, and unpaid supplier bills issued in the window are accrued as a\nseparate line. A purchase order is intentionally absent: stock is an asset,\nand counting it here as well as in cost of goods would double the deduction.",
         "operationId": "report_profit_loss_api_v1_reports_profit_loss_get",
         "security": [
           {
@@ -20030,7 +20030,7 @@
           "bills"
         ],
         "summary": "Pay Supplier Bill",
-        "description": "Pay a bill and record the cost in the expense ledger.\n\nPaying is the moment the cost becomes an expense: the new posted expense uses\nthe bill's category, tax and vendor, is dated on ``paid_on`` and carries the\npayment method, so profit and loss and the cash-flow statement see the same\npayment without a second entry.",
+        "description": "Pay a bill and record the cost in the expense ledger.\n\nThe expense is dated on the bill's issue date, so it replaces the bill's\naccrued line in the period the cost belongs to. The cash-flow statement reads\nthe expense's entry time, so the cash leaves the drawer on the payment date.\nPaying the bill therefore reclassifies the cost without counting it twice.",
         "operationId": "pay_supplier_bill_api_v1_supplier_bills__bill_id__pay_post",
         "security": [
           {
@@ -36339,6 +36339,12 @@
             "title": "Expenses Total",
             "default": "0.00"
           },
+          "accrued_bills": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Accrued Bills",
+            "default": "0.00"
+          },
           "net_profit": {
             "type": "string",
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
@@ -36561,6 +36567,12 @@
             "type": "string",
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Expenses"
+          },
+          "accrued_bills": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Accrued Bills",
+            "default": "0.00"
           },
           "net_profit": {
             "type": "string",
@@ -49269,6 +49281,12 @@
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Expenses"
           },
+          "accrued_bills": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Accrued Bills",
+            "default": "0.00"
+          },
           "net_profit": {
             "type": "string",
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
@@ -49353,6 +49371,12 @@
             "type": "string",
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Expenses"
+          },
+          "accrued_bills": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Accrued Bills",
+            "default": "0.00"
           },
           "net_profit": {
             "type": "string",
@@ -49449,6 +49473,17 @@
             "type": "string",
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Expenses Total"
+          },
+          "accrued_bills": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Accrued Bills",
+            "default": "0.00"
+          },
+          "accrued_bill_count": {
+            "type": "integer",
+            "title": "Accrued Bill Count",
+            "default": 0
           },
           "net_profit": {
             "type": "string",
