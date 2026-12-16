@@ -625,6 +625,10 @@ const STOCK_MOVEMENT_LABELS = {
   transfer_out: "Transfer out (store)",
   sale: "Sold",
   refund: "Refunded",
+  repair_reservation: "Reserved for repair",
+  repair_reservation_release: "Repair reservation released",
+  repair_consumed: "Consumed by repair",
+  repair_returned: "Returned from repair",
 };
 
 function StockHistoryModal({ token, storeId, inventory, onClose }) {

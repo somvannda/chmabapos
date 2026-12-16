@@ -333,7 +333,11 @@ private struct RepairJobSheet: View {
 
                     actionButtons
                     if job.status == "ready" {
-                        collectSection
+                        if job.shopOwned == true {
+                            returnToStockSection
+                        } else {
+                            collectSection
+                        }
                     }
                     if !job.events.isEmpty {
                         sectionLabel("History")
@@ -466,6 +470,24 @@ private struct RepairJobSheet: View {
                 ChmabaButton(text: "Cancel job", variant: .outline, size: .small, enabled: !busy) {
                     act("cancel")
                 }
+            }
+        }
+    }
+
+    private var returnToStockSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            sectionLabel("Shop-owned unit")
+            Text("Return it to stock to consume the parts and capitalise their cost into the unit's refurb cost. No customer invoice is created.")
+                .font(.system(size: 11))
+                .foregroundStyle(ChmabaColor.muted)
+            ChmabaButton(
+                text: "Return to stock",
+                variant: .primary,
+                size: .small,
+                enabled: !busy,
+                fullWidth: true
+            ) {
+                act("return-to-stock")
             }
         }
     }

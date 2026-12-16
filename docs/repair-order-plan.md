@@ -1,7 +1,8 @@
 # Repair orders (paid repairs)
 
 Status: Implemented — paid repair jobs ship end to end (phases 0–5) with
-serialised parts, part holds from start and KHQR collection; see §6a.
+serialised parts, part holds from start, KHQR collection, quote approval gates
+and shop-owned unit refurbishment; see §6a.
 Owners: Engineering
 Scope: design proposal for taking a customer's device into the shop for a
 charged repair. The lightweight path — selling a "repair labour" service product
@@ -204,6 +205,19 @@ line stay the single source of truth.
   amount is refused. The web Settings approval-policy table exposes the rule
   and the repair drawer reports the queued approval; mobile surfaces the
   pending-approval outcome too.
+- **Shop-owned units return to stock instead of being invoiced.** A job whose
+  typed serial (or `serial_id`) matches a unit the shop owns (status `in_stock`,
+  `returned` or `defective`) is marked `shop_owned`. It runs the same
+  intake → quoted → approved → in_progress → ready flow (so parts are held from
+  `start`), but `collect` is refused; `POST /repair-orders/{id}/return-to-stock`
+  consumes the parts (non-serial stock at its costing basis, serialised parts
+  leave stock) and capitalises their cost into `ProductSerial.refurb_cost`,
+  records a resolved `SerialServiceTicket`, returns the unit to `in_stock` (and
+  back into its store balance) with terminal status `returned_to_stock`. No
+  order, payment or revenue is created; the resale's COGS is the unit's
+  `cost_price + refurb_cost`. The web, Android and iOS drawers offer **Return to
+  stock** on these jobs and the stock ledger labels `repair_consumed` /
+  `repair_returned` movements.
 
 ## 7. API
 

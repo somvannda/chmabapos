@@ -47,6 +47,14 @@ test("repairs: KHQR collection shows a QR and waits for settlement", () => {
   assert.match(repairs, /api\.order\(token, storeId, job\.order_id\)/, "the linked invoice must be polled");
 });
 
+test("repairs: a shop-owned job returns its unit to stock", () => {
+  const catalog = reading("../features/catalog.jsx");
+  assert.match(repairs, /job\.shop_owned/, "the drawer must recognise a shop-owned job");
+  assert.match(repairs, /act\("return-to-stock"/, "a shop-owned job must return the unit to stock");
+  assert.match(repairs, /returned_to_stock: \{ label: "Back in stock"/, "the terminal status must render");
+  assert.match(catalog, /repair_consumed: "Consumed by repair"/, "stock history must label consumption");
+});
+
 test("repairs: a high-value quote queues a manager approval", () => {
   const settings = reading("../features/settings.jsx");
   assert.match(repairs, /result\?\.status === "pending_approval"/, "the drawer must detect a queued approval");

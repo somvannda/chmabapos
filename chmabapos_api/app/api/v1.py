@@ -466,7 +466,7 @@ from app.schemas import (
 from app.security import create_opaque_token, create_token, create_verification_code, decode_token, hash_opaque_token, hash_password, verify_password
 from app.services.billing_lifecycle import enforce_plan_capacity, pause_stores_over_capacity, record_capacity_actions, restore_capacity, revoke_staff_over_capacity
 from app.services.google_auth import GOOGLE_AUTH_URL, exchange_authorization_code, verify_google_id_token
-from app.services.orders import complete_order, ensure_transaction_available, hold_order_stock, release_order_stock, transaction_usage, weighted_average_cost
+from app.services.orders import complete_order, consume_inventory_batches, ensure_transaction_available, hold_order_stock, release_order_stock, stock_unit_cost, transaction_usage, weighted_average_cost
 from app.services.billing_emails import queue_billing_failure_email, queue_billing_receipt_email
 from app.services.email_layout import data_table, transactional_email
 from app.services.inventory import low_stock_items
@@ -5803,6 +5803,7 @@ def repair_order_read(order: RepairOrder, customer_name: str | None = None) -> R
         issue=order.issue,
         diagnosis=order.diagnosis,
         status=order.status,
+        shop_owned=bool(order.shop_owned),
         technician_id=order.technician_id,
         quote_total=order.quote_total,
         approved_at=order.approved_at,
@@ -5882,24 +5883,36 @@ async def create_repair_order(payload: RepairOrderCreateRequest, context: StoreC
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Customer not found")
     serial_number = (payload.serial_number or "").strip() or None
     imei = (payload.imei or "").strip() or None
+    linked_serial: ProductSerial | None = None
     if payload.serial_id:
-        serial = (await db.execute(select(ProductSerial).where(ProductSerial.id == payload.serial_id, ProductSerial.company_id == membership.company_id))).scalar_one_or_none()
-        if not serial:
+        linked_serial = (await db.execute(select(ProductSerial).where(ProductSerial.id == payload.serial_id, ProductSerial.company_id == membership.company_id))).scalar_one_or_none()
+        if not linked_serial:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Serial not found")
-        serial_number = serial.serial_number
-        imei = imei or serial.imei
+        serial_number = linked_serial.serial_number
+        imei = imei or linked_serial.imei
+    elif serial_number:
+        # A typed serial matching an existing unit links the job to that unit's
+        # history automatically; a shop-owned unit (in stock / returned /
+        # defective) is then handled as a refurbishment rather than a customer
+        # repair. A serial that was sold stays a customer repair.
+        candidate = (await db.execute(select(ProductSerial).where(ProductSerial.company_id == membership.company_id, ProductSerial.serial_number == serial_number))).scalar_one_or_none()
+        if candidate is not None and candidate.store_id in (None, context.store.id):
+            linked_serial = candidate
+            imei = imei or candidate.imei
+    shop_owned = linked_serial is not None and linked_serial.status in ("in_stock", "returned", "defective")
     order = RepairOrder(
         company_id=membership.company_id,
         store_id=context.store.id,
         job_number=await next_document_number(db, store_id=context.store.id, scope="repair", prefix="RO"),
         customer_id=payload.customer_id,
-        serial_id=payload.serial_id,
+        serial_id=linked_serial.id if linked_serial is not None else None,
         serial_number=serial_number,
         imei=imei,
         device_description=payload.device_description.strip(),
         accessories=[str(item).strip() for item in payload.accessories if str(item).strip()] or None,
         issue=payload.issue.strip(),
         status="intake",
+        shop_owned=shop_owned,
         public_token=secrets.token_urlsafe(24),
         technician_id=payload.technician_id,
         promised_at=as_utc(payload.promised_at) if payload.promised_at else None,
@@ -6199,7 +6212,8 @@ async def ready_repair_order(repair_order_id: UUID, payload: RepairOrderActionRe
     status_url = f"{settings.frontend_url.rstrip('/')}/repair/{order.public_token}"
     await db.commit()
     # Best-effort customer notice; a mail failure never undoes the status change.
-    if customer and customer.email:
+    # A shop-owned unit has no customer to collect it.
+    if not order.shop_owned and customer and customer.email:
         try:
             if await queue_repair_ready(
                 db,
@@ -6228,6 +6242,8 @@ async def collect_repair_order(repair_order_id: UUID, payload: RepairOrderCollec
     order = await _load_repair_order(db, repair_order_id, context.store.id, for_update=True)
     if order.status != "ready":
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Only a ready repair can be collected")
+    if order.shop_owned:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="This repair is for a shop-owned unit; return it to stock instead of invoicing a customer")
     if order.order_id:
         linked_invoice = await db.get(Order, order.order_id)
         if linked_invoice is not None:
@@ -6319,6 +6335,126 @@ async def collect_repair_order(repair_order_id: UUID, payload: RepairOrderCollec
         # Asynchronous payment (KHQR): the invoice is linked now and complete_order
         # marks the job collected the moment the payment settles.
         _repair_event(db, order, "ready", "ready", (payload.note if payload else None) or f"QR payment requested · invoice {invoice.order_number}", context.user.id)
+    await db.commit()
+    return await _repair_read(db, repair_order_id, context.store.id)
+
+
+@router.post("/repair-orders/{repair_order_id}/return-to-stock", response_model=RepairOrderRead, tags=["repairs"])
+async def return_repair_order_to_stock(repair_order_id: UUID, payload: RepairOrderActionRequest | None = None, context: StoreContext = Depends(get_store_context), membership: Membership = repair_manage_roles, db: AsyncSession = Depends(get_db)) -> RepairOrderRead:
+    """Finish a shop-owned repair without an invoice.
+
+    Parts are consumed from stock and their cost is capitalised into the
+    unit's ``refurb_cost``; the unit goes back to the shelf as in stock. No
+    order, payment or revenue is created, and the resale carries the repair
+    as its cost of goods.
+    """
+    order = await _load_repair_order(db, repair_order_id, context.store.id, for_update=True)
+    if order.status != "ready":
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Only a ready repair can be returned to stock")
+    if not order.shop_owned:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Only a repair for a shop-owned unit can be returned to stock")
+    if order.order_id:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This repair is already linked to an invoice")
+    if not order.serial_id:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This repair is not linked to a unit")
+    unit = (await db.execute(select(ProductSerial).where(ProductSerial.id == order.serial_id, ProductSerial.company_id == membership.company_id).with_for_update())).scalar_one_or_none()
+    if unit is None:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="The shop-owned unit is no longer on file")
+    if unit.status not in ("in_stock", "returned", "defective"):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"The unit is {unit.status} and cannot be returned to stock")
+    if unit.store_id not in (None, context.store.id):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="That unit belongs to another store")
+
+    part_lines = [line for line in order.lines if line.kind == "part"]
+    product_ids = {line.product_id for line in part_lines if line.product_id}
+    products = {product.id: product for product in (await db.execute(select(Product).where(Product.id.in_(product_ids), Product.company_id == membership.company_id))).scalars().all()} if product_ids else {}
+    planned: list[tuple[RepairOrderLine, Product, Decimal, Decimal | None, ProductSerial | None]] = []
+    for line in part_lines:
+        if line.product_id is None:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="A part line is missing its product")
+        product = products.get(line.product_id)
+        if product is None:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="A part product no longer exists")
+        quantity = Decimal(str(line.quantity))
+        part_unit: ProductSerial | None = None
+        cost: Decimal | None
+        if product.track_serials:
+            if not line.serial_number:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="A serialised part line is missing its serial number")
+            part_unit = (await db.execute(select(ProductSerial).where(ProductSerial.company_id == membership.company_id, ProductSerial.product_id == product.id, ProductSerial.serial_number == line.serial_number).with_for_update())).scalar_one_or_none()
+            if part_unit is None:
+                raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"The part unit {line.serial_number} is no longer on file")
+            if part_unit.id == unit.id:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="The unit being repaired cannot also be one of its parts")
+            expected = "reserved" if line.stock_reserved else "in_stock"
+            if part_unit.status != expected:
+                raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"The part unit {line.serial_number} is {part_unit.status} and cannot be consumed")
+            if part_unit.cost_price is not None or part_unit.refurb_cost is not None:
+                cost = Decimal(part_unit.cost_price or 0) + Decimal(part_unit.refurb_cost or 0)
+            else:
+                cost = product.cost_price
+        elif product.track_inventory:
+            cost = await stock_unit_cost(db, company_id=membership.company_id, store_id=context.store.id, product_id=product.id, variant_id=line.variant_id, quantity=quantity, costing_method=context.store.costing_method)
+        else:
+            cost = product.cost_price
+        planned.append((line, product, quantity, cost.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP) if cost is not None else None, part_unit))
+
+    # Check any stock that was not already held before mutating anything.
+    for line, product, quantity, _cost, _part_unit in planned:
+        if product.track_serials or not product.track_inventory or line.stock_reserved:
+            continue
+        if line.variant_id:
+            balance = (await db.execute(select(VariantInventoryBalance).where(VariantInventoryBalance.store_id == context.store.id, VariantInventoryBalance.variant_id == line.variant_id).with_for_update())).scalar_one_or_none()
+        else:
+            balance = (await db.execute(select(InventoryBalance).where(InventoryBalance.store_id == context.store.id, InventoryBalance.product_id == product.id).with_for_update())).scalar_one_or_none()
+        if balance is None or balance.on_hand < quantity:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Not enough stock for {product.name}")
+
+    # Hand held parts back first, then consume them for the shop's own unit so
+    # the ledger keeps one reservation + consumption trail.
+    await _release_repair_parts(db, order, context.store.id, context.user.id, reason="repair_order_returned_to_stock")
+    await db.flush()
+    capitalised = Decimal("0.00")
+    for line, product, quantity, cost, part_unit in planned:
+        if product.track_serials:
+            assert part_unit is not None
+            part_unit.status = "sold"
+            part_unit.sold_at = None
+            part_unit.customer_warranty_until = None
+            await adjust_serial_stock(db, context.store.id, product, part_unit.variant_id, -1, "repair_consumed", "repair_order_returned_to_stock", context.user.id, unit_cost=cost)
+        elif product.track_inventory:
+            if line.variant_id:
+                balance = (await db.execute(select(VariantInventoryBalance).where(VariantInventoryBalance.store_id == context.store.id, VariantInventoryBalance.variant_id == line.variant_id).with_for_update())).scalar_one_or_none()
+            else:
+                balance = (await db.execute(select(InventoryBalance).where(InventoryBalance.store_id == context.store.id, InventoryBalance.product_id == product.id).with_for_update())).scalar_one_or_none()
+            if balance is None or balance.on_hand < quantity:
+                raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Not enough stock for {product.name}")
+            balance.on_hand -= quantity
+            db.add(StockMovement(store_id=context.store.id, product_id=product.id, variant_id=line.variant_id, quantity=-quantity, movement_type="repair_consumed", reason="repair_order_returned_to_stock", reference_id=order.job_number, unit_cost=cost, created_by=context.user.id))
+            await consume_inventory_batches(db, company_id=membership.company_id, store_id=context.store.id, product_id=product.id, variant_id=line.variant_id, quantity=quantity, costing_method=context.store.costing_method)
+        line.unit_cost = cost
+        line.stock_consumed = True
+        if cost is not None:
+            capitalised += (cost * quantity).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    capitalised = capitalised.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    if capitalised > 0:
+        unit.refurb_cost = (Decimal(unit.refurb_cost or 0) + capitalised).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    was_in_stock = unit.status == "in_stock"
+    unit.status = "in_stock"
+    if not was_in_stock:
+        unit_product = await db.get(Product, unit.product_id)
+        if unit_product is not None:
+            unit_basis = (Decimal(unit.cost_price or 0) + Decimal(unit.refurb_cost or 0)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            await adjust_serial_stock(db, unit.store_id or context.store.id, unit_product, unit.variant_id, 1, "repair_returned", "repair_order_returned_to_stock", context.user.id, unit_cost=unit_basis)
+    completed_at = utcnow()
+    ticket_cost = capitalised if capitalised > 0 else None
+    ticket = SerialServiceTicket(company_id=membership.company_id, serial_id=unit.id, store_id=context.store.id, ticket_type="repair", status="resolved", summary=(order.issue or order.device_description)[:180], description=order.diagnosis, cost=ticket_cost, capitalized_cost=ticket_cost, created_by=context.user.id, resolved_at=completed_at)
+    db.add(ticket)
+    await db.flush()
+    order.service_ticket_id = ticket.id
+    order.collected_at = completed_at
+    note = (payload.note if payload else None) or f"Returned to stock · capitalised {capitalised} into refurb cost"
+    await _repair_transition(db, order, from_statuses=("ready",), to_status="returned_to_stock", note=note, actor_id=context.user.id, detail="return the repair to stock")
     await db.commit()
     return await _repair_read(db, repair_order_id, context.store.id)
 

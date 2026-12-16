@@ -894,6 +894,10 @@ class RepairOrder(Base):
     approved_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     promised_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     order_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("orders.id", ondelete="SET NULL"), nullable=True)
+    # A job for a unit the shop itself owns (in stock, returned or defective).
+    # It is finished by returning the unit to stock with the part cost
+    # capitalised into ``refurb_cost`` rather than invoicing a customer.
+    shop_owned: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     # Unguessable link for the customer's status page; generated when the job
     # exists and sent when the repair is ready.
     public_token: Mapped[str | None] = mapped_column(String(64), nullable=True)

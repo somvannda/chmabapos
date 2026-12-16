@@ -434,7 +434,21 @@ private fun RepairJobDialog(
                     }
                 }
 
-                if (job.status == "ready") {
+                if (job.status == "ready" && job.shopOwned) {
+                    Spacer(Modifier.height(10.dp))
+                    Text("Shop-owned unit", color = ChmabaGray900, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                    Spacer(Modifier.height(4.dp))
+                    Text("Return it to stock to consume the parts and capitalise their cost into the unit's refurb cost. No customer invoice is created.", color = ChmabaGray500, fontSize = 10.5.sp)
+                    Spacer(Modifier.height(8.dp))
+                    ChmabaButton(
+                        onClick = { onAction("return-to-stock") },
+                        text = "Return to stock",
+                        variant = ButtonVariant.Primary,
+                        size = ButtonSize.Small,
+                        enabled = !busy,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else if (job.status == "ready") {
                     Spacer(Modifier.height(10.dp))
                     Text("Collect payment", color = ChmabaGray900, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
                     if (labourProducts.isNotEmpty()) {
