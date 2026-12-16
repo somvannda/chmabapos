@@ -139,6 +139,7 @@ data class ProfitLossPointDto(
     @SerializedName("warranty_supplier_credits") val warrantySupplierCredits: String = "0.00",
     @SerializedName("write_offs") val writeOffs: String = "0.00",
     @SerializedName("expenses") val expenses: String = "0.00",
+    @SerializedName("accrued_bills") val accruedBills: String = "0.00",
     @SerializedName("net_profit") val netProfit: String = "0.00",
 )
 
@@ -173,6 +174,7 @@ data class ProfitLossComparisonDto(
     @SerializedName("write_offs") val writeOffs: String = "0.00",
     @SerializedName("contribution_profit") val contributionProfit: String = "0.00",
     @SerializedName("expenses") val expenses: String = "0.00",
+    @SerializedName("accrued_bills") val accruedBills: String = "0.00",
     @SerializedName("net_profit") val netProfit: String = "0.00",
 )
 
@@ -192,6 +194,8 @@ data class ProfitLossDto(
     @SerializedName("contribution_profit") val contributionProfit: String = "0.00",
     @SerializedName("contribution_margin_percent") val contributionMarginPercent: Double = 0.0,
     @SerializedName("expenses_total") val expensesTotal: String = "0.00",
+    @SerializedName("accrued_bills") val accruedBills: String = "0.00",
+    @SerializedName("accrued_bill_count") val accruedBillCount: Int = 0,
     @SerializedName("net_profit") val netProfit: String = "0.00",
     @SerializedName("net_margin_percent") val netMarginPercent: Double = 0.0,
     @SerializedName("expense_count") val expenseCount: Int = 0,

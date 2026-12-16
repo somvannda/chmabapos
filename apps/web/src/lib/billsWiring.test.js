@@ -26,7 +26,7 @@ test("bills: the view records, pays, edits and voids through the API", () => {
   assert.match(bills, /api\.updateSupplierBill\(token, storeId, bill\.id, \{/, "an open bill must be editable");
   assert.match(bills, /api\.voidSupplierBill\(token, storeId, target\.id\)/, "an open bill must be voidable");
   assert.match(bills, /Paying records a posted expense/, "the pay dialog must explain the ledger effect");
-  assert.match(bills, /not in profit/, "the page must say unpaid bills are not in P&L");
+  assert.match(bills, /accrued in profit/, "the page must say unpaid bills are accrued in P&L");
 });
 
 test("bills: the view is mounted, routed and owner/manager only", () => {

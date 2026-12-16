@@ -339,6 +339,7 @@ private fun ProfitLossCard(report: ProfitLossDto, currency: String) {
         add(Triple("Stock written off", "-" + money(report.writeOffs, currency), "Scrapped or written-down stock"))
         add(Triple("Contribution", money(report.contributionProfit, currency), "${"%.1f".format(report.contributionMarginPercent)}% of revenue"))
         add(Triple("Expenses", "-" + money(report.expensesTotal, currency), "${report.expenseCount} posted"))
+        add(Triple("Unpaid bills", "-" + money(report.accruedBills, currency), "${report.accruedBillCount} accrued"))
         add(Triple("Net profit", money(report.netProfit, currency), "${"%.1f".format(report.netMarginPercent)}% of revenue"))
     }
     Column(

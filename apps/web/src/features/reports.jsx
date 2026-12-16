@@ -109,6 +109,7 @@ function ConsolidatedProfitLossSection({ report }) {
             <th className="py-2 pr-3 text-right">Credits</th>
             <th className="py-2 pr-3 text-right">Write-offs</th>
             <th className="py-2 pr-3 text-right">Expenses</th>
+            <th className="py-2 pr-3 text-right">Unpaid bills</th>
             <th className="py-2 text-right">Net profit</th>
           </tr>
         </thead>
@@ -122,6 +123,7 @@ function ConsolidatedProfitLossSection({ report }) {
             <td className="py-2 pr-3 text-right text-[#6b6c76]">{money(store.warranty_supplier_credits)}</td>
             <td className="py-2 pr-3 text-right text-[#6b6c76]">{money(store.write_offs)}</td>
             <td className="py-2 pr-3 text-right text-[#6b6c76]">{money(store.expenses)}</td>
+            <td className="py-2 pr-3 text-right text-[#6b6c76]">{money(store.accrued_bills)}</td>
             <td className={`py-2 text-right font-extrabold ${Number(store.net_profit) < 0 ? "text-[#c2564b]" : "text-[#303139]"}`}>{money(store.net_profit)}</td>
           </tr>)}
         </tbody>
@@ -152,13 +154,14 @@ function ProfitLossSection({ report, currency }) {
     { label: "Stock written off", value: `− ${money(report.write_offs)}`, detail: "Scrapped units and stock adjustments", strong: false },
     { label: "Contribution", value: money(report.contribution_profit), detail: `${Number(report.contribution_margin_percent || 0).toFixed(1)}% of revenue — after warranty and write-offs`, strong: true },
     { label: "Operating expenses", value: `− ${money(report.expenses_total)}`, detail: `${report.expense_count || 0} posted cost${Number(report.expense_count) === 1 ? "" : "s"}`, strong: false },
+    { label: "Unpaid bills (accrued)", value: `− ${money(report.accrued_bills)}`, detail: `${report.accrued_bill_count || 0} open bill${Number(report.accrued_bill_count) === 1 ? "" : "s"} issued this period`, strong: false },
     { label: "Net profit", value: money(report.net_profit), detail: `${Number(report.net_margin_percent || 0).toFixed(1)}% of revenue`, strong: true },
   ];
   return <section className="card-border mt-5 rounded-2xl bg-white p-5 sm:p-6">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
         <h3 className="flex items-center gap-2 text-sm font-extrabold"><CircleDollarSign size={16} className="text-[#6957f5]" /> Profit &amp; loss</h3>
-        <p className="mt-1 text-[11px] text-[#999aa4]">Revenue − cost of goods − warranty claims − stock written off − operating expenses. Stock purchases are not counted here; their cost enters when the unit is sold.</p>
+        <p className="mt-1 text-[11px] text-[#999aa4]">Revenue − cost of goods − warranty claims − stock written off − operating expenses and unpaid bills. Stock purchases are not counted here; their cost enters when the unit is sold.</p>
       </div>
       <div className="flex items-center gap-2">
         {report.previous && <Badge tone={change == null ? "neutral" : change >= 0 ? "green" : "red"}>{change == null ? "New" : `${change >= 0 ? "▲" : "▼"} ${Math.abs(change).toFixed(1)}% vs previous`}</Badge>}

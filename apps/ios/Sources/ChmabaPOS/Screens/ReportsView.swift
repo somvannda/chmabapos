@@ -155,6 +155,8 @@ struct ReportsView: View {
              String(format: "%.1f%% of revenue", report.contributionMarginPercent)),
             ("Operating expenses", "-" + money(decimal(report.expensesTotal), code: currency),
              "\(report.expenseCount) posted"),
+            ("Unpaid bills (accrued)", "-" + money(decimal(report.accruedBills), code: currency),
+             "\(report.accruedBillCount) open"),
             ("Net profit", money(decimal(report.netProfit), code: currency),
              String(format: "%.1f%% of revenue", report.netMarginPercent)),
         ]

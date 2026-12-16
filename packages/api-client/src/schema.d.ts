@@ -5090,8 +5090,9 @@ export interface paths {
          *
          *     Revenue and cost of goods come from the same paid-order set the margin
          *     report uses; expenses are the posted rows whose ``spent_on`` falls in the
-         *     window. A purchase order is intentionally absent: stock is an asset, and
-         *     counting it here as well as in cost of goods would double the deduction.
+         *     window, and unpaid supplier bills issued in the window are accrued as a
+         *     separate line. A purchase order is intentionally absent: stock is an asset,
+         *     and counting it here as well as in cost of goods would double the deduction.
          */
         get: operations["report_profit_loss_api_v1_reports_profit_loss_get"];
         put?: never;
@@ -5239,10 +5240,10 @@ export interface paths {
          * Pay Supplier Bill
          * @description Pay a bill and record the cost in the expense ledger.
          *
-         *     Paying is the moment the cost becomes an expense: the new posted expense uses
-         *     the bill's category, tax and vendor, is dated on ``paid_on`` and carries the
-         *     payment method, so profit and loss and the cash-flow statement see the same
-         *     payment without a second entry.
+         *     The expense is dated on the bill's issue date, so it replaces the bill's
+         *     accrued line in the period the cost belongs to. The cash-flow statement reads
+         *     the expense's entry time, so the cash leaves the drawer on the payment date.
+         *     Paying the bill therefore reclassifies the cost without counting it twice.
          */
         post: operations["pay_supplier_bill_api_v1_supplier_bills__bill_id__pay_post"];
         delete?: never;
@@ -11513,6 +11514,11 @@ export interface components {
              * @default 0.00
              */
             expenses_total: string;
+            /**
+             * Accrued Bills
+             * @default 0.00
+             */
+            accrued_bills: string;
             /** Net Profit */
             net_profit: string;
             /** Per Store */
@@ -11619,6 +11625,11 @@ export interface components {
             contribution_profit: string;
             /** Expenses */
             expenses: string;
+            /**
+             * Accrued Bills
+             * @default 0.00
+             */
+            accrued_bills: string;
             /** Net Profit */
             net_profit: string;
         };
@@ -16204,6 +16215,11 @@ export interface components {
             contribution_profit: string;
             /** Expenses */
             expenses: string;
+            /**
+             * Accrued Bills
+             * @default 0.00
+             */
+            accrued_bills: string;
             /** Net Profit */
             net_profit: string;
         };
@@ -16246,6 +16262,11 @@ export interface components {
             write_offs: string;
             /** Expenses */
             expenses: string;
+            /**
+             * Accrued Bills
+             * @default 0.00
+             */
+            accrued_bills: string;
             /** Net Profit */
             net_profit: string;
         };
@@ -16302,6 +16323,16 @@ export interface components {
             contribution_margin_percent: number;
             /** Expenses Total */
             expenses_total: string;
+            /**
+             * Accrued Bills
+             * @default 0.00
+             */
+            accrued_bills: string;
+            /**
+             * Accrued Bill Count
+             * @default 0
+             */
+            accrued_bill_count: number;
             /** Net Profit */
             net_profit: string;
             /** Net Margin Percent */

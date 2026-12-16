@@ -6093,6 +6093,7 @@ class ProfitLossPoint(APIModel):
     warranty_supplier_credits: Decimal = Decimal("0.00")
     write_offs: Decimal = Decimal("0.00")
     expenses: Decimal
+    accrued_bills: Decimal = Decimal("0.00")
     net_profit: Decimal
 
 
@@ -6127,6 +6128,7 @@ class ProfitLossComparison(APIModel):
     write_offs: Decimal = Decimal("0.00")
     contribution_profit: Decimal = Decimal("0.00")
     expenses: Decimal
+    accrued_bills: Decimal = Decimal("0.00")
     net_profit: Decimal
 
 
@@ -6146,6 +6148,8 @@ class ProfitLossReport(APIModel):
     contribution_profit: Decimal = Decimal("0.00")
     contribution_margin_percent: float = 0.0
     expenses_total: Decimal
+    accrued_bills: Decimal = Decimal("0.00")
+    accrued_bill_count: int = 0
     net_profit: Decimal
     net_margin_percent: float
     expense_count: int = 0
@@ -6235,6 +6239,7 @@ class ConsolidatedStoreProfitLoss(APIModel):
     write_offs: Decimal = Decimal("0.00")
     contribution_profit: Decimal = Decimal("0.00")
     expenses: Decimal
+    accrued_bills: Decimal = Decimal("0.00")
     net_profit: Decimal
 
 
@@ -6253,6 +6258,7 @@ class ConsolidatedProfitLossReport(APIModel):
     store_expenses: Decimal = Decimal("0.00")
     company_expenses: Decimal = Decimal("0.00")
     expenses_total: Decimal = Decimal("0.00")
+    accrued_bills: Decimal = Decimal("0.00")
     net_profit: Decimal
     per_store: list[ConsolidatedStoreProfitLoss] = Field(default_factory=list)
 

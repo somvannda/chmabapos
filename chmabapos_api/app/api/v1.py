@@ -16400,14 +16400,29 @@ async def report_profit_loss(
 
     Revenue and cost of goods come from the same paid-order set the margin
     report uses; expenses are the posted rows whose ``spent_on`` falls in the
-    window. A purchase order is intentionally absent: stock is an asset, and
-    counting it here as well as in cost of goods would double the deduction.
+    window, and unpaid supplier bills issued in the window are accrued as a
+    separate line. A purchase order is intentionally absent: stock is an asset,
+    and counting it here as well as in cost of goods would double the deduction.
     """
     await require_plan_feature(db, context.membership.company_id, "advanced_reports")
     start_date, end_date, start_at, end_at = _report_window(context.store, from_date, to_date)
     places = await _store_money_places(db, context.store)
     figures = await expenses_service.period_figures(db, context.store, start_at, end_at)
     posted = await expenses_service.posted_expenses(db, context.membership.company_id, context.store.id, start_date, end_date)
+    open_bills = list(
+        (
+            await db.execute(
+                select(SupplierBill).where(
+                    SupplierBill.company_id == context.membership.company_id,
+                    SupplierBill.store_id == context.store.id,
+                    SupplierBill.status == "open",
+                    SupplierBill.issued_on >= start_date,
+                    SupplierBill.issued_on <= end_date,
+                )
+            )
+        ).scalars().all()
+    )
+    accrued_bills = sum((bill.amount for bill in open_bills), Decimal("0.00"))
     category_ids = {row.category_id for row in posted}
     category_names = dict((await db.execute(select(ExpenseCategory.id, ExpenseCategory.name).where(ExpenseCategory.id.in_(category_ids)))).all()) if category_ids else {}
 
@@ -16421,7 +16436,7 @@ async def report_profit_loss(
     warranty_cost, warranty_credits, write_off_cost, cost_events = await _warranty_and_writeoff_events(db, context.store.id, start_at, end_at)
     gross_profit = figures.net_revenue - figures.cost_of_goods
     contribution_profit = gross_profit - warranty_cost + warranty_credits - write_off_cost
-    net_profit = contribution_profit - expenses_total
+    net_profit = contribution_profit - expenses_total - accrued_bills
 
     by_category: dict[str, dict] = {}
     by_vendor: dict[str, dict] = {}
@@ -16484,6 +16499,10 @@ async def report_profit_loss(
         entry = buckets.setdefault(key, {"revenue": Decimal("0"), "cost": Decimal("0"), "expenses": Decimal("0")})
         bucket = {"warranty": "warranty", "warranty_credit": "warranty_credits", "writeoff": "writeoffs"}[kind]
         entry[bucket] = entry.get(bucket, Decimal("0")) + amount
+    for bill in open_bills:
+        key = bill.issued_on.isoformat() if granularity == "day" else bill.issued_on.strftime("%Y-%m")
+        entry = buckets.setdefault(key, {"revenue": Decimal("0"), "cost": Decimal("0"), "expenses": Decimal("0")})
+        entry["accrued_bills"] = entry.get("accrued_bills", Decimal("0")) + bill.amount
 
     periods: list[str] = []
     if granularity == "day":
@@ -16502,6 +16521,7 @@ async def report_profit_loss(
         warranty_in_period = entry.get("warranty", Decimal("0"))
         credits_in_period = entry.get("warranty_credits", Decimal("0"))
         writeoffs_in_period = entry.get("writeoffs", Decimal("0"))
+        accrued_in_period = entry.get("accrued_bills", Decimal("0"))
         series.append(
             ProfitLossPoint(
                 period=period,
@@ -16512,7 +16532,8 @@ async def report_profit_loss(
                 warranty_supplier_credits=money(credits_in_period),
                 write_offs=money(writeoffs_in_period),
                 expenses=money(entry["expenses"]),
-                net_profit=money(entry["revenue"] - entry["cost"] - warranty_in_period + credits_in_period - writeoffs_in_period - entry["expenses"]),
+                accrued_bills=money(accrued_in_period),
+                net_profit=money(entry["revenue"] - entry["cost"] - warranty_in_period + credits_in_period - writeoffs_in_period - entry["expenses"] - accrued_in_period),
             )
         )
 
@@ -16525,6 +16546,19 @@ async def report_profit_loss(
         previous_figures = await expenses_service.period_figures(db, context.store, previous_start_at, previous_end_at)
         previous_expenses = await expenses_service.posted_expenses(db, context.membership.company_id, context.store.id, previous_start, previous_end)
         previous_expense_total = sum((row.amount for row in previous_expenses), Decimal("0.00"))
+        previous_accrued = Decimal("0.00")
+        for bill in (
+            await db.execute(
+                select(SupplierBill).where(
+                    SupplierBill.company_id == context.membership.company_id,
+                    SupplierBill.store_id == context.store.id,
+                    SupplierBill.status == "open",
+                    SupplierBill.issued_on >= previous_start,
+                    SupplierBill.issued_on <= previous_end,
+                )
+            )
+        ).scalars().all():
+            previous_accrued += bill.amount
         previous_gross = previous_figures.net_revenue - previous_figures.cost_of_goods
         previous_warranty, previous_credits, previous_writeoffs, _ = await _warranty_and_writeoff_events(db, context.store.id, previous_start_at, previous_end_at)
         previous_contribution = previous_gross - previous_warranty + previous_credits - previous_writeoffs
@@ -16539,7 +16573,8 @@ async def report_profit_loss(
             write_offs=money(previous_writeoffs),
             contribution_profit=money(previous_contribution),
             expenses=money(previous_expense_total),
-            net_profit=money(previous_contribution - previous_expense_total),
+            accrued_bills=money(previous_accrued),
+            net_profit=money(previous_contribution - previous_expense_total - previous_accrued),
         )
 
     return ProfitLossReport(
@@ -16558,6 +16593,8 @@ async def report_profit_loss(
         contribution_profit=money(contribution_profit),
         contribution_margin_percent=percent(contribution_profit, figures.net_revenue),
         expenses_total=money(expenses_total),
+        accrued_bills=money(accrued_bills),
+        accrued_bill_count=len(open_bills),
         net_profit=money(net_profit),
         net_margin_percent=percent(net_profit, figures.net_revenue),
         expense_count=len(posted),
@@ -16761,6 +16798,7 @@ async def report_profit_loss_csv(
     row("Contribution", report.contribution_profit)
     row("Contribution margin %", f"{report.contribution_margin_percent:.2f}")
     row("Operating expenses", report.expenses_total)
+    row("Unpaid bills (accrued)", report.accrued_bills, report.accrued_bill_count)
     row("Net profit", report.net_profit)
     row("Net margin %", f"{report.net_margin_percent:.2f}")
     row()
@@ -16898,7 +16936,7 @@ async def consolidated_profit_loss(
         return total
 
     per_store: list[ConsolidatedStoreProfitLoss] = []
-    totals = {"revenue": Decimal("0"), "cost_of_goods": Decimal("0"), "warranty": Decimal("0"), "credits": Decimal("0"), "write_offs": Decimal("0"), "store_expenses": Decimal("0")}
+    totals = {"revenue": Decimal("0"), "cost_of_goods": Decimal("0"), "warranty": Decimal("0"), "credits": Decimal("0"), "write_offs": Decimal("0"), "store_expenses": Decimal("0"), "accrued_bills": Decimal("0")}
     for store in stores:
         figures = await expenses_service.period_figures(db, store, start_at, end_at)
         revenue = Decimal("0")
@@ -16941,7 +16979,23 @@ async def consolidated_profit_loss(
         )
         gross = revenue - cost
         contribution = gross - warranty + credits - write_offs
-        net = contribution - store_expenses
+        accrued_bills = Decimal("0.00")
+        for bill in (
+            await db.execute(
+                select(SupplierBill).where(
+                    SupplierBill.company_id == membership.company_id,
+                    SupplierBill.store_id == store.id,
+                    SupplierBill.status == "open",
+                    SupplierBill.issued_on >= start_date,
+                    SupplierBill.issued_on <= end_date,
+                )
+            )
+        ).scalars().all():
+            if bill.amount <= 0:
+                continue
+            at = datetime.combine(bill.issued_on, datetime.min.time(), tzinfo=timezone.utc) + timedelta(days=1) - timedelta(seconds=1)
+            accrued_bills += await to_base(bill.amount, bill.currency_code, at)
+        net = contribution - store_expenses - accrued_bills
         per_store.append(
             ConsolidatedStoreProfitLoss(
                 store_id=store.id,
@@ -16955,6 +17009,7 @@ async def consolidated_profit_loss(
                 write_offs=money(write_offs),
                 contribution_profit=money(contribution),
                 expenses=money(store_expenses),
+                accrued_bills=money(accrued_bills),
                 net_profit=money(net),
             )
         )
@@ -16964,6 +17019,7 @@ async def consolidated_profit_loss(
         totals["credits"] += credits
         totals["write_offs"] += write_offs
         totals["store_expenses"] += store_expenses
+        totals["accrued_bills"] += accrued_bills
 
     company_expenses = await expense_total(
         list(
@@ -16983,7 +17039,7 @@ async def consolidated_profit_loss(
     gross_total = totals["revenue"] - totals["cost_of_goods"]
     contribution_total = gross_total - totals["warranty"] + totals["credits"] - totals["write_offs"]
     expenses_total = totals["store_expenses"] + company_expenses
-    net_total = contribution_total - expenses_total
+    net_total = contribution_total - expenses_total - totals["accrued_bills"]
     return ConsolidatedProfitLossReport(
         from_date=start_date,
         to_date=end_date,
@@ -16999,6 +17055,7 @@ async def consolidated_profit_loss(
         store_expenses=money(totals["store_expenses"]),
         company_expenses=money(company_expenses),
         expenses_total=money(expenses_total),
+        accrued_bills=money(totals["accrued_bills"]),
         net_profit=money(net_total),
         per_store=per_store,
     )
@@ -17191,10 +17248,10 @@ async def pay_supplier_bill(
 ) -> SupplierBillRead:
     """Pay a bill and record the cost in the expense ledger.
 
-    Paying is the moment the cost becomes an expense: the new posted expense uses
-    the bill's category, tax and vendor, is dated on ``paid_on`` and carries the
-    payment method, so profit and loss and the cash-flow statement see the same
-    payment without a second entry.
+    The expense is dated on the bill's issue date, so it replaces the bill's
+    accrued line in the period the cost belongs to. The cash-flow statement reads
+    the expense's entry time, so the cash leaves the drawer on the payment date.
+    Paying the bill therefore reclassifies the cost without counting it twice.
     """
     bill = (await db.execute(select(SupplierBill).where(SupplierBill.id == bill_id, SupplierBill.company_id == membership.company_id, SupplierBill.store_id == context.store.id))).scalar_one_or_none()
     if not bill:
@@ -17206,7 +17263,7 @@ async def pay_supplier_bill(
         company_id=membership.company_id,
         store_id=bill.store_id,
         category_id=bill.category_id,
-        spent_on=payload.paid_on,
+        spent_on=bill.issued_on,
         amount=bill.amount,
         tax_amount=bill.tax_amount,
         currency_code=bill.currency_code,
