@@ -402,6 +402,18 @@ export const api = {
     return request(`/expense-budgets${query.toString() ? `?${query}` : ""}`, { token, storeId });
   },
   setExpenseBudgets: (token, storeId, body) => request("/expense-budgets", { ...json("PUT", body), token, storeId }),
+  supplierBills: (token, storeId, params = {}) => {
+    const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== undefined && value !== null && value !== ""));
+    return request(`/supplier-bills${query.toString() ? `?${query}` : ""}`, { token, storeId });
+  },
+  createSupplierBill: (token, storeId, body) => request("/supplier-bills", { ...json("POST", body), token, storeId }),
+  updateSupplierBill: (token, storeId, id, body) => request(`/supplier-bills/${id}`, { ...json("PATCH", body), token, storeId }),
+  paySupplierBill: (token, storeId, id, body) => request(`/supplier-bills/${id}/pay`, { ...json("POST", body), token, storeId }),
+  voidSupplierBill: (token, storeId, id) => request(`/supplier-bills/${id}/void`, { ...json("POST", {}), token, storeId }),
+  billsDue: (token, storeId, params = {}) => {
+    const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== undefined && value !== null && value !== ""));
+    return request(`/reports/bills-due${query.toString() ? `?${query}` : ""}`, { token, storeId });
+  },
   consolidatedReport: (token, params = {}) => {
     const query = new URLSearchParams();
     Object.entries(params).forEach(([key, value]) => {
