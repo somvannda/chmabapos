@@ -5329,6 +5329,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/consolidated/cash-flow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Consolidated Cash Flow
+         * @description Cash in, cash out and net cash across stores, translated to base currency.
+         *
+         *     Cash movements are translated at the rate effective on the day they happened,
+         *     which is the same day the store's own cash-flow statement uses.
+         */
+        get: operations["consolidated_cash_flow_api_v1_reports_consolidated_cash_flow_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/overview": {
         parameters: {
             query?: never;
@@ -11497,6 +11520,60 @@ export interface components {
              */
             defective: number;
         };
+        /** ConsolidatedCashFlowReport */
+        ConsolidatedCashFlowReport: {
+            /**
+             * From Date
+             * Format: date
+             */
+            from_date: string;
+            /**
+             * To Date
+             * Format: date
+             */
+            to_date: string;
+            /** Base Currency Code */
+            base_currency_code: string;
+            /** Stores Count */
+            stores_count: number;
+            /**
+             * Cash Sales
+             * @default 0.00
+             */
+            cash_sales: string;
+            /**
+             * Cash Refunds
+             * @default 0.00
+             */
+            cash_refunds: string;
+            /**
+             * Cash Expenses
+             * @default 0.00
+             */
+            cash_expenses: string;
+            /**
+             * Cash Buybacks
+             * @default 0.00
+             */
+            cash_buybacks: string;
+            /**
+             * Cash In
+             * @default 0.00
+             */
+            cash_in: string;
+            /**
+             * Cash Out
+             * @default 0.00
+             */
+            cash_out: string;
+            /**
+             * Net Cash
+             * @default 0.00
+             */
+            net_cash: string;
+            /** Per Store */
+            per_store?: components["schemas"]["ConsolidatedStoreCashFlow"][];
+        };
         /** ConsolidatedProfitLossReport */
         ConsolidatedProfitLossReport: {
             /**
@@ -11625,6 +11702,53 @@ export interface components {
              * @default false
              */
             transactions_detail_truncated: boolean;
+        };
+        /** ConsolidatedStoreCashFlow */
+        ConsolidatedStoreCashFlow: {
+            /**
+             * Store Id
+             * Format: uuid
+             */
+            store_id: string;
+            /** Store Name */
+            store_name: string;
+            /** Currency Code */
+            currency_code: string;
+            /**
+             * Cash Sales
+             * @default 0.00
+             */
+            cash_sales: string;
+            /**
+             * Cash Refunds
+             * @default 0.00
+             */
+            cash_refunds: string;
+            /**
+             * Cash Expenses
+             * @default 0.00
+             */
+            cash_expenses: string;
+            /**
+             * Cash Buybacks
+             * @default 0.00
+             */
+            cash_buybacks: string;
+            /**
+             * Cash In
+             * @default 0.00
+             */
+            cash_in: string;
+            /**
+             * Cash Out
+             * @default 0.00
+             */
+            cash_out: string;
+            /**
+             * Net Cash
+             * @default 0.00
+             */
+            net_cash: string;
         };
         /** ConsolidatedStoreProfitLoss */
         ConsolidatedStoreProfitLoss: {
@@ -31267,6 +31391,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    consolidated_cash_flow_api_v1_reports_consolidated_cash_flow_get: {
+        parameters: {
+            query?: {
+                from_date?: string | null;
+                to_date?: string | null;
+                store_ids?: string[] | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsolidatedCashFlowReport"];
                 };
             };
             /** @description Validation Error */
