@@ -168,6 +168,18 @@ class ExpensesContractTest {
     }
 
     @Test
+    fun theBudgetSetBodyMatchesTheApiFieldNames() {
+        val body = ExpenseBudgetSetBody(
+            month = "2026-12",
+            items = listOf(ExpenseBudgetItemBody("rent", "300.00"), ExpenseBudgetItemBody("utilities", "0")),
+        )
+        assertEquals(
+            """{"month":"2026-12","items":[{"category_id":"rent","amount":"300.00"},{"category_id":"utilities","amount":"0"}]}""",
+            gson.toJson(body),
+        )
+    }
+
+    @Test
     fun theStatusesTheApiWritesMapToTheRowsTheScreenDraws() {        assertEquals(ExpenseStatus.Posted, ExpenseStatus.of("posted"))
         assertEquals(ExpenseStatus.Pending, ExpenseStatus.of("pending"))
         assertEquals(ExpenseStatus.Draft, ExpenseStatus.of("draft"))
