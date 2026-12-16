@@ -337,7 +337,27 @@ class RepairsViewModel(
     }
 
     fun action(jobId: String, action: String) {
-        perform({ repository.action(jobId, action) }, "Could not update the repair order")
+        busy = true
+        actionError = null
+        viewModelScope.launch {
+            try {
+                val next = repository.action(jobId, action)
+                if (next.status == "pending_approval") {
+                    // A high-value quote above the approval threshold waits for a
+                    // manager; the job stays quoted in the list until decided.
+                    selected = repository.get(jobId)
+                    actionError = "Sent for manager approval"
+                } else {
+                    selected = next
+                    val current = (state as? LoadState.Ready)?.data.orEmpty()
+                    state = LoadState.Ready(current.map { if (it.id == next.id) next else it })
+                }
+            } catch (problem: Exception) {
+                actionError = readableMessage(problem) ?: "Could not update the repair order"
+            } finally {
+                busy = false
+            }
+        }
     }
 
     fun collect(jobId: String, labourProductId: String?, paymentMethod: String, onDone: () -> Unit = {}) {

@@ -70,6 +70,12 @@ struct RepairOrderCollectBody: Encodable {
     let paymentMethod: String
 }
 
+/// A transition either returns the updated job or queues a manager approval.
+enum RepairActionOutcome {
+    case job(RepairOrder)
+    case pendingApproval
+}
+
 func repairStatusLabel(_ status: String) -> String {
     switch status {
     case "intake": return "Intake"
@@ -134,12 +140,17 @@ enum RepairsAPI {
         try await APIClient.shared.delete("repair-orders/\(id)/lines/\(lineId)", as: RepairOrder.self)
     }
 
-    static func action(_ id: String, _ action: String) async throws -> RepairOrder {
-        try await APIClient.shared.post(
+    static func action(_ id: String, _ action: String) async throws -> RepairActionOutcome {
+        let data = try await APIClient.shared.post(
             "repair-orders/\(id)/\(action)",
-            body: RepairOrderActionBody(note: nil),
-            as: RepairOrder.self
+            body: RepairOrderActionBody(note: nil)
         )
+        if let object = try? JSONSerialization.jsonObject(with: data),
+           let payload = object as? [String: Any],
+           payload["status"] as? String == "pending_approval" {
+            return .pendingApproval
+        }
+        return .job(try APIClient.shared.decode(data, as: RepairOrder.self))
     }
 
     static func collect(_ id: String, labourProductId: String?, paymentMethod: String) async throws -> RepairOrder {

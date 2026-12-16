@@ -47,6 +47,14 @@ test("repairs: KHQR collection shows a QR and waits for settlement", () => {
   assert.match(repairs, /api\.order\(token, storeId, job\.order_id\)/, "the linked invoice must be polled");
 });
 
+test("repairs: a high-value quote queues a manager approval", () => {
+  const settings = reading("../features/settings.jsx");
+  assert.match(repairs, /result\?\.status === "pending_approval"/, "the drawer must detect a queued approval");
+  assert.match(repairs, /Quote sent for manager approval/, "the queued approval must be reported");
+  assert.match(repairs, /api\.repairOrder\(token, storeId, job\.id\)/, "the job must be reloaded after queuing");
+  assert.match(settings, /key: "repair_quote"/, "the approval policy table must expose repair quotes");
+});
+
 test("repairs: mounted, routed and reachable by the counter roles", () => {
   assert.match(workspace, /import \{ LiveRepairsView \} from "\.\/repairs"/, "the workspace must import the view");
   assert.match(workspace, /repairs: <LiveRepairsView/, "the view must be mounted");

@@ -82,6 +82,17 @@ class RepairsContractTest {
     }
 
     @Test
+    fun `a pending approval reply is recognised by its status`() {
+        // The API answers a high-value approve with 202 and an approval_request
+        // envelope instead of a job; the drawer detects it before reloading.
+        val reply = gson.fromJson(
+            """{"status":"pending_approval","approval_request":{"id":"req-1","action":"repair_quote"}}""",
+            RepairOrderDto::class.java,
+        )
+        assertEquals("pending_approval", reply.status)
+    }
+
+    @Test
     fun `the workflow rules match the API`() {
         assertTrue(canEditRepairLines("intake"))
         assertTrue(canEditRepairLines("quoted"))

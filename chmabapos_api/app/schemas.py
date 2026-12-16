@@ -1764,7 +1764,7 @@ class InventoryRead(APIModel):
     variants: list[InventoryVariantRead] = Field(default_factory=list)
 
 
-APPROVAL_ACTIONS: tuple[str, ...] = ("refund", "discount", "cancel_paid_order", "price_cost_edit", "stock_write_off", "loyalty_adjust", "expense")
+APPROVAL_ACTIONS: tuple[str, ...] = ("refund", "discount", "cancel_paid_order", "price_cost_edit", "stock_write_off", "loyalty_adjust", "expense", "repair_quote")
 
 # Settings and permissions stay owner-only and are intentionally not configurable.
 APPROVAL_OWNER_ONLY = ("settings_permissions",)
@@ -1791,6 +1791,7 @@ def default_approval_policy() -> dict:
             "stock_write_off": {"mode": "review", "threshold": "10", "approvers": ["owner", "manager"]},
             "loyalty_adjust": {"mode": "review", "threshold": "100", "approvers": ["owner", "manager"]},
             "expense": {"mode": "review", "threshold": "100", "approvers": ["owner", "manager"]},
+            "repair_quote": {"mode": "review", "threshold": "100", "approvers": ["owner", "manager"]},
         },
     }
 
