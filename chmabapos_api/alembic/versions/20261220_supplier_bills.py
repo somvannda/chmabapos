@@ -5,7 +5,7 @@ paid, which creates one linked expense dated on the payment day; the partial
 unique index on expense_id prevents a bill from producing two expenses.
 
 Revision ID: 20261220_supplier_bills
-Revises: 20261220_repair_status
+Revises: 20261221_repair_part_serial
 Create Date: 2026-12-20
 """
 from __future__ import annotations
@@ -16,7 +16,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "20261220_supplier_bills"
-down_revision: Union[str, None] = "20261220_repair_status"
+down_revision: Union[str, None] = "20261221_repair_part_serial"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
