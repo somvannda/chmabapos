@@ -78,6 +78,10 @@ and a budget editor per category. Both are hidden for date presets that are not 
 whole month, so a one-day view never compares one day's spend with a month's
 budget.
 
+Android and iOS show the same card for the current-month view and can edit it:
+a sheet lists every category with its posted spend so far and a field for the
+month's limit, then `PUT /expense-budgets` saves the month.
+
 ## Cash out and the shift drawer
 
 A cash expense leaves the drawer, so the Z-report now includes it. The expected
@@ -256,9 +260,9 @@ them as **P&L CSV** in Reports and **Export** on the Expenses page.
   the P&L, cash flow and consolidated P&L/cash-flow cards in Reports.
 - **Android** — Expenses destination under More → Business: period and status
   filters, summary tiles, add/edit drafts, post, void, delete, recurring bills,
-  a read-only budget-vs-actual card for the current month, the P&L and cash
+  an editable budget-vs-actual card for the current month, the P&L and cash
   flow cards on Reports, and the Bills destination (aging, record/edit/void,
   pay).
-- **iOS** — the same destinations and read-only budget, P&L and cash flow cards,
-  plus Bills with the same list, aging, forms and pay dialog. Receipt photo upload, category management and budget planning remain
-  web-only for now.
+- **iOS** — the same destinations, editable budget card, P&L and cash flow cards,
+  plus Bills with the same list, aging, forms and pay dialog. Receipt photo
+  upload and category management remain web-only for now.
