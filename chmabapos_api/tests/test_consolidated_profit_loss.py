@@ -116,7 +116,22 @@ async def test_consolidated_profit_loss_translates_each_store() -> None:
             assert Decimal(body["store_expenses"]) == Decimal("31.00")
             assert Decimal(body["company_expenses"]) == Decimal("10.00")
             assert Decimal(body["expenses_total"]) == Decimal("41.00")
+            assert Decimal(body["accrued_bills"]) == Decimal("0.00")
             assert Decimal(body["net_profit"]) == Decimal("29.60")
+
+            # An open bill is accrued per store and once in the total.
+            accrual_bill = await client.post(
+                "/api/v1/supplier-bills",
+                headers=store1,
+                json={"vendor_name": "Accrual Co", "category_id": rent, "invoice_number": "B-1", "issued_on": today, "due_on": today, "amount": "20.00"},
+            )
+            assert accrual_bill.status_code == 201, accrual_bill.text
+            accrued_report = (await client.get(f"/api/v1/reports/consolidated/profit-loss?from_date={today}&to_date={today}", headers=headers)).json()
+            assert Decimal(accrued_report["accrued_bills"]) == Decimal("20.00")
+            assert Decimal(accrued_report["net_profit"]) == Decimal("9.60")
+            accrual_row = next(row for row in accrued_report["per_store"] if row["store_name"] == "Main USD")
+            assert Decimal(accrual_row["accrued_bills"]) == Decimal("20.00")
+            assert Decimal(accrual_row["net_profit"]) == Decimal("20.00")
 
             scoped = await client.get(
                 f"/api/v1/reports/consolidated/profit-loss?from_date={today}&to_date={today}",

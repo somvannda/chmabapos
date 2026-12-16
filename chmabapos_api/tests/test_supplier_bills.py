@@ -17,6 +17,68 @@ def _category(categories: list[dict], name: str) -> str:
 
 
 @pytest.mark.asyncio
+async def test_paid_bill_moves_from_accrual_to_expense_in_its_period() -> None:
+    company_id = None
+    email = None
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            ctx = await register_and_setup(client, "Accrual Store", "Main", plan="starter", email_prefix="accrual")
+            email, company_id = ctx["email"], ctx["company_id"]
+            headers, store_headers = ctx["headers"], ctx["store_headers"]
+            today = date.today()
+            issued = today - timedelta(days=5)
+            due = today + timedelta(days=10)
+            rent = _category((await client.get("/api/v1/expense-categories", headers=store_headers)).json(), "Rent")
+
+            bill = await client.post(
+                "/api/v1/supplier-bills",
+                headers=store_headers,
+                json={
+                    "vendor_name": "Accrual Vendor",
+                    "category_id": rent,
+                    "invoice_number": "ACC-1",
+                    "issued_on": issued.isoformat(),
+                    "due_on": due.isoformat(),
+                    "amount": "80.00",
+                },
+            )
+            assert bill.status_code == 201, bill.text
+
+            issued_pnl = (await client.get(f"/api/v1/reports/profit-loss?from_date={issued.isoformat()}&to_date={issued.isoformat()}", headers=store_headers)).json()
+            assert Decimal(issued_pnl["accrued_bills"]) == Decimal("80.00")
+            assert Decimal(issued_pnl["expenses_total"]) == Decimal("0.00")
+            assert Decimal(issued_pnl["net_profit"]) == Decimal("-80.00")
+            today_pnl = (await client.get(f"/api/v1/reports/profit-loss?from_date={today.isoformat()}&to_date={today.isoformat()}", headers=store_headers)).json()
+            assert Decimal(today_pnl["accrued_bills"]) == Decimal("0.00")
+
+            paid = await client.post(
+                f"/api/v1/supplier-bills/{bill.json()['id']}/pay",
+                headers=store_headers,
+                json={"paid_on": today.isoformat(), "payment_method": "cash"},
+            )
+            assert paid.status_code == 200, paid.text
+            expenses = (await client.get(f"/api/v1/expenses?from_date={issued.isoformat()}&to_date={issued.isoformat()}", headers=store_headers)).json()["items"]
+            assert expenses[0]["spent_on"] == issued.isoformat()
+
+            # The expense replaces the accrual in the issue period; the cost is not counted twice.
+            issued_after = (await client.get(f"/api/v1/reports/profit-loss?from_date={issued.isoformat()}&to_date={issued.isoformat()}", headers=store_headers)).json()
+            assert Decimal(issued_after["accrued_bills"]) == Decimal("0.00")
+            assert issued_after["accrued_bill_count"] == 0
+            assert Decimal(issued_after["expenses_total"]) == Decimal("80.00")
+            assert Decimal(issued_after["net_profit"]) == Decimal("-80.00")
+
+            # Cash moved on the payment day, not the issue day.
+            issued_cash = (await client.get(f"/api/v1/reports/cash-flow?from_date={issued.isoformat()}&to_date={issued.isoformat()}", headers=store_headers)).json()
+            assert Decimal(issued_cash["cash_expenses"]) == Decimal("0.00")
+            today_cash = (await client.get(f"/api/v1/reports/cash-flow?from_date={today.isoformat()}&to_date={today.isoformat()}", headers=store_headers)).json()
+            assert Decimal(today_cash["cash_expenses"]) == Decimal("80.00")
+            assert Decimal(today_cash["net_cash"]) == Decimal("-80.00")
+    finally:
+        if company_id:
+            await cleanup_company(company_id, [email] if email else [])
+
+
+@pytest.mark.asyncio
 async def test_supplier_bill_lifecycle_and_bills_due_report() -> None:
     company_id = None
     email = None
@@ -53,6 +115,13 @@ async def test_supplier_bill_lifecycle_and_bills_due_report() -> None:
             assert bill["category_name"] == "Rent"
             assert bill["is_overdue"] is False
 
+            # An open bill is accrued in the period it was issued, before any cash moves.
+            before_pay = (await client.get(f"/api/v1/reports/profit-loss?from_date={today_iso}&to_date={today_iso}", headers=store_headers)).json()
+            assert Decimal(before_pay["accrued_bills"]) == Decimal("100.00")
+            assert before_pay["accrued_bill_count"] == 1
+            assert Decimal(before_pay["expenses_total"]) == Decimal("0.00")
+            assert Decimal(before_pay["net_profit"]) == Decimal("-100.00")
+
             report = (await client.get(f"/api/v1/reports/bills-due?as_of_date={today_iso}", headers=store_headers)).json()
             assert Decimal(report["total_open"]) == Decimal("100.00")
             assert report["open_count"] == 1
@@ -74,6 +143,14 @@ async def test_supplier_bill_lifecycle_and_bills_due_report() -> None:
             assert paid_bill["expense_id"]
             assert paid_bill["paid_on"] == today_iso
             assert paid_bill["payment_method"] == "cash"
+
+            # Before payment the open bill was accrued in P&L; after payment the
+            # expense replaces it in the same period, so the net cost is counted once.
+            pnl = (await client.get(f"/api/v1/reports/profit-loss?from_date={today_iso}&to_date={today_iso}", headers=store_headers)).json()
+            assert Decimal(pnl["expenses_total"]) == Decimal("100.00")
+            assert Decimal(pnl["accrued_bills"]) == Decimal("0.00")
+            assert pnl["accrued_bill_count"] == 0
+            assert Decimal(pnl["net_profit"]) == Decimal("-100.00")
 
             # Paying a bill records one posted expense with the bill's details.
             expenses = (await client.get(f"/api/v1/expenses?from_date={today_iso}&to_date={today_iso}", headers=store_headers)).json()["items"]
