@@ -248,6 +248,12 @@ Two CSV exports hand the same figures to an accountant:
 - `GET /reports/bills-due.csv` — the open-bill aging schedule: summary, buckets, by
   vendor and one line per open bill with days overdue. The web offers it as
   **Export** on the Bills page.
+- `GET /reports/consolidated/cash-flow.csv` — the consolidated cash statement in
+  the base currency with per-store rows. The web offers it as **Cash flow CSV**
+  in All stores mode.
+- `GET /reports/expense-budget.csv?month=YYYY-MM` — the month's budget vs actual
+  per category with variance, over-budget flags and unallocated spend. The web
+  offers it as **CSV** on the Budget vs actual card.
 
 Both are UTF-8 with a byte-order mark so Excel opens accents and riel signs
 correctly, and both quote fields containing commas or quotes. The web exposes
