@@ -150,7 +150,7 @@ function PayBillModal({ token, storeId, bill, currency, onClose, onPaid, notify 
       setBusy(false);
     }
   };
-  return <Modal open onClose={onClose} title="Pay bill" description="Paying records a posted expense in the ledger, dated on the payment date." width="max-w-[500px]" dismissOnBackdrop={false}>
+  return <Modal open onClose={onClose} title="Pay bill" description="Paying records a posted expense for the bill's issue date; cash flow sees the payment on this date." width="max-w-[500px]" dismissOnBackdrop={false}>
     <div className="rounded-xl border border-[#e9e9ef] bg-[#fafafd] p-3.5">
       <div className="flex items-center justify-between gap-3"><p className="text-xs font-extrabold text-[#303139]">{bill.vendor_name}</p><p className="text-sm font-extrabold text-[#303139]">{formatCurrencyAmount(Number(bill.amount), currency)}</p></div>
       <p className="mt-1 text-[11px] text-[#92939d]">{bill.invoice_number} · {bill.category_name} · due {formatDate(bill.due_on)}{bill.is_overdue ? ` · ${bill.days_overdue} day${bill.days_overdue === 1 ? "" : "s"} overdue` : ""}</p>
@@ -164,7 +164,7 @@ function PayBillModal({ token, storeId, bill, currency, onClose, onPaid, notify 
         </label>
       </div>
       <Field label="Reference (optional)" value={form.reference} onChange={(event) => setForm({ ...form, reference: event.target.value })} placeholder="Transfer or cheque number" />
-      <p className="rounded-xl bg-[#f0efff] px-3 py-2 text-[11px] leading-5 text-[#5a4bc7]">This creates one posted expense for {formatCurrencyAmount(Number(bill.amount), currency)} in {bill.category_name}, so profit and loss and cash flow see the payment.</p>
+      <p className="rounded-xl bg-[#f0efff] px-3 py-2 text-[11px] leading-5 text-[#5a4bc7]">This creates one posted expense for {formatCurrencyAmount(Number(bill.amount), currency)} in {bill.category_name}, dated on the bill's issue date. It replaces the accrued bill in that period, so the cost is not counted twice.</p>
       {error && <p className="rounded-xl border border-[#ffd7d2] bg-[#fff5f3] px-3 py-2 text-xs text-[#c2564b]">{error}</p>}
     </div>
     <div className="mt-5 flex gap-2">
@@ -321,7 +321,7 @@ export function LiveBillsView({ token, storeId, workspace, notify }) {
           </tbody>
         </table>
       </div>
-      <p className="mt-4 flex items-center gap-1.5 text-[10px] text-[#a1a2ab]"><CalendarDays size={12} /> As of {report?.as_of_date || todayIso} · unpaid bills are commitments and are not in profit &amp; loss.</p>
+      <p className="mt-4 flex items-center gap-1.5 text-[10px] text-[#a1a2ab]"><CalendarDays size={12} /> As of {report?.as_of_date || todayIso} · unpaid bills are accrued in profit &amp; loss for the period they were issued.</p>
     </div>
 
     {formOpen && <BillFormModal token={token} storeId={storeId} bill={formOpen.bill} categories={categories} suppliers={suppliers} currency={currency} onClose={() => setFormOpen(null)} onSaved={async () => { setFormOpen(null); await load(statusFilter, true); }} notify={notify} />}
