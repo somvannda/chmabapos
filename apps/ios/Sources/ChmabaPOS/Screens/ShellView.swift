@@ -182,6 +182,8 @@ struct ShellView: View {
             SuppliersView(onBack: { self.destination = nil })
         case .expenses:
             ExpensesView(onBack: { self.destination = nil })
+        case .bills:
+            BillsView(onBack: { self.destination = nil })
         case .repairs:
             RepairsView(onBack: { self.destination = nil })
         }
@@ -213,7 +215,7 @@ struct ShellNotice: View {
 // MARK: - More destinations
 
 enum MoreDestination: String, CaseIterable, Hashable {
-    case products, categories, customers, inventory, purchasing, suppliers, repairs, expenses
+    case products, categories, customers, inventory, purchasing, suppliers, repairs, expenses, bills
     case reports, team, activity, billing, settings, help
 
     var title: String {
@@ -226,6 +228,7 @@ enum MoreDestination: String, CaseIterable, Hashable {
         case .suppliers: return "Suppliers"
         case .repairs: return "Repairs"
         case .expenses: return "Expenses"
+        case .bills: return "Bills"
         case .reports: return "Reports"
         case .team: return "Team"
         case .activity: return "Activity"
@@ -245,6 +248,7 @@ enum MoreDestination: String, CaseIterable, Hashable {
         case .suppliers: return "Who you buy from"
         case .repairs: return "Warranty jobs and paid repairs"
         case .expenses: return "Rent, wages and costs"
+        case .bills: return "Vendor invoices and due dates"
         case .reports: return "Sales, margin, breakdowns"
         case .team: return "Members, roles, invites"
         case .activity: return "Everything your team changed"
@@ -265,6 +269,7 @@ enum MoreDestination: String, CaseIterable, Hashable {
         case .suppliers: return .store
         case .repairs: return .receipt
         case .expenses: return .wallet
+        case .bills: return .receipt
         case .reports: return .barChart
         case .team: return .userPlus
         case .activity: return .clock
@@ -292,7 +297,7 @@ enum MoreGroup: String, CaseIterable, Hashable {
         switch self {
         case .selling: return [.products, .categories, .customers]
         case .stock: return [.inventory, .purchasing, .suppliers, .repairs]
-        case .business: return [.expenses, .reports, .team, .activity]
+        case .business: return [.expenses, .bills, .reports, .team, .activity]
         case .account: return [.billing, .settings, .help]
         }
     }
