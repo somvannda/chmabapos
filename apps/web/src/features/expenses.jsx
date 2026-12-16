@@ -302,7 +302,7 @@ function CategoryManagerModal({ token, onClose, onChanged, notify }) {
   );
 }
 
-function BudgetCard({ budget, currency, onEdit }) {
+function BudgetCard({ budget, currency, onEdit, onExport }) {
   const budgetTotal = Number(budget.total_budget || 0);
   const tracked = (budget.rows || []).filter((row) => Number(row.amount) > 0);
   const spent = tracked.reduce((sum, row) => sum + Number(row.actual || 0), 0);
@@ -330,7 +330,10 @@ function BudgetCard({ budget, currency, onEdit }) {
         <h3 className="flex items-center gap-2 text-sm font-extrabold"><Target size={16} className="text-[#6957f5]" /> Budget vs actual</h3>
         <p className="mt-1 text-[11px] text-[#999aa4]">{monthLabel(budget.month)} · posted expenses only</p>
       </div>
-      <Button size="sm" variant="outline" onClick={onEdit}><Settings2 size={13} /> Edit budget</Button>
+      <div className="flex gap-2">
+        <Button size="sm" variant="outline" onClick={onExport}><Download size={13} /> CSV</Button>
+        <Button size="sm" variant="outline" onClick={onEdit}><Settings2 size={13} /> Edit budget</Button>
+      </div>
     </div>
     <div className="mt-4 grid gap-3 sm:grid-cols-3">
       <div className="rounded-xl border border-[#e9e9ef] bg-[#fafafd] p-4"><p className="text-[10px] font-semibold uppercase tracking-wide text-[#92939d]">Budget</p><p className="mt-1 text-lg font-extrabold tracking-[-.03em] text-[#303139]">{formatCurrencyAmount(budgetTotal, currency)}</p></div>
@@ -490,6 +493,21 @@ export function LiveExpensesView({ token, storeId, workspace, stores = [], notif
     }
   };
 
+  const downloadBudgetCsv = async () => {
+    try {
+      const csv = await api.expenseBudgetCsv(token, storeId, { month: budgetMonth });
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = `budget-vs-actual-${budgetMonth}.csv`;
+      link.click();
+      URL.revokeObjectURL(link.href);
+      notify("Budget exported");
+    } catch (requestError) {
+      notify(requestError.message || "Could not export the budget");
+    }
+  };
+
   const act = async (kind, expense) => {
     setConfirm(null);
     try {
@@ -535,7 +553,7 @@ export function LiveExpensesView({ token, storeId, workspace, stores = [], notif
         </button>
       </div>
 
-      {budgetPeriod && budgets && <BudgetCard budget={budgets} currency={currency} onEdit={() => setBudgetOpen(true)} />}
+      {budgetPeriod && budgets && <BudgetCard budget={budgets} currency={currency} onEdit={() => setBudgetOpen(true)} onExport={downloadBudgetCsv} />}
 
       <div className="mt-5 rounded-2xl border border-[#e9e9ef] bg-white p-4 sm:p-6">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
