@@ -80,6 +80,15 @@ async def test_budget_compares_plan_with_posted_spend() -> None:
             assert Decimal(report["unallocated_actual"]) == Decimal("40.00")
             assert report["over_budget"] is True
 
+            budget_csv = await client.get(f"/api/v1/reports/expense-budget.csv?month={month}", headers=headers)
+            assert budget_csv.status_code == 200, budget_csv.text
+            assert budget_csv.headers["content-type"].startswith("text/csv")
+            assert "Chmaba budget vs actual" in budget_csv.text
+            assert "Category,Budget,Actual,Variance" in budget_csv.text
+            assert "Rent,300.00,130.00,170.00" in budget_csv.text
+            assert "Utilities,100.00,130.00,-30.00" in budget_csv.text
+            assert "Over budget,yes" in budget_csv.text
+
             # Zero removes the plan, leaving the spend as unallocated.
             cleared = await client.put(
                 "/api/v1/expense-budgets",

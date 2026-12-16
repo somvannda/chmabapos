@@ -154,6 +154,14 @@ async def test_consolidated_profit_loss_translates_each_store() -> None:
             assert scoped_cash.json()["stores_count"] == 1
             assert Decimal(scoped_cash.json()["net_cash"]) == Decimal("0.10")
 
+            cash_csv = await client.get(f"/api/v1/reports/consolidated/cash-flow.csv?from_date={today}&to_date={today}", headers=headers)
+            assert cash_csv.status_code == 200, cash_csv.text
+            assert cash_csv.headers["content-type"].startswith("text/csv")
+            assert "Chmaba consolidated cash flow" in cash_csv.text
+            assert "By store,Cash sales" in cash_csv.text
+            assert "Branch KHR" in cash_csv.text
+            assert "80.10" in cash_csv.text
+
             # An open bill is accrued per store and once in the total.
             accrual_bill = await client.post(
                 "/api/v1/supplier-bills",
