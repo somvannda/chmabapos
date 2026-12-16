@@ -1,6 +1,7 @@
 # Repair orders (paid repairs)
 
-Status: Design only — no code changes in this PR.
+Status: Implemented — paid repair jobs ship end to end (phases 0–5) with
+serialised parts, part holds from start and KHQR collection; see §6a.
 Owners: Engineering
 Scope: design proposal for taking a customer's device into the shop for a
 charged repair. The lightweight path — selling a "repair labour" service product
@@ -190,6 +191,19 @@ line stay the single source of truth.
   the pending invoice is cancelled in Orders; cancelling it lets the job be
   collected another way. The web drawer shows the payment QR and polls the
   linked invoice; mobile collection stays cash/card/bank for now.
+- **High-value quotes reuse the approval policy.** The `repair_quote` action
+  gates the customer approval (`POST /repair-orders/{id}/approve`) at the quote
+  total threshold. Under an `approval` rule a non-approver (or a manager when
+  maker-checker is on) gets `202 pending_approval` and the job stays `quoted`
+  until the request is decided; approving it records the customer approval and
+  moves the job to `approved`, with the approver named in the event. An
+  allowed approver self-approving (owner, or maker-checker off) approves
+  directly. A `review` rule approves and flags the quote to managers. Editing
+  a quote line, declining or cancelling the job expires any open request, and
+  the request carries the quote total it was raised for, so approving an old
+  amount is refused. The web Settings approval-policy table exposes the rule
+  and the repair drawer reports the queued approval; mobile surfaces the
+  pending-approval outcome too.
 
 ## 7. API
 
@@ -254,9 +268,9 @@ Owner and manager get all three by default; cashier gets view + collect.
    working; the quote lines are separate from the ticket.
 5. **Customer notifications.** Recommendation: email (when the customer has an
    address) + in-app; SMS later.
-6. **Approval gate.** Recommendation: add `repair_quote` to the approval policy
-   with a threshold so a large quote needs a manager even if the customer said
-   yes at the counter.
+6. **Approval gate.** Resolved: `repair_quote` is part of the approval policy
+   (default `review` over 100) and gates the customer approval transition, so
+   a large quote needs a manager even if the customer said yes at the counter.
 
 ## 11. Migration
 

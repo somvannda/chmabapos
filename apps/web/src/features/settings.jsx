@@ -84,6 +84,7 @@ const APPROVAL_ACTION_ROWS = [
   { key: "stock_write_off", label: "Large stock adjustment / write-off", thresholdLabel: "Units over", unit: "units" },
   { key: "loyalty_adjust", label: "Loyalty point adjustment", thresholdLabel: "Points over", unit: "pts" },
   { key: "expense", label: "Expense above a threshold", thresholdLabel: "Amount over", unit: "" },
+  { key: "repair_quote", label: "High-value repair quote", thresholdLabel: "Amount over", unit: "$" },
 ];
 
 const APPROVAL_MODE_OPTIONS = [

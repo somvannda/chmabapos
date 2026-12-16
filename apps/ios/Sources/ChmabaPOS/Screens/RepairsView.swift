@@ -533,7 +533,12 @@ private struct RepairJobSheet: View {
             busy = true
             error = nil
             do {
-                accept(try await RepairsAPI.action(job.id, name))
+                switch try await RepairsAPI.action(job.id, name) {
+                case .job(let next):
+                    accept(next)
+                case .pendingApproval:
+                    error = "Sent for manager approval."
+                }
             } catch {
                 fail(error, fallback: "Could not update the repair order.")
             }

@@ -5857,6 +5857,21 @@ async def _repair_transition(db: AsyncSession, order: RepairOrder, *, from_statu
     _repair_event(db, order, previous, to_status, note, actor_id)
 
 
+async def _repair_quote_requests(db: AsyncSession, company_id: UUID, repair_order_id: UUID) -> list[ApprovalRequest]:
+    """Pending repair_quote approval requests for one job, newest first."""
+    rows = (await db.execute(select(ApprovalRequest).where(ApprovalRequest.company_id == company_id, ApprovalRequest.action == "repair_quote", ApprovalRequest.status == "pending").order_by(ApprovalRequest.created_at.desc()))).scalars().all()
+    return [row for row in rows if str((row.payload or {}).get("repair_order_id")) == str(repair_order_id)]
+
+
+async def _expire_repair_quote_requests(db: AsyncSession, company_id: UUID, repair_order_id: UUID, reason: str) -> None:
+    """Close pending repair_quote approvals when the quote changes or the job leaves quoted."""
+    now = now_utc()
+    for row in await _repair_quote_requests(db, company_id, repair_order_id):
+        row.status = "expired"
+        row.decided_at = now
+        row.decision_reason = reason[:255]
+
+
 @router.post("/repair-orders", response_model=RepairOrderRead, status_code=status.HTTP_201_CREATED, tags=["repairs"])
 async def create_repair_order(payload: RepairOrderCreateRequest, context: StoreContext = Depends(get_store_context), membership: Membership = repair_manage_roles, db: AsyncSession = Depends(get_db)) -> RepairOrderRead:
     if payload.customer_id:
@@ -5998,6 +6013,7 @@ async def add_repair_order_line(repair_order_id: UUID, payload: RepairOrderLineC
     await db.flush()
     if order.status == "quoted":
         order.quote_total = await _repair_quote_total(db, order.id)
+        await _expire_repair_quote_requests(db, membership.company_id, order.id, "Quote total changed")
     await db.commit()
     return await _repair_read(db, repair_order_id, context.store.id)
 
@@ -6014,6 +6030,7 @@ async def remove_repair_order_line(repair_order_id: UUID, line_id: UUID, context
     await db.flush()
     if order.status == "quoted":
         order.quote_total = await _repair_quote_total(db, order.id)
+        await _expire_repair_quote_requests(db, membership.company_id, order.id, "Quote total changed")
     await db.commit()
     return await _repair_read(db, repair_order_id, context.store.id)
 
@@ -6033,9 +6050,41 @@ async def quote_repair_order(repair_order_id: UUID, payload: RepairOrderActionRe
 @router.post("/repair-orders/{repair_order_id}/approve", response_model=RepairOrderRead, tags=["repairs"])
 async def approve_repair_order(repair_order_id: UUID, payload: RepairOrderActionRequest | None = None, context: StoreContext = Depends(get_store_context), membership: Membership = repair_collect_roles, db: AsyncSession = Depends(get_db)) -> RepairOrderRead:
     order = await _load_repair_order(db, repair_order_id, context.store.id, for_update=True)
-    await _repair_transition(db, order, from_statuses=("quoted",), to_status="approved", note=(payload.note if payload else None) or "Customer approved the quote", actor_id=context.user.id, detail="approve the quote")
+    if order.status != "quoted":
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Cannot approve the quote while the repair order is {order.status}")
+    total = order.quote_total if order.quote_total is not None else await _repair_quote_total(db, order.id)
+    policy = await load_approval_policy(db, membership.company_id)
+    rule = policy.rules.get("repair_quote")
+    gate = approval_gate(rule, total) if policy.enabled else "allow"
+    note = (payload.note if payload else None) or "Customer approved the quote"
+    if gate == "request":
+        is_approver = rule is not None and membership.role in rule.approvers
+        if not (is_approver and not (policy.maker_checker and membership.role != "owner")):
+            # One open request per quote: clicking Approve again while the manager
+            # has not decided reuses it instead of spamming the approvals queue.
+            existing = None
+            now = now_utc()
+            for row in await _repair_quote_requests(db, membership.company_id, order.id):
+                if row.expires_at and row.expires_at < now:
+                    row.status = "expired"
+                    row.decided_at = now
+                elif Decimal(str(row.amount if row.amount is not None else "0")) == total:
+                    existing = existing or row
+                else:
+                    row.status = "expired"
+                    row.decided_at = now
+                    row.decision_reason = "Quote total changed"
+            if existing is not None:
+                await db.commit()
+                await db.refresh(existing)
+                return JSONResponse(status_code=status.HTTP_202_ACCEPTED, content={"status": "pending_approval", "approval_request": ApprovalRequestRead.model_validate(existing).model_dump(mode="json")})
+            return await _pending_approval_response(db, membership, store_id=context.store.id, action="repair_quote", amount=total, payload={"repair_order_id": str(order.id), "note": note}, user=context.user, reason=f"{order.job_number} · {order.device_description}")
+    await _repair_transition(db, order, from_statuses=("quoted",), to_status="approved", note=note, actor_id=context.user.id, detail="approve the quote")
     order.approved_at = utcnow()
     order.approved_by = context.user.id
+    if gate == "review":
+        await log_audit(db, membership, context.store.id, "repair_quote_reviewed", "repair_order", order.id, {"job_number": order.job_number, "amount": str(total), "mode": "review"}, context.user)
+        await notify_company_managers(db, membership.company_id, context.store.id, "repair_quote_review", f"Repair quote flagged: {order.job_number}", f"{total} approved by {context.user.full_name}")
     await db.commit()
     return await _repair_read(db, repair_order_id, context.store.id)
 
@@ -6044,6 +6093,7 @@ async def approve_repair_order(repair_order_id: UUID, payload: RepairOrderAction
 async def decline_repair_order(repair_order_id: UUID, payload: RepairOrderActionRequest | None = None, context: StoreContext = Depends(get_store_context), membership: Membership = repair_collect_roles, db: AsyncSession = Depends(get_db)) -> RepairOrderRead:
     order = await _load_repair_order(db, repair_order_id, context.store.id, for_update=True)
     await _repair_transition(db, order, from_statuses=("quoted",), to_status="declined", note=(payload.note if payload else None) or "Customer declined the quote", actor_id=context.user.id, detail="decline the quote")
+    await _expire_repair_quote_requests(db, membership.company_id, order.id, "Quote declined")
     await db.commit()
     return await _repair_read(db, repair_order_id, context.store.id)
 
@@ -6280,6 +6330,7 @@ async def cancel_repair_order(repair_order_id: UUID, payload: RepairOrderActionR
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Invoice {linked_invoice.order_number} is awaiting payment; cancel it in Orders before cancelling this repair")
     await _release_repair_parts(db, order, context.store.id, context.user.id, reason="repair_order_cancelled")
     await _repair_transition(db, order, from_statuses=_REPAIR_ACTIVE_STATUSES, to_status="cancelled", note=(payload.note if payload else None) or "Job cancelled", actor_id=context.user.id, detail="cancel the repair")
+    await _expire_repair_quote_requests(db, membership.company_id, order.id, "Job cancelled")
     await db.commit()
     return await _repair_read(db, repair_order_id, context.store.id)
 
@@ -11097,6 +11148,29 @@ async def approve_approval(request_id: UUID, payload: ApprovalDecisionRequest, c
         expense.approved_by = membership.user_id
         expense.approved_at = now_utc()
         body = {"expense_id": str(expense.id), "status": expense.status, "amount": str(expense.amount), "currency_code": expense.currency_code}
+    elif request.action == "repair_quote":
+        try:
+            repair_id = UUID(str(request_payload.get("repair_order_id")))
+        except (TypeError, ValueError):
+            repair_id = None
+        repair = (
+            await db.execute(
+                select(RepairOrder)
+                .where(RepairOrder.id == repair_id, RepairOrder.company_id == membership.company_id)
+                .options(selectinload(RepairOrder.lines), selectinload(RepairOrder.events))
+                .with_for_update()
+            )
+        ).scalar_one_or_none()
+        if repair is None or repair.status != "quoted":
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="The repair job is no longer awaiting approval")
+        current_total = await _repair_quote_total(db, repair.id)
+        if request.amount is not None and Decimal(str(request.amount)) != current_total:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="The quote total changed after the approval was requested")
+        approval_note = ((request_payload.get("note") or "").strip() or "Customer approved the quote") + f" · approved by {context.user.full_name}"
+        await _repair_transition(db, repair, from_statuses=("quoted",), to_status="approved", note=approval_note, actor_id=context.user.id, detail="approve the quote")
+        repair.approved_at = now_utc()
+        repair.approved_by = context.user.id
+        body = {"repair_order_id": str(repair.id), "job_number": repair.job_number, "status": repair.status}
     else:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Unsupported approval action")
     request.status = "approved"

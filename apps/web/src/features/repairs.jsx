@@ -165,7 +165,27 @@ function RepairJobModal({ token, storeId, job, products, currency, defaultLabour
       () => { setLine({ kind: "labour", description: "", quantity: "1", unit_price: "", product_id: "" }); setSerialNumber(""); },
     );
   };
-  const act = (action, message) => run(() => api.repairOrderAction(token, storeId, job.id, action), message);
+  const act = async (action, message) => {
+    setBusy(true);
+    setError("");
+    try {
+      const result = await api.repairOrderAction(token, storeId, job.id, action);
+      if (result?.status === "pending_approval") {
+        // A high-value quote above the approval threshold waits for a manager;
+        // the job stays quoted until the approval request is decided.
+        notify("Quote sent for manager approval");
+        const fresh = await api.repairOrder(token, storeId, job.id).catch(() => null);
+        if (fresh) onChanged(fresh);
+        return;
+      }
+      if (message) notify(message);
+      onChanged(result);
+    } catch (requestError) {
+      setError(requestError.message || "Could not update the repair order");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return <Modal open onClose={onClose} title={`${job.job_number} · ${job.device_description}`} description={job.customer_name || "Walk-in customer"} width="max-w-[760px]" dismissOnBackdrop={false}>
     <div className="space-y-4 text-xs">

@@ -61,6 +61,7 @@ DIGEST_TYPES = (
     "stock_write_off_review",
     "cancel_paid_order_review",
     "loyalty_adjust_review",
+    "repair_quote_review",
 )
 
 
@@ -367,6 +368,7 @@ async def operations_digest_body(db: AsyncSession, store: Store, day) -> str | N
         "discount_review": "Discount",
         "refund_review": "Refund review",
         "stock_transfer": "Stock transfer",
+        "repair_quote_review": "Repair quote review",
     }
     seen: set[tuple] = set()
     items: list[list[str]] = []

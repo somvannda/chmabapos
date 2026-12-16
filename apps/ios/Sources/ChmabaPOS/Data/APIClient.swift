@@ -221,6 +221,15 @@ final class APIClient: @unchecked Sendable {
         try await sendRaw(path, method: "POST", body: body, allowRefresh: true)
     }
 
+    /// Decode raw response data with the same snake_case/date rules as `send`.
+    func decode<T: Decodable>(_ data: Data, as type: T.Type) throws -> T {
+        do {
+            return try decoder.decode(type, from: data)
+        } catch {
+            throw APIError.decoding(error)
+        }
+    }
+
     private func send<B: Encodable, T: Decodable>(
         _ path: String,
         method: String,
@@ -229,11 +238,7 @@ final class APIClient: @unchecked Sendable {
         allowRefresh: Bool = true
     ) async throws -> T {
         let data = try await sendRaw(path, method: method, body: body, allowRefresh: allowRefresh)
-        do {
-            return try decoder.decode(T.self, from: data)
-        } catch {
-            throw APIError.decoding(error)
-        }
+        return try decode(data, as: type)
     }
 
     private func sendRaw<B: Encodable>(
