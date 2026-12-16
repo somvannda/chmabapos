@@ -50,6 +50,8 @@ test("profit and loss: reports fetch the statement and render it", () => {
 test("budget: the ledger can plan a month and compare it with spend", () => {
   assert.match(apiSource, /expenseBudgets:\s*\(token, storeId, params = \{\}\)/, "api.js must read the monthly budget");
   assert.match(apiSource, /setExpenseBudgets:\s*\(token, storeId, body\)/, "api.js must save the monthly budget");
+  assert.match(apiSource, /expenseBudgetCsv:\s*\(token, storeId, params = \{\}\)/, "api.js must export the monthly budget");
+  assert.match(expenses, /api\.expenseBudgetCsv\(token, storeId, \{/, "the card must export the monthly budget");
   assert.match(expenses, /function BudgetModal/, "the page must offer a budget editor");
   assert.match(expenses, /api\.setExpenseBudgets\(token, storeId, \{/, "the editor must save through the endpoint");
   assert.match(expenses, /Budget vs actual/, "the page must show the variance card");
@@ -82,6 +84,8 @@ test("consolidated profit and loss: all stores render one translated statement",
   assert.match(apiSource, /consolidatedCashFlow:\s*\(token, params = \{\}\)/, "api.js must expose consolidated cash flow");
   assert.match(reports, /api\.consolidatedCashFlow\(token, params\)/, "reports must load consolidated cash flow");
   assert.match(reports, /<ConsolidatedCashFlowSection report=\{consolidatedCashFlow\}/, "reports must render consolidated cash flow");
+  assert.match(apiSource, /consolidatedCashFlowCsv:\s*\(token, params = \{\}\)/, "api.js must export consolidated cash flow");
+  assert.match(reports, /api\.consolidatedCashFlowCsv\(token, params\)/, "reports must export consolidated cash flow");
   assert.match(reports, /Profit &amp; loss — all stores/, "the card must say it covers all stores");
   assert.match(reports, /company-wide expenses not allocated/, "company-wide costs must be explained");
 });

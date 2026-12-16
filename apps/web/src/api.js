@@ -400,6 +400,16 @@ export const api = {
     const queryString = query.toString();
     return request(`/reports/consolidated/cash-flow${queryString ? `?${queryString}` : ""}`, { token });
   },
+  consolidatedCashFlowCsv: (token, params = {}) => {
+    const query = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => {
+      if (value === undefined || value === null || value === "") return;
+      if (Array.isArray(value)) value.forEach((item) => query.append(key, item));
+      else query.append(key, value);
+    });
+    const queryString = query.toString();
+    return request(`/reports/consolidated/cash-flow.csv${queryString ? `?${queryString}` : ""}`, { token });
+  },
   expenseCategories: (token, params = {}) => {
     const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== undefined && value !== null && value !== ""));
     return request(`/expense-categories${query.toString() ? `?${query}` : ""}`, { token });
@@ -422,6 +432,10 @@ export const api = {
     return request(`/expense-budgets${query.toString() ? `?${query}` : ""}`, { token, storeId });
   },
   setExpenseBudgets: (token, storeId, body) => request("/expense-budgets", { ...json("PUT", body), token, storeId }),
+  expenseBudgetCsv: (token, storeId, params = {}) => {
+    const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== undefined && value !== null && value !== ""));
+    return request(`/reports/expense-budget.csv${query.toString() ? `?${query}` : ""}`, { token, storeId });
+  },
   supplierBills: (token, storeId, params = {}) => {
     const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== undefined && value !== null && value !== ""));
     return request(`/supplier-bills${query.toString() ? `?${query}` : ""}`, { token, storeId });

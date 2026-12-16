@@ -17824,3 +17824,84 @@ async def consolidated_cash_flow(
         net_cash=money(cash_in_total - cash_out_total),
         per_store=per_store,
     )
+
+@router.get("/reports/consolidated/cash-flow.csv", tags=["reports"])
+async def consolidated_cash_flow_csv(
+    membership: Membership = manager_roles,
+    db: AsyncSession = Depends(get_db),
+    from_date: date | None = Query(default=None),
+    to_date: date | None = Query(default=None),
+    store_ids: list[UUID] | None = Query(default=None),
+) -> Response:
+    """Consolidated cash flow across stores, in the base currency, as CSV."""
+    report = await consolidated_cash_flow(membership=membership, db=db, from_date=from_date, to_date=to_date, store_ids=store_ids)
+    lines: list[str] = []
+
+    def row(*cells: object) -> None:
+        lines.append(",".join(_csv_cell(cell) for cell in cells))
+
+    row("Chmaba consolidated cash flow", report.from_date, report.to_date)
+    row("Base currency", report.base_currency_code)
+    row("Stores", report.stores_count)
+    row()
+    row("Statement")
+    row("Cash sales", report.cash_sales)
+    row("Cash refunds", report.cash_refunds)
+    row("Cash expenses", report.cash_expenses)
+    row("Cash buybacks", report.cash_buybacks)
+    row("Cash in", report.cash_in)
+    row("Cash out", report.cash_out)
+    row("Net cash", report.net_cash)
+    row()
+    row("By store", "Cash sales", "Cash refunds", "Cash expenses", "Cash buybacks", "Cash in", "Cash out", "Net cash")
+    for store in report.per_store:
+        row(
+            store.store_name,
+            store.cash_sales,
+            store.cash_refunds,
+            store.cash_expenses,
+            store.cash_buybacks,
+            store.cash_in,
+            store.cash_out,
+            store.net_cash,
+        )
+    content = "\ufeff" + "\n".join(lines) + "\n"
+    filename = f"consolidated-cash-flow-{report.from_date}-{report.to_date}.csv"
+    return Response(content=content, media_type="text/csv; charset=utf-8", headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+
+
+@router.get("/reports/expense-budget.csv", tags=["reports"])
+async def report_expense_budget_csv(
+    context: StoreContext = Depends(get_store_context_read),
+    membership: Membership = expenses_view_roles,
+    db: AsyncSession = Depends(get_db),
+    month: str | None = Query(default=None, min_length=7, max_length=7),
+) -> Response:
+    """The month's budget compared with posted spend, as CSV."""
+    report = await get_expense_budgets(context=context, _membership=membership, db=db, month=month)
+    lines: list[str] = []
+
+    def row(*cells: object) -> None:
+        lines.append(",".join(_csv_cell(cell) for cell in cells))
+
+    row("Chmaba budget vs actual", report.month)
+    row("Currency", report.currency_code)
+    row("Total budget", report.total_budget)
+    row("Total actual", report.total_actual)
+    row("Unallocated actual", report.unallocated_actual)
+    row("Over budget", "yes" if report.over_budget else "no")
+    row()
+    row("Category", "Budget", "Actual", "Variance", "Variance %", "Over budget", "Active")
+    for item in report.rows:
+        row(
+            item.category_name,
+            item.amount,
+            item.actual,
+            item.variance,
+            f"{item.variance_percent:.2f}",
+            "yes" if item.over_budget else "no",
+            "yes" if item.is_active else "no",
+        )
+    content = "\ufeff" + "\n".join(lines) + "\n"
+    filename = f"budget-vs-actual-{report.month}.csv"
+    return Response(content=content, media_type="text/csv; charset=utf-8", headers={"Content-Disposition": f'attachment; filename="{filename}"'})
