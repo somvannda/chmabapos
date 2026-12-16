@@ -135,6 +135,7 @@ from app.models import (
     StoreChatReaction,
     StoreSequence,
     Supplier,
+    SupplierBill,
     SupplierPrice,
     SupportChatConversation,
     SupportChatMessage,
@@ -398,6 +399,13 @@ from app.schemas import (
     StoreRead,
     StorefrontAccentRead,
     StoreUpdateRequest,
+    SupplierBillCreateRequest,
+    SupplierBillPayRequest,
+    SupplierBillRead,
+    SupplierBillUpdateRequest,
+    BillAgingBucket,
+    BillsDueReport,
+    BillVendorRow,
     SetupChecklistRead,
     SampleProductsClearRead,
     SetupChecklistStepRead,
@@ -15971,7 +15979,8 @@ async def delete_expense_category(
     if not row:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Expense category not found")
     used = await db.scalar(select(func.count(Expense.id)).where(Expense.category_id == row.id)) or 0
-    if used:
+    used_bills = await db.scalar(select(func.count(SupplierBill.id)).where(SupplierBill.category_id == row.id)) or 0
+    if used or used_bills:
         # Archive rather than delete: old expenses must keep their label in
         # reports that are already closed for the month.
         row.is_active = False
@@ -16910,4 +16919,324 @@ async def consolidated_profit_loss(
         expenses_total=money(expenses_total),
         net_profit=money(net_total),
         per_store=per_store,
+    )
+
+SUPPLIER_BILL_STATUSES = ("open", "paid", "void")
+
+
+async def _supplier_bill_reads(db: AsyncSession, context: StoreContext, bills: list[SupplierBill], as_of: date | None = None) -> list[SupplierBillRead]:
+    if not bills:
+        return []
+    category_ids = {bill.category_id for bill in bills}
+    store_ids = {bill.store_id for bill in bills}
+    category_names = dict((await db.execute(select(ExpenseCategory.id, ExpenseCategory.name).where(ExpenseCategory.id.in_(category_ids)))).all())
+    store_names = dict((await db.execute(select(Store.id, Store.name).where(Store.id.in_(store_ids)))).all())
+    today = as_of or datetime.now(_store_timezone(context.store)).date()
+    reads: list[SupplierBillRead] = []
+    for bill in bills:
+        open_bill = bill.status == "open"
+        overdue_days = max(0, (today - bill.due_on).days) if open_bill else 0
+        reads.append(
+            SupplierBillRead(
+                id=bill.id,
+                store_id=bill.store_id,
+                store_name=store_names.get(bill.store_id),
+                supplier_id=bill.supplier_id,
+                vendor_name=bill.vendor_name,
+                category_id=bill.category_id,
+                category_name=category_names.get(bill.category_id, "Uncategorized"),
+                invoice_number=bill.invoice_number,
+                issued_on=bill.issued_on,
+                due_on=bill.due_on,
+                amount=bill.amount,
+                tax_amount=bill.tax_amount,
+                currency_code=bill.currency_code,
+                status=bill.status,
+                paid_on=bill.paid_on,
+                payment_method=bill.payment_method,
+                expense_id=bill.expense_id,
+                notes=bill.notes,
+                days_overdue=overdue_days,
+                is_overdue=bool(open_bill and bill.due_on < today),
+                created_at=bill.created_at,
+            )
+        )
+    return reads
+
+
+async def _supplier_bill_read(db: AsyncSession, context: StoreContext, bill: SupplierBill) -> SupplierBillRead:
+    return (await _supplier_bill_reads(db, context, [bill]))[0]
+
+
+async def _bill_vendor(db: AsyncSession, membership: Membership, supplier_id: UUID | None, vendor_name: str | None) -> tuple[UUID | None, str]:
+    if supplier_id is not None:
+        supplier = (await db.execute(select(Supplier).where(Supplier.id == supplier_id, Supplier.company_id == membership.company_id))).scalar_one_or_none()
+        if not supplier:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Unknown supplier")
+        return supplier.id, (vendor_name or "").strip()[:180] or supplier.name
+    name = (vendor_name or "").strip()
+    if not name:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Enter a vendor or choose a supplier")
+    return None, name[:180]
+
+
+async def _bill_category(db: AsyncSession, membership: Membership, category_id: UUID) -> ExpenseCategory:
+    category = (
+        await db.execute(
+            select(ExpenseCategory).where(
+                ExpenseCategory.id == category_id,
+                ExpenseCategory.company_id == membership.company_id,
+                ExpenseCategory.is_active.is_(True),
+            )
+        )
+    ).scalar_one_or_none()
+    if not category:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Choose an active expense category")
+    return category
+
+
+@router.get("/supplier-bills", response_model=list[SupplierBillRead], tags=["bills"])
+async def list_supplier_bills(
+    context: StoreContext = Depends(get_store_context_read),
+    membership: Membership = expenses_view_roles,
+    db: AsyncSession = Depends(get_db),
+    status_filter: str | None = Query(default=None, alias="status"),
+    search: str | None = Query(default=None),
+) -> list[SupplierBillRead]:
+    statement = select(SupplierBill).where(
+        SupplierBill.company_id == membership.company_id,
+        SupplierBill.store_id == context.store.id,
+    )
+    if status_filter:
+        if status_filter not in SUPPLIER_BILL_STATUSES:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Unknown bill status")
+        statement = statement.where(SupplierBill.status == status_filter)
+    if search and search.strip():
+        needle = f"%{search.strip()}%"
+        statement = statement.where(or_(SupplierBill.vendor_name.ilike(needle), SupplierBill.invoice_number.ilike(needle)))
+    bills = (await db.execute(statement.order_by(SupplierBill.due_on.asc(), SupplierBill.created_at.desc()).limit(300))).scalars().all()
+    return await _supplier_bill_reads(db, context, list(bills))
+
+
+@router.post("/supplier-bills", response_model=SupplierBillRead, status_code=status.HTTP_201_CREATED, tags=["bills"])
+async def create_supplier_bill(
+    payload: SupplierBillCreateRequest,
+    context: StoreContext = Depends(get_store_context),
+    membership: Membership = expenses_manage_roles,
+    db: AsyncSession = Depends(get_db),
+) -> SupplierBillRead:
+    category = await _bill_category(db, membership, payload.category_id)
+    supplier_id, vendor_name = await _bill_vendor(db, membership, payload.supplier_id, payload.vendor_name)
+    invoice_number = payload.invoice_number.strip()
+    if not invoice_number:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="invoice_number is required")
+    bill = SupplierBill(
+        company_id=membership.company_id,
+        store_id=context.store.id,
+        supplier_id=supplier_id,
+        vendor_name=vendor_name,
+        category_id=category.id,
+        invoice_number=invoice_number[:80],
+        issued_on=payload.issued_on,
+        due_on=payload.due_on,
+        amount=payload.amount,
+        tax_amount=payload.tax_amount,
+        currency_code=context.store.currency_code,
+        status="open",
+        notes=(payload.notes or "").strip() or None,
+        created_by=context.user.id,
+    )
+    db.add(bill)
+    await db.flush()
+    await log_audit(db, membership, context.store.id, "supplier_bill_recorded", "supplier_bill", entity_id=bill.id, details={"vendor": bill.vendor_name, "invoice": bill.invoice_number, "amount": str(bill.amount), "due_on": bill.due_on.isoformat()}, user=context.user)
+    await db.commit()
+    await db.refresh(bill)
+    return await _supplier_bill_read(db, context, bill)
+
+
+@router.patch("/supplier-bills/{bill_id}", response_model=SupplierBillRead, tags=["bills"])
+async def update_supplier_bill(
+    bill_id: UUID,
+    payload: SupplierBillUpdateRequest,
+    context: StoreContext = Depends(get_store_context),
+    membership: Membership = expenses_manage_roles,
+    db: AsyncSession = Depends(get_db),
+) -> SupplierBillRead:
+    bill = (await db.execute(select(SupplierBill).where(SupplierBill.id == bill_id, SupplierBill.company_id == membership.company_id, SupplierBill.store_id == context.store.id))).scalar_one_or_none()
+    if not bill:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Bill not found")
+    if bill.status != "open":
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Only an open bill can be edited")
+    if payload.category_id is not None:
+        category = await _bill_category(db, membership, payload.category_id)
+        bill.category_id = category.id
+    if payload.vendor_name is not None:
+        name = payload.vendor_name.strip()
+        if not name:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="vendor_name cannot be empty")
+        bill.vendor_name = name[:180]
+    if payload.invoice_number is not None:
+        number = payload.invoice_number.strip()
+        if not number:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="invoice_number cannot be empty")
+        bill.invoice_number = number[:80]
+    if payload.issued_on is not None:
+        bill.issued_on = payload.issued_on
+    if payload.due_on is not None:
+        bill.due_on = payload.due_on
+    if payload.amount is not None:
+        bill.amount = payload.amount
+    if payload.tax_amount is not None:
+        bill.tax_amount = payload.tax_amount
+    if "notes" in payload.model_fields_set:
+        bill.notes = (payload.notes or "").strip()[:500] or None
+    if bill.due_on < bill.issued_on:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="due_on cannot be before issued_on")
+    if bill.tax_amount > bill.amount:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="tax_amount cannot be greater than amount")
+    await db.commit()
+    await db.refresh(bill)
+    return await _supplier_bill_read(db, context, bill)
+
+
+@router.post("/supplier-bills/{bill_id}/pay", response_model=SupplierBillRead, tags=["bills"])
+async def pay_supplier_bill(
+    bill_id: UUID,
+    payload: SupplierBillPayRequest,
+    context: StoreContext = Depends(get_store_context),
+    membership: Membership = expenses_manage_roles,
+    db: AsyncSession = Depends(get_db),
+) -> SupplierBillRead:
+    """Pay a bill and record the cost in the expense ledger.
+
+    Paying is the moment the cost becomes an expense: the new posted expense uses
+    the bill's category, tax and vendor, is dated on ``paid_on`` and carries the
+    payment method, so profit and loss and the cash-flow statement see the same
+    payment without a second entry.
+    """
+    bill = (await db.execute(select(SupplierBill).where(SupplierBill.id == bill_id, SupplierBill.company_id == membership.company_id, SupplierBill.store_id == context.store.id))).scalar_one_or_none()
+    if not bill:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Bill not found")
+    if bill.status != "open":
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Only an open bill can be paid")
+    reference = (payload.reference or "").strip()[:80] or bill.invoice_number
+    expense = Expense(
+        company_id=membership.company_id,
+        store_id=bill.store_id,
+        category_id=bill.category_id,
+        spent_on=payload.paid_on,
+        amount=bill.amount,
+        tax_amount=bill.tax_amount,
+        currency_code=bill.currency_code,
+        payee=bill.vendor_name,
+        payment_method=payload.payment_method,
+        reference=reference,
+        note=bill.notes,
+        status="posted",
+        created_by=context.user.id,
+        approved_by=context.user.id,
+        approved_at=now_utc(),
+    )
+    db.add(expense)
+    await db.flush()
+    bill.status = "paid"
+    bill.paid_on = payload.paid_on
+    bill.payment_method = payload.payment_method
+    bill.expense_id = expense.id
+    await log_audit(db, membership, context.store.id, "supplier_bill_paid", "supplier_bill", entity_id=bill.id, details={"vendor": bill.vendor_name, "invoice": bill.invoice_number, "amount": str(bill.amount), "paid_on": payload.paid_on.isoformat(), "expense_id": str(expense.id)}, user=context.user)
+    await db.commit()
+    await db.refresh(bill)
+    return await _supplier_bill_read(db, context, bill)
+
+
+@router.post("/supplier-bills/{bill_id}/void", response_model=SupplierBillRead, tags=["bills"])
+async def void_supplier_bill(
+    bill_id: UUID,
+    context: StoreContext = Depends(get_store_context),
+    membership: Membership = expenses_manage_roles,
+    db: AsyncSession = Depends(get_db),
+) -> SupplierBillRead:
+    bill = (await db.execute(select(SupplierBill).where(SupplierBill.id == bill_id, SupplierBill.company_id == membership.company_id, SupplierBill.store_id == context.store.id))).scalar_one_or_none()
+    if not bill:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Bill not found")
+    if bill.status != "open":
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Only an open bill can be voided")
+    bill.status = "void"
+    await log_audit(db, membership, context.store.id, "supplier_bill_voided", "supplier_bill", entity_id=bill.id, details={"vendor": bill.vendor_name, "invoice": bill.invoice_number, "amount": str(bill.amount)}, user=context.user)
+    await db.commit()
+    await db.refresh(bill)
+    return await _supplier_bill_read(db, context, bill)
+
+
+@router.get("/reports/bills-due", response_model=BillsDueReport, tags=["bills"])
+async def report_bills_due(
+    context: StoreContext = Depends(get_store_context_read),
+    membership: Membership = expenses_view_roles,
+    db: AsyncSession = Depends(get_db),
+    as_of_date: date | None = Query(default=None),
+    horizon_days: int = Query(default=30, ge=1, le=365),
+) -> BillsDueReport:
+    """Open bills, what is overdue, and what falls due inside the horizon."""
+    today = as_of_date or datetime.now(_store_timezone(context.store)).date()
+    bills = list(
+        (
+            await db.execute(
+                select(SupplierBill).where(
+                    SupplierBill.company_id == membership.company_id,
+                    SupplierBill.store_id == context.store.id,
+                    SupplierBill.status == "open",
+                ).order_by(SupplierBill.due_on.asc(), SupplierBill.created_at.asc())
+            )
+        ).scalars().all()
+    )
+    reads = await _supplier_bill_reads(db, context, bills, today)
+    places = await _store_money_places(db, context.store)
+    horizon_end = today + timedelta(days=horizon_days)
+
+    def money(value: Decimal) -> Decimal:
+        return round_money(value, places)
+
+    buckets: dict[str, dict] = {label: {"amount": Decimal("0"), "count": 0} for label in ("Current", "1-30 days", "31-60 days", "61-90 days", "90+ days")}
+    vendors: dict[str, dict] = {}
+    total_open = Decimal("0")
+    total_overdue = Decimal("0")
+    total_due_soon = Decimal("0")
+    overdue_count = 0
+    due_soon_count = 0
+    for bill in bills:
+        total_open += bill.amount
+        overdue = bill.due_on < today
+        if overdue:
+            total_overdue += bill.amount
+            overdue_count += 1
+            days = (today - bill.due_on).days
+            label = "1-30 days" if days <= 30 else "31-60 days" if days <= 60 else "61-90 days" if days <= 90 else "90+ days"
+        else:
+            label = "Current"
+            if bill.due_on <= horizon_end:
+                total_due_soon += bill.amount
+                due_soon_count += 1
+        buckets[label]["amount"] += bill.amount
+        buckets[label]["count"] += 1
+        vendor = vendors.setdefault(bill.vendor_name, {"open": Decimal("0"), "overdue": Decimal("0"), "count": 0})
+        vendor["open"] += bill.amount
+        if overdue:
+            vendor["overdue"] += bill.amount
+        vendor["count"] += 1
+    return BillsDueReport(
+        as_of_date=today,
+        horizon_days=horizon_days,
+        currency_code=context.store.currency_code,
+        total_open=money(total_open),
+        open_count=len(bills),
+        total_overdue=money(total_overdue),
+        overdue_count=overdue_count,
+        total_due_soon=money(total_due_soon),
+        due_soon_count=due_soon_count,
+        aging=[BillAgingBucket(label=label, amount=money(entry["amount"]), count=entry["count"]) for label, entry in buckets.items()],
+        by_vendor=[
+            BillVendorRow(vendor_name=name, open_total=money(entry["open"]), overdue_total=money(entry["overdue"]), count=entry["count"])
+            for name, entry in sorted(vendors.items(), key=lambda item: item[1]["open"], reverse=True)
+        ],
+        bills=reads,
     )

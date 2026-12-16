@@ -6255,3 +6255,97 @@ class ConsolidatedProfitLossReport(APIModel):
     expenses_total: Decimal = Decimal("0.00")
     net_profit: Decimal
     per_store: list[ConsolidatedStoreProfitLoss] = Field(default_factory=list)
+
+class SupplierBillCreateRequest(BaseModel):
+    supplier_id: UUID | None = None
+    vendor_name: str | None = Field(default=None, max_length=180)
+    category_id: UUID
+    invoice_number: str = Field(min_length=1, max_length=80)
+    issued_on: date
+    due_on: date
+    amount: Decimal = Field(gt=0, max_digits=14, decimal_places=2)
+    tax_amount: Decimal = Field(default=Decimal("0.00"), ge=0, max_digits=14, decimal_places=2)
+    notes: str | None = Field(default=None, max_length=500)
+
+    @model_validator(mode="after")
+    def _dates_and_tax(self):
+        if self.due_on < self.issued_on:
+            raise ValueError("due_on cannot be before issued_on")
+        if self.tax_amount > self.amount:
+            raise ValueError("tax_amount cannot be greater than amount")
+        return self
+
+
+class SupplierBillUpdateRequest(BaseModel):
+    vendor_name: str | None = Field(default=None, max_length=180)
+    category_id: UUID | None = None
+    invoice_number: str | None = Field(default=None, min_length=1, max_length=80)
+    issued_on: date | None = None
+    due_on: date | None = None
+    amount: Decimal | None = Field(default=None, gt=0, max_digits=14, decimal_places=2)
+    tax_amount: Decimal | None = Field(default=None, ge=0, max_digits=14, decimal_places=2)
+    notes: str | None = Field(default=None, max_length=500)
+
+    @model_validator(mode="after")
+    def _tax_within_amount(self):
+        if self.amount is not None and self.tax_amount is not None and self.tax_amount > self.amount:
+            raise ValueError("tax_amount cannot be greater than amount")
+        return self
+
+
+class SupplierBillPayRequest(BaseModel):
+    paid_on: date
+    payment_method: Literal["cash", "khqr", "bank", "card", "other"] = "cash"
+    reference: str | None = Field(default=None, max_length=80)
+
+
+class SupplierBillRead(APIModel):
+    id: UUID
+    store_id: UUID
+    store_name: str | None = None
+    supplier_id: UUID | None = None
+    vendor_name: str
+    category_id: UUID
+    category_name: str
+    invoice_number: str
+    issued_on: date
+    due_on: date
+    amount: Decimal
+    tax_amount: Decimal = Decimal("0.00")
+    currency_code: str
+    status: str
+    paid_on: date | None = None
+    payment_method: str | None = None
+    expense_id: UUID | None = None
+    notes: str | None = None
+    days_overdue: int = 0
+    is_overdue: bool = False
+    created_at: datetime
+
+
+class BillAgingBucket(APIModel):
+    label: str
+    amount: Decimal
+    count: int
+
+
+class BillVendorRow(APIModel):
+    vendor_name: str
+    open_total: Decimal
+    overdue_total: Decimal
+    count: int
+
+
+class BillsDueReport(APIModel):
+    as_of_date: date
+    horizon_days: int
+    currency_code: str
+    total_open: Decimal
+    open_count: int
+    total_overdue: Decimal
+    overdue_count: int
+    total_due_soon: Decimal
+    due_soon_count: int
+    aging: list[BillAgingBucket] = Field(default_factory=list)
+    by_vendor: list[BillVendorRow] = Field(default_factory=list)
+    bills: list[SupplierBillRead] = Field(default_factory=list)

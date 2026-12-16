@@ -39,7 +39,7 @@ BUSINESS_PREFIXES = {
     "approval-policy", "approvals", "billing", "categories", "combos", "company",
     "customers", "dining", "exchange-rates", "expense-budgets", "expense-categories", "expenses", "held-orders", "inventory", "media",
     "modifier-groups", "orders", "products", "purchases", "repair-orders", "reports", "roles",
-    "serial-photos", "serials", "settings", "shifts", "stores", "suppliers",
+    "serial-photos", "serials", "settings", "shifts", "stores", "supplier-bills", "suppliers",
     "team", "tickets", "trade-ins", "warranty-claims", "workspace",
 }
 
@@ -264,6 +264,7 @@ EXPECTED: dict[tuple[str, str], tuple[str, ...]] = {
     ("PATCH", "/api/v1/purchases/{purchase_id}/lines/cost"): ('roles:inventory_manager,manager,owner+perm:purchasing.manage',),
     ("POST", "/api/v1/purchases/{purchase_id}/receive"): ('roles:inventory_manager,manager,owner+perm:purchasing.manage',),
     ("GET", "/api/v1/reports/cash-flow"): ('roles:manager,owner+perm:expenses.view',),
+    ("GET", "/api/v1/reports/bills-due"): ('roles:manager,owner+perm:expenses.view',),
     ("GET", "/api/v1/reports/condition"): ('roles:inventory_manager,manager,owner+perm:reports.view',),
     ("GET", "/api/v1/reports/consolidated"): ('roles:manager,owner',),
     ("GET", "/api/v1/reports/consolidated/profit-loss"): ('roles:manager,owner',),
@@ -307,6 +308,11 @@ EXPECTED: dict[tuple[str, str], tuple[str, ...]] = {
     ("POST", "/api/v1/stores/{store_id}/payment-link/test-scan/status"): ('roles:owner+perm:settings.manage',),
     ("POST", "/api/v1/stores/{store_id}/payment-link/verify"): ('roles:owner+perm:settings.manage',),
     ("PATCH", "/api/v1/stores/{store_id}/public-order"): ('roles:owner+perm:settings.manage',),
+    ("GET", "/api/v1/supplier-bills"): ('roles:manager,owner+perm:expenses.view',),
+    ("POST", "/api/v1/supplier-bills"): ('roles:manager,owner+perm:expenses.manage',),
+    ("PATCH", "/api/v1/supplier-bills/{bill_id}"): ('roles:manager,owner+perm:expenses.manage',),
+    ("POST", "/api/v1/supplier-bills/{bill_id}/pay"): ('roles:manager,owner+perm:expenses.manage',),
+    ("POST", "/api/v1/supplier-bills/{bill_id}/void"): ('roles:manager,owner+perm:expenses.manage',),
     ("GET", "/api/v1/suppliers"): ('roles:inventory_manager,manager,owner+perm:purchasing.manage',),
     ("POST", "/api/v1/suppliers"): ('roles:inventory_manager,manager,owner+perm:purchasing.manage',),
     ("DELETE", "/api/v1/suppliers/{supplier_id}"): ('roles:inventory_manager,manager,owner+perm:purchasing.manage',),
