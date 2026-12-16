@@ -174,8 +174,10 @@ line stay the single source of truth.
   invoice line with a quantity-weighted unit price, so the invoice total equals
   the approved quote (to the cent).
 - Part lines are consumed by the sale itself: stock leaves the shelf and its
-  cost is frozen on the invoice line. **Serialised parts are refused** for now
-  (a repair line cannot capture a serial yet); sell the part at the register.
+  cost is frozen on the invoice line. A **serialised part** names its exact
+  in-stock unit on the line (one unit per line): the serial is checked in stock
+  and not already on another open job when quoted, and sold by the invoice at
+  collect, freezing that unit's own cost as COGS.
 - Cash, card and bank collection settle immediately; QR remains a point-of-sale
   flow.
 

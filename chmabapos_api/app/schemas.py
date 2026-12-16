@@ -1569,6 +1569,8 @@ class RepairOrderLineCreateRequest(BaseModel):
     # A part line must name a product so it can be drawn from stock later.
     product_id: UUID | None = None
     variant_id: UUID | None = None
+    # A serialised part product needs the exact in-stock unit; one per line.
+    serial_number: str | None = Field(default=None, max_length=120)
 
 
 class RepairOrderLineRead(APIModel):
@@ -1580,6 +1582,7 @@ class RepairOrderLineRead(APIModel):
     line_total: Decimal
     product_id: UUID | None = None
     variant_id: UUID | None = None
+    serial_number: str | None = None
     unit_cost: Decimal | None = None
     stock_consumed: bool = False
 

@@ -40,6 +40,7 @@ data class RepairOrderLineDto(
     @SerializedName("line_total") val lineTotal: String = "0.00",
     @SerializedName("product_id") val productId: String? = null,
     @SerializedName("variant_id") val variantId: String? = null,
+    @SerializedName("serial_number") val serialNumber: String? = null,
     @SerializedName("unit_cost") val unitCost: String? = null,
     @SerializedName("stock_consumed") val stockConsumed: Boolean = false,
 )
@@ -85,6 +86,7 @@ data class RepairOrderLineBody(
     @SerializedName("quantity") val quantity: String = "1",
     @SerializedName("unit_price") val unitPrice: String,
     @SerializedName("product_id") val productId: String? = null,
+    @SerializedName("serial_number") val serialNumber: String? = null,
 )
 
 data class RepairOrderActionBody(
@@ -299,6 +301,7 @@ class RepairsViewModel(
         quantity: String,
         unitPrice: String,
         productId: String?,
+        serialNumber: String? = null,
         onAdded: () -> Unit = {},
     ) {
         if (description.isBlank() || unitPrice.isBlank()) {
@@ -309,15 +312,21 @@ class RepairsViewModel(
             actionError = "Choose the part product"
             return
         }
+        val serialisedPart = kind == "part" && products.firstOrNull { it.id == productId }?.trackSerials == true
+        if (serialisedPart && serialNumber.isNullOrBlank()) {
+            actionError = "Enter the serial number of the part unit"
+            return
+        }
         perform({
             repository.addLine(
                 jobId,
                 RepairOrderLineBody(
                     kind = kind,
                     description = description.trim(),
-                    quantity = quantity.takeIf { it.isNotBlank() } ?: "1",
+                    quantity = if (serialisedPart) "1" else quantity.takeIf { it.isNotBlank() } ?: "1",
                     unitPrice = unitPrice.trim(),
                     productId = productId?.takeIf { it.isNotBlank() },
+                    serialNumber = if (serialisedPart) serialNumber?.trim() else null,
                 ),
             )
         }, "Could not add the line", onAdded)

@@ -30,15 +30,17 @@ class RepairsContractTest {
 
     @Test
     fun `a part line carries its product while labour does not`() {
-        val part = json(RepairOrderLineBody(kind = "part", description = "Battery", quantity = "2", unitPrice = "120.00", productId = "11111111-2222-3333-4444-555555555555"))
+        val part = json(RepairOrderLineBody(kind = "part", description = "Battery", quantity = "2", unitPrice = "120.00", productId = "11111111-2222-3333-4444-555555555555", serialNumber = "PART-1"))
         assertEquals("part", part.get("kind").asString)
         assertEquals("120.00", part.get("unit_price").asString)
         assertEquals("2", part.get("quantity").asString)
         assertEquals("11111111-2222-3333-4444-555555555555", part.get("product_id").asString)
+        assertEquals("PART-1", part.get("serial_number").asString)
 
         val labour = json(RepairOrderLineBody(kind = "labour", description = "Board repair", quantity = "1", unitPrice = "80.00"))
         assertEquals("labour", labour.get("kind").asString)
         assertFalse(labour.has("product_id"))
+        assertFalse(labour.has("serial_number"))
     }
 
     @Test
@@ -62,7 +64,7 @@ class RepairsContractTest {
               "customer_name": "Sokha",
               "lines": [
                 {"id": "l1", "kind": "labour", "description": "Board repair", "quantity": "1", "unit_price": "80.00", "line_total": "80.00"},
-                {"id": "l2", "kind": "part", "description": "Battery", "quantity": "1", "unit_price": "120.00", "line_total": "120.00", "product_id": "p1"}
+                {"id": "l2", "kind": "part", "description": "Battery", "quantity": "1", "unit_price": "120.00", "line_total": "120.00", "product_id": "p1", "serial_number": "PART-9"}
               ],
               "events": [{"id": "e1", "from_status": "intake", "to_status": "quoted", "note": "Quote submitted"}]
             }
@@ -74,6 +76,7 @@ class RepairsContractTest {
         assertEquals("200.00", job.quoteTotal)
         assertEquals(2, job.lines.size)
         assertEquals("p1", job.lines[1].productId)
+        assertEquals("PART-9", job.lines[1].serialNumber)
         assertEquals("intake", job.events[0].fromStatus)
         assertEquals("quoted", job.events[0].toStatus)
     }

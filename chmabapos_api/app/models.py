@@ -926,6 +926,9 @@ class RepairOrderLine(Base):
     product_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("products.id", ondelete="SET NULL"), nullable=True)
     variant_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("product_variants.id", ondelete="SET NULL"), nullable=True)
     unit_cost: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    # The exact stock unit when the part product tracks serials; one serial per
+    # unit, validated in stock when quoted and sold by the invoice at collect.
+    serial_number: Mapped[str | None] = mapped_column(String(120), nullable=True)
     stock_consumed: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 

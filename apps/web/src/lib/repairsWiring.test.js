@@ -34,6 +34,12 @@ test("repairs: the drawer offers the full lifecycle", () => {
   assert.match(repairs, /api\.createRepairOrder\(token, storeId, body\)/, "intake must open a job");
 });
 
+test("repairs: serialised parts pick and send a unit serial", () => {
+  assert.match(repairs, /serial_number: needsSerial \? serialNumber : null/, "a serialised part line must send its serial");
+  assert.match(repairs, /api\.productSerials\(token, storeId, line\.product_id, \{ status: "in_stock" \}\)/, "the picker must list in-stock serials");
+  assert.match(repairs, /item\.serial_number/, "a line must show its serial");
+});
+
 test("repairs: mounted, routed and reachable by the counter roles", () => {
   assert.match(workspace, /import \{ LiveRepairsView \} from "\.\/repairs"/, "the workspace must import the view");
   assert.match(workspace, /repairs: <LiveRepairsView/, "the view must be mounted");
