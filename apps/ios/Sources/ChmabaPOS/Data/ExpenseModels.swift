@@ -229,6 +229,7 @@ struct ProfitLossPoint: Codable, Sendable, Identifiable {
     let warrantySupplierCredits: String
     let writeOffs: String
     let expenses: String
+    let accruedBills: String
     let netProfit: String
 
     var id: String { period }
@@ -245,6 +246,7 @@ struct ProfitLossComparison: Codable, Sendable {
     let writeOffs: String
     let contributionProfit: String
     let expenses: String
+    let accruedBills: String
     let netProfit: String
 }
 
@@ -264,6 +266,8 @@ struct ProfitLossReport: Codable, Sendable {
     let contributionProfit: String
     let contributionMarginPercent: Double
     let expensesTotal: String
+    let accruedBills: String
+    let accruedBillCount: Int
     let netProfit: String
     let netMarginPercent: Double
     let expenseCount: Int

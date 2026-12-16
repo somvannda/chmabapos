@@ -77,6 +77,8 @@ class ExpensesContractTest {
               "contribution_profit": "125.00",
               "contribution_margin_percent": 56.82,
               "expenses_total": "30.00",
+              "accrued_bills": "0.00",
+              "accrued_bill_count": 0,
               "net_profit": "95.00",
               "net_margin_percent": 43.18,
               "expense_count": 1,
@@ -86,13 +88,13 @@ class ExpensesContractTest {
               "by_vendor": [{"payee": "Landlord", "amount": "30.00", "count": 1}],
               "by_payment_method": [{"method": "cash", "amount": "30.00", "count": 1}],
               "series": [
-                {"period": "2026-12-15", "label": "2026-12-15", "revenue": "220.00", "cost_of_goods": "80.00", "warranty_claims": "12.00", "warranty_supplier_credits": "5.00", "write_offs": "8.00", "expenses": "30.00", "net_profit": "95.00"}
+                {"period": "2026-12-15", "label": "2026-12-15", "revenue": "220.00", "cost_of_goods": "80.00", "warranty_claims": "12.00", "warranty_supplier_credits": "5.00", "write_offs": "8.00", "expenses": "30.00", "accrued_bills": "0.00", "net_profit": "95.00"}
               ],
               "series_granularity": "day",
               "previous": {
                 "from_date": "2026-11-16", "to_date": "2026-11-30", "revenue": "0.00",
                 "cost_of_goods": "0.00", "gross_profit": "0.00", "warranty_claims": "0.00",
-                "warranty_supplier_credits": "0.00", "write_offs": "0.00", "contribution_profit": "0.00", "expenses": "0.00", "net_profit": "0.00"
+                "warranty_supplier_credits": "0.00", "write_offs": "0.00", "contribution_profit": "0.00", "expenses": "0.00", "accrued_bills": "0.00", "net_profit": "0.00"
               }
             }
         """.trimIndent()
@@ -105,6 +107,8 @@ class ExpensesContractTest {
         assertEquals("125.00", parsed.contributionProfit)
         assertEquals(56.82, parsed.contributionMarginPercent, 0.001)
         assertEquals("30.00", parsed.expensesTotal)
+        assertEquals("0.00", parsed.accruedBills)
+        assertEquals(0, parsed.accruedBillCount)
         assertEquals("95.00", parsed.netProfit)
         assertEquals(63.64, parsed.grossMarginPercent, 0.001)
         assertEquals(1, parsed.expenseCount)
