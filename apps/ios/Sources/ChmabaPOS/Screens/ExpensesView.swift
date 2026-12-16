@@ -51,16 +51,30 @@ struct ExpensesView: View {
         .onChange(of: period) { _, _ in Task { await load() } }
         .onChange(of: filter) { _, _ in Task { await load() } }
         .sheet(item: $formTarget) { target in
-            ExpenseFormSheet(
-                expense: target.expense,
-                categories: categories,
-                currency: session.currencyCode,
-                onSaved: {
-                    formTarget = nil
-                    Task { await load() }
-                },
-                onCancel: { formTarget = nil }
-            )
+            if case .budget = target {
+                BudgetEditSheet(
+                    rows: budget?.rows ?? [],
+                    categories: categories,
+                    month: String(period.from.prefix(7)),
+                    currency: session.currencyCode,
+                    onSaved: {
+                        formTarget = nil
+                        Task { await load() }
+                    },
+                    onCancel: { formTarget = nil }
+                )
+            } else {
+                ExpenseFormSheet(
+                    expense: target.expense,
+                    categories: categories,
+                    currency: session.currencyCode,
+                    onSaved: {
+                        formTarget = nil
+                        Task { await load() }
+                    },
+                    onCancel: { formTarget = nil }
+                )
+            }
         }
         .confirmationDialog(
             actionTarget?.categoryName ?? "Expense",
@@ -151,9 +165,14 @@ struct ExpensesView: View {
         }
         .padding(.bottom, 12)
 
-        if let budget, budget.totalBudgetValue > 0 {
-            budgetCard(budget)
-                .padding(.bottom, 12)
+        if period == .thisMonth, let budget {
+            if budget.totalBudgetValue > 0 {
+                budgetCard(budget)
+                    .padding(.bottom, 12)
+            } else {
+                setBudgetCard
+                    .padding(.bottom, 12)
+            }
         }
 
         if let actionError {
@@ -221,6 +240,25 @@ struct ExpensesView: View {
             .padding(.top, 10)
     }
 
+    private var setBudgetCard: some View {
+        POSPanel {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("No budget for this month")
+                        .font(.system(size: 12, weight: .heavy))
+                        .foregroundStyle(ChmabaColor.textPrimary)
+                    Text("Set a limit per category to spot overspending early.")
+                        .font(.system(size: 10))
+                        .foregroundStyle(ChmabaColor.faint)
+                }
+                Spacer()
+                ChmabaButton(text: "Set budget", variant: .soft, size: .small) {
+                    formTarget = .budget
+                }
+            }
+        }
+    }
+
     private func budgetCard(_ budget: ExpenseBudgetReport) -> some View {
         let total = budget.totalBudgetValue
         let spent = budget.totalActualValue
@@ -241,7 +279,12 @@ struct ExpensesView: View {
                         .foregroundStyle(ChmabaColor.faint)
                 }
                 Spacer()
-                ChmabaBadge(text: over ? "Over" : "On track", tone: over ? .red : .green)
+                HStack(spacing: 8) {
+                    ChmabaBadge(text: over ? "Over" : "On track", tone: over ? .red : .green)
+                    ChmabaButton(text: "Edit", variant: .soft, size: .small) {
+                        formTarget = .budget
+                    }
+                }
             }
             Text("\(money(spent, code: budget.currencyCode)) of \(money(total, code: budget.currencyCode))")
                 .font(.system(size: 12, weight: .bold))
@@ -358,11 +401,13 @@ struct ExpensesView: View {
 private enum ExpenseFormTarget: Identifiable {
     case create
     case edit(Expense)
+    case budget
 
     var id: String {
         switch self {
         case .create: return "create"
         case .edit(let expense): return expense.id
+        case .budget: return "budget"
         }
     }
 
@@ -640,6 +685,151 @@ private struct ExpenseFormSheet: View {
             }
         } catch {
             self.error = "Could not save the expense."
+        }
+        saving = false
+    }
+}
+
+// MARK: - Budget sheet
+
+private struct BudgetEditSheet: View {
+    let rows: [ExpenseBudgetRow]
+    let month: String
+    let currency: String
+    let onSaved: () -> Void
+    let onCancel: () -> Void
+
+    @State private var values: [String: String]
+    @State private var saving = false
+    @State private var error: String?
+
+    init(
+        rows: [ExpenseBudgetRow],
+        categories: [ExpenseCategory],
+        month: String,
+        currency: String,
+        onSaved: @escaping () -> Void,
+        onCancel: @escaping () -> Void
+    ) {
+        let source: [ExpenseBudgetRow] = rows.isEmpty
+            ? categories.map {
+                ExpenseBudgetRow(
+                    categoryId: $0.id, categoryName: $0.name, amount: "0.00", actual: "0.00",
+                    variance: "0.00", variancePercent: 0, overBudget: false, isActive: true
+                )
+            }
+            : rows
+        self.rows = source
+        self.month = month
+        self.currency = currency
+        self.onSaved = onSaved
+        self.onCancel = onCancel
+        var initial: [String: String] = [:]
+        for row in source {
+            initial[row.categoryId] = row.amountValue > 0 ? row.amount : ""
+        }
+        _values = State(initialValue: initial)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                ChmabaButton(text: "Cancel", variant: .ghost, size: .small, action: onCancel)
+                Spacer()
+                Text("Budget for \(month)")
+                    .font(.system(size: 14, weight: .heavy))
+                    .foregroundStyle(ChmabaColor.textPrimary)
+                Spacer()
+                ChmabaIconView(icon: .wallet, size: 16, color: ChmabaColor.purple)
+                    .frame(width: 44, alignment: .trailing)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Set a monthly limit per category. Blank or zero means no limit.")
+                        .font(.system(size: 10))
+                        .foregroundStyle(ChmabaColor.faint)
+
+                    ForEach(rows) { row in
+                        HStack(spacing: 8) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(row.categoryName)
+                                    .font(.system(size: 12, weight: .bold))
+                                    .foregroundStyle(row.isActive ? ChmabaColor.textPrimary : ChmabaColor.faint)
+                                    .lineLimit(1)
+                                Text("Spent \(money(row.actualValue, code: currency))")
+                                    .font(.system(size: 9.5))
+                                    .foregroundStyle(ChmabaColor.faint)
+                            }
+                            Spacer()
+                            TextField(
+                                "No budget",
+                                text: Binding(
+                                    get: { values[row.categoryId] ?? "" },
+                                    set: { values[row.categoryId] = $0 }
+                                )
+                            )
+                            .font(.system(size: 12, weight: .bold))
+                            .keyboardType(.decimalPad)
+                            .multilineTextAlignment(.trailing)
+                            .padding(.horizontal, 8)
+                            .frame(width: 98, height: 34)
+                            .background(ChmabaColor.background, in: RoundedRectangle(cornerRadius: 9))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 9).strokeBorder(ChmabaColor.border, lineWidth: 1)
+                            }
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 8)
+                        .background(ChmabaColor.surface, in: RoundedRectangle(cornerRadius: 12))
+                    }
+
+                    if let error {
+                        Text(error)
+                            .font(.system(size: 11))
+                            .foregroundStyle(BadgeTone.red.foreground)
+                    }
+
+                    ChmabaButton(
+                        text: saving ? "Saving…" : "Save budget",
+                        variant: .primary,
+                        size: .medium,
+                        enabled: !saving,
+                        fullWidth: true,
+                        loading: saving
+                    ) {
+                        Task { await save() }
+                    }
+                    .padding(.top, 4)
+                    .padding(.bottom, 8)
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 4)
+            }
+        }
+        .background(ChmabaColor.background)
+    }
+
+    private func save() async {
+        saving = true
+        error = nil
+        let items = rows.map { row -> ExpenseBudgetItem in
+            let raw = (values[row.categoryId] ?? "").trimmingCharacters(in: .whitespaces)
+            return ExpenseBudgetItem(categoryId: row.categoryId, amount: raw.isEmpty ? "0" : raw)
+        }
+        do {
+            let _: ExpenseBudgetReport = try await APIClient.shared.put(
+                "expense-budgets",
+                body: ExpenseBudgetSetRequest(month: month, items: items),
+                as: ExpenseBudgetReport.self
+            )
+            onSaved()
+        } catch let apiError as APIError {
+            error = apiError.errorDescription
+        } catch {
+            self.error = "Could not save the budget."
         }
         saving = false
     }

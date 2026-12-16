@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -31,11 +32,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.chmaba.pos.data.expenses.ExpenseBudgetReportDto
+import com.chmaba.pos.data.expenses.ExpenseBudgetRowDto
 import com.chmaba.pos.data.expenses.ExpenseCategoryDto
 import com.chmaba.pos.data.expenses.ExpenseCreateBody
 import com.chmaba.pos.data.expenses.ExpenseDto
@@ -131,6 +135,7 @@ fun ExpensesScreen(
     var formOpen by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<ExpenseDto?>(null) }
     var actionsFor by remember { mutableStateOf<ExpenseDto?>(null) }
+    var budgetEditing by remember { mutableStateOf(false) }
 
     if (formOpen) {
         ExpenseFormDialog(
@@ -239,6 +244,27 @@ fun ExpensesScreen(
                 )
             },
         )
+    }
+
+    if (budgetEditing) {
+        val currentBudget = viewModel.budget
+        if (currentBudget != null && viewModel.period == ReportPeriod.ThisMonth) {
+            val month = viewModel.period.from.take(7)
+            BudgetEditDialog(
+                month = month,
+                rows = currentBudget.rows,
+                currency = currentBudget.currencyCode,
+                saving = viewModel.saving,
+                error = viewModel.saveError,
+                onDismiss = {
+                    viewModel.clearErrors()
+                    budgetEditing = false
+                },
+                onSave = { values ->
+                    viewModel.saveBudget(month, values) { budgetEditing = false }
+                },
+            )
+        }
     }
 
     Column(
@@ -359,8 +385,18 @@ fun ExpensesScreen(
         Spacer(Modifier.height(12.dp))
 
         val budget = viewModel.budget
-        if (budget != null && (budget.totalBudget.toDoubleOrNull() ?: 0.0) > 0.0) {
-            BudgetCard(budget)
+        if (viewModel.period == ReportPeriod.ThisMonth && budget != null) {
+            if ((budget.totalBudget.toDoubleOrNull() ?: 0.0) > 0.0) {
+                BudgetCard(budget, onEdit = {
+                    viewModel.clearErrors()
+                    budgetEditing = true
+                })
+            } else {
+                SetBudgetCard(onClick = {
+                    viewModel.clearErrors()
+                    budgetEditing = true
+                })
+            }
             Spacer(Modifier.height(12.dp))
         }
 
@@ -482,7 +518,7 @@ private fun SummaryTile(
 }
 
 @Composable
-private fun BudgetCard(budget: ExpenseBudgetReportDto) {
+private fun BudgetCard(budget: ExpenseBudgetReportDto, onEdit: () -> Unit) {
     val total = budget.totalBudget.toDoubleOrNull() ?: 0.0
     val spent = budget.totalActual.toDoubleOrNull() ?: 0.0
     val over = spent > total
@@ -501,6 +537,13 @@ private fun BudgetCard(budget: ExpenseBudgetReportDto) {
                 Text("This month, posted expenses only", color = ChmabaGray400, fontSize = 10.sp)
             }
             ChmabaBadge(if (over) "Over" else "On track", if (over) BadgeTone.Red else BadgeTone.Green)
+            Spacer(Modifier.width(8.dp))
+            ChmabaButton(
+                onClick = onEdit,
+                text = "Edit",
+                variant = ButtonVariant.Soft,
+                size = ButtonSize.Small,
+            )
         }
         Spacer(Modifier.height(10.dp))
         Text(
@@ -544,6 +587,107 @@ private fun BudgetCard(budget: ExpenseBudgetReportDto) {
             }
         }
     }
+}
+
+@Composable
+private fun SetBudgetCard(onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(ChmabaSurface)
+            .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("No budget for this month", color = ChmabaGray900, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+            Spacer(Modifier.height(2.dp))
+            Text("Set a limit per category to spot overspending early.", color = ChmabaGray400, fontSize = 10.sp)
+        }
+        Spacer(Modifier.width(8.dp))
+        ChmabaButton(
+            onClick = onClick,
+            text = "Set budget",
+            variant = ButtonVariant.Soft,
+            size = ButtonSize.Small,
+        )
+    }
+}
+
+@Composable
+private fun BudgetEditDialog(
+    month: String,
+    rows: List<ExpenseBudgetRowDto>,
+    currency: String,
+    saving: Boolean,
+    error: String?,
+    onDismiss: () -> Unit,
+    onSave: (Map<String, String>) -> Unit,
+) {
+    var values by remember(rows) {
+        mutableStateOf(
+            rows.associate { row ->
+                row.categoryId to if ((row.amount.toDoubleOrNull() ?: 0.0) > 0.0) row.amount else ""
+            },
+        )
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = ChmabaSurface,
+        title = { Text("Budget for $month", color = ChmabaGray900, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold) },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Text("Set a monthly limit per category. Blank or zero means no limit.", color = ChmabaGray400, fontSize = 10.sp)
+                Spacer(Modifier.height(10.dp))
+                rows.forEach { row ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                row.categoryName,
+                                color = if (row.isActive) ChmabaGray900 else ChmabaGray400,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                            )
+                            Text("Spent ${money(row.actual, currency)}", color = ChmabaGray400, fontSize = 9.5.sp)
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        BasicTextField(
+                            value = values[row.categoryId].orEmpty(),
+                            onValueChange = { next -> values = values + (row.categoryId to next) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            textStyle = TextStyle(color = ChmabaGray900, fontSize = 12.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.End),
+                            modifier = Modifier
+                                .width(98.dp)
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(Color(0xFFF7F7FA))
+                                .padding(horizontal = 9.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+                if (error != null) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(error, color = ChmabaRed, fontSize = 11.sp, lineHeight = 15.sp)
+                }
+            }
+        },
+        confirmButton = {
+            ChmabaButton(
+                onClick = { onSave(values) },
+                text = if (saving) "Saving…" else "Save budget",
+                enabled = !saving,
+                variant = ButtonVariant.Primary,
+                size = ButtonSize.Small,
+            )
+        },
+        dismissButton = {
+            ChmabaButton(onClick = onDismiss, text = "Cancel", variant = ButtonVariant.Ghost, size = ButtonSize.Small)
+        },
+    )
 }
 
 @Composable

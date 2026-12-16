@@ -20,6 +20,7 @@ import retrofit2.http.GET
 import retrofit2.http.Header
 import retrofit2.http.PATCH
 import retrofit2.http.POST
+import retrofit2.http.PUT
 import retrofit2.http.Path
 import retrofit2.http.Query
 
@@ -232,6 +233,16 @@ data class ExpenseBudgetReportDto(
     @SerializedName("rows") val rows: List<ExpenseBudgetRowDto> = emptyList(),
 )
 
+data class ExpenseBudgetItemBody(
+    @SerializedName("category_id") val categoryId: String,
+    @SerializedName("amount") val amount: String,
+)
+
+data class ExpenseBudgetSetBody(
+    @SerializedName("month") val month: String,
+    @SerializedName("items") val items: List<ExpenseBudgetItemBody>,
+)
+
 // ---------------------------------------------------------------- cash flow
 
 data class CashFlowPointDto(
@@ -360,6 +371,13 @@ interface ExpensesApi {
         @Query("month") month: String,
     ): ExpenseBudgetReportDto
 
+    @PUT("expense-budgets")
+    suspend fun setBudget(
+        @Header("Authorization") bearer: String,
+        @Header("X-Store-ID") storeId: String,
+        @Body body: ExpenseBudgetSetBody,
+    ): ExpenseBudgetReportDto
+
     @GET("reports/cash-flow")
     suspend fun cashFlow(
         @Header("Authorization") bearer: String,
@@ -436,6 +454,16 @@ class ExpensesRepository(private val api: ExpensesApi = ExpensesHttp.api) {
 
     suspend fun budget(month: String): ExpenseBudgetReportDto =
         api.budget(bearer(), store(), month)
+
+    suspend fun saveBudget(month: String, values: Map<String, String>): ExpenseBudgetReportDto =
+        api.setBudget(
+            bearer(),
+            store(),
+            ExpenseBudgetSetBody(
+                month = month,
+                items = values.map { (categoryId, amount) -> ExpenseBudgetItemBody(categoryId, amount.trim().ifBlank { "0" }) },
+            ),
+        )
 
     suspend fun cashFlow(period: ReportPeriod): CashFlowReportDto =
         api.cashFlow(bearer(), store(), period.from, period.to, true)
@@ -539,6 +567,23 @@ class ExpensesViewModel(
         } else {
             null
         }
+
+    /** Saves the month's budget map (blank/zero clears) and replaces the shown report. */
+    fun saveBudget(month: String, values: Map<String, String>, onSaved: () -> Unit) {
+        if (saving) return
+        saving = true
+        saveError = null
+        viewModelScope.launch {
+            try {
+                budget = repository.saveBudget(month, values)
+                saving = false
+                onSaved()
+            } catch (problem: Exception) {
+                saving = false
+                saveError = readableMessage(problem) ?: "Could not save the budget"
+            }
+        }
+    }
 
     /** Creates or updates an expense, then reloads so the list shows what the server stored. */
     fun save(

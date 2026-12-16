@@ -152,6 +152,16 @@ struct ExpenseBudgetReport: Codable, Sendable {
     var totalActualValue: Decimal { Decimal(string: totalActual) ?? 0 }
 }
 
+struct ExpenseBudgetItem: Encodable, Sendable {
+    let categoryId: String
+    let amount: String
+}
+
+struct ExpenseBudgetSetRequest: Encodable, Sendable {
+    let month: String
+    let items: [ExpenseBudgetItem]
+}
+
 // MARK: - Cash flow
 
 struct CashFlowPoint: Codable, Sendable, Identifiable {
