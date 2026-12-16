@@ -218,6 +218,19 @@ line stay the single source of truth.
   `cost_price + refurb_cost`. The web, Android and iOS drawers offer **Return to
   stock** on these jobs and the stock ledger labels `repair_consumed` /
   `repair_returned` movements.
+- **Warranty work closes the repair without an invoice.** An open repair can
+  link a customer `WarrantyClaim` for the same sold unit via
+  `POST /repair-orders/{id}/warranty` (`claim_id`, optional `note`): any held
+  parts go back to the shelf, open quote approvals expire, the job ends in
+  terminal status `warranty` with `warranty_claim_id` set and `completed_at`
+  stamped, and no order, payment or revenue is created. The claim keeps its
+  own status; deciding/resolving it later applies the existing warranty cost
+  rules (expense on `resolved_at`, supplier credit when received). Linking is
+  refused when the claim is for a different unit or store, is denied/replaced/
+  refunded, already belongs to another repair job, or the job is shop-owned or
+  closed. The web drawer loads the store's claims, offers the matching ones for
+  the job's serial and a **Close as warranty** button; mobile renders the new
+  status.
 
 ## 7. API
 

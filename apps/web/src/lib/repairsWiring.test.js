@@ -55,6 +55,12 @@ test("repairs: a shop-owned job returns its unit to stock", () => {
   assert.match(catalog, /repair_consumed: "Consumed by repair"/, "stock history must label consumption");
 });
 
+test("repairs: an open job closes as warranty by linking a claim", () => {
+  assert.match(repairs, /api\.warrantyClaims\(token, storeId\)/, "the drawer must load warranty claims");
+  assert.match(repairs, /act\("warranty", "Repair closed as warranty work", \{ claim_id: warrantyClaimId \}\)/, "the drawer must link the selected claim");
+  assert.match(repairs, /warranty: \{ label: "Warranty"/, "the warranty status must render");
+});
+
 test("repairs: a high-value quote queues a manager approval", () => {
   const settings = reading("../features/settings.jsx");
   assert.match(repairs, /result\?\.status === "pending_approval"/, "the drawer must detect a queued approval");

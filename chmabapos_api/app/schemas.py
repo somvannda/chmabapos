@@ -1561,6 +1561,13 @@ class RepairOrderCollectRequest(BaseModel):
     note: str | None = Field(default=None, max_length=1000)
 
 
+class RepairOrderWarrantyRequest(BaseModel):
+    """Close an open repair as warranty work by linking the customer's claim."""
+
+    claim_id: UUID
+    note: str | None = Field(default=None, max_length=1000)
+
+
 class RepairOrderLineCreateRequest(BaseModel):
     kind: Literal["labour", "part", "fee"] = "labour"
     description: str = Field(min_length=1, max_length=180)

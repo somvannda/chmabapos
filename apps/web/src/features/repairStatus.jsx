@@ -12,7 +12,7 @@ const STEPS = [
   { key: "ready", label: "Ready", detail: "Ready for collection" },
   { key: "collected", label: "Collected", detail: "All done" },
 ];
-const CLOSED = { declined: "Quote declined", cancelled: "Repair cancelled" };
+const CLOSED = { declined: "Quote declined", cancelled: "Repair cancelled", warranty: "Warranty repair", returned_to_stock: "Completed" };
 const stepIndex = (status) => STEPS.findIndex((step) => step.key === status);
 
 export function RepairStatusPage({ token, onHome }) {

@@ -107,5 +107,6 @@ class RepairsContractTest {
         assertEquals("In progress", repairStatusLabel("in_progress"))
         assertEquals("Ready", repairStatusLabel("ready"))
         assertEquals("Back in stock", repairStatusLabel("returned_to_stock"))
+        assertEquals("Warranty", repairStatusLabel("warranty"))
     }
 }
