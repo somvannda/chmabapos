@@ -5191,6 +5191,103 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/supplier-bills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Supplier Bills */
+        get: operations["list_supplier_bills_api_v1_supplier_bills_get"];
+        put?: never;
+        /** Create Supplier Bill */
+        post: operations["create_supplier_bill_api_v1_supplier_bills_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-bills/{bill_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Supplier Bill */
+        patch: operations["update_supplier_bill_api_v1_supplier_bills__bill_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/supplier-bills/{bill_id}/pay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pay Supplier Bill
+         * @description Pay a bill and record the cost in the expense ledger.
+         *
+         *     Paying is the moment the cost becomes an expense: the new posted expense uses
+         *     the bill's category, tax and vendor, is dated on ``paid_on`` and carries the
+         *     payment method, so profit and loss and the cash-flow statement see the same
+         *     payment without a second entry.
+         */
+        post: operations["pay_supplier_bill_api_v1_supplier_bills__bill_id__pay_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier-bills/{bill_id}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Void Supplier Bill */
+        post: operations["void_supplier_bill_api_v1_supplier_bills__bill_id__void_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/bills-due": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Report Bills Due
+         * @description Open bills, what is overdue, and what falls due inside the horizon.
+         */
+        get: operations["report_bills_due_api_v1_reports_bills_due_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/overview": {
         parameters: {
             query?: never;
@@ -10362,6 +10459,26 @@ export interface components {
             /** Variant Skus */
             variant_skus?: string[];
         };
+        /** BillAgingBucket */
+        BillAgingBucket: {
+            /** Label */
+            label: string;
+            /** Amount */
+            amount: string;
+            /** Count */
+            count: number;
+        };
+        /** BillVendorRow */
+        BillVendorRow: {
+            /** Vendor Name */
+            vendor_name: string;
+            /** Open Total */
+            open_total: string;
+            /** Overdue Total */
+            overdue_total: string;
+            /** Count */
+            count: number;
+        };
         /** BillingCheckoutRead */
         BillingCheckoutRead: {
             subscription: components["schemas"]["SubscriptionRead"];
@@ -10548,6 +10665,36 @@ export interface components {
             transactions_used: number;
             /** Transactions Remaining */
             transactions_remaining: number;
+        };
+        /** BillsDueReport */
+        BillsDueReport: {
+            /**
+             * As Of Date
+             * Format: date
+             */
+            as_of_date: string;
+            /** Horizon Days */
+            horizon_days: number;
+            /** Currency Code */
+            currency_code: string;
+            /** Total Open */
+            total_open: string;
+            /** Open Count */
+            open_count: number;
+            /** Total Overdue */
+            total_overdue: string;
+            /** Overdue Count */
+            overdue_count: number;
+            /** Total Due Soon */
+            total_due_soon: string;
+            /** Due Soon Count */
+            due_soon_count: number;
+            /** Aging */
+            aging?: components["schemas"]["BillAgingBucket"][];
+            /** By Vendor */
+            by_vendor?: components["schemas"]["BillVendorRow"][];
+            /** Bills */
+            bills?: components["schemas"]["SupplierBillRead"][];
         };
         /** Body_add_serial_photo_api_v1_serials__serial_id__photos_post */
         Body_add_serial_photo_api_v1_serials__serial_id__photos_post: {
@@ -18692,6 +18839,146 @@ export interface components {
              * @description True while a paid plan is past ``ends_at`` but still inside grace.
              */
             readonly in_grace: boolean;
+        };
+        /** SupplierBillCreateRequest */
+        SupplierBillCreateRequest: {
+            /** Supplier Id */
+            supplier_id?: string | null;
+            /** Vendor Name */
+            vendor_name?: string | null;
+            /**
+             * Category Id
+             * Format: uuid
+             */
+            category_id: string;
+            /** Invoice Number */
+            invoice_number: string;
+            /**
+             * Issued On
+             * Format: date
+             */
+            issued_on: string;
+            /**
+             * Due On
+             * Format: date
+             */
+            due_on: string;
+            /** Amount */
+            amount: number | string;
+            /**
+             * Tax Amount
+             * @default 0.00
+             */
+            tax_amount: number | string;
+            /** Notes */
+            notes?: string | null;
+        };
+        /** SupplierBillPayRequest */
+        SupplierBillPayRequest: {
+            /**
+             * Paid On
+             * Format: date
+             */
+            paid_on: string;
+            /**
+             * Payment Method
+             * @default cash
+             * @enum {string}
+             */
+            payment_method: "cash" | "khqr" | "bank" | "card" | "other";
+            /** Reference */
+            reference?: string | null;
+        };
+        /** SupplierBillRead */
+        SupplierBillRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Store Id
+             * Format: uuid
+             */
+            store_id: string;
+            /** Store Name */
+            store_name?: string | null;
+            /** Supplier Id */
+            supplier_id?: string | null;
+            /** Vendor Name */
+            vendor_name: string;
+            /**
+             * Category Id
+             * Format: uuid
+             */
+            category_id: string;
+            /** Category Name */
+            category_name: string;
+            /** Invoice Number */
+            invoice_number: string;
+            /**
+             * Issued On
+             * Format: date
+             */
+            issued_on: string;
+            /**
+             * Due On
+             * Format: date
+             */
+            due_on: string;
+            /** Amount */
+            amount: string;
+            /**
+             * Tax Amount
+             * @default 0.00
+             */
+            tax_amount: string;
+            /** Currency Code */
+            currency_code: string;
+            /** Status */
+            status: string;
+            /** Paid On */
+            paid_on?: string | null;
+            /** Payment Method */
+            payment_method?: string | null;
+            /** Expense Id */
+            expense_id?: string | null;
+            /** Notes */
+            notes?: string | null;
+            /**
+             * Days Overdue
+             * @default 0
+             */
+            days_overdue: number;
+            /**
+             * Is Overdue
+             * @default false
+             */
+            is_overdue: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** SupplierBillUpdateRequest */
+        SupplierBillUpdateRequest: {
+            /** Vendor Name */
+            vendor_name?: string | null;
+            /** Category Id */
+            category_id?: string | null;
+            /** Invoice Number */
+            invoice_number?: string | null;
+            /** Issued On */
+            issued_on?: string | null;
+            /** Due On */
+            due_on?: string | null;
+            /** Amount */
+            amount?: number | string | null;
+            /** Tax Amount */
+            tax_amount?: number | string | null;
+            /** Notes */
+            notes?: string | null;
         };
         /** SupplierPriceInput */
         SupplierPriceInput: {
@@ -30632,6 +30919,216 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConsolidatedProfitLossReport"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_supplier_bills_api_v1_supplier_bills_get: {
+        parameters: {
+            query?: {
+                status?: string | null;
+                search?: string | null;
+            };
+            header?: {
+                "X-Store-ID"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierBillRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_supplier_bill_api_v1_supplier_bills_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Store-ID"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupplierBillCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierBillRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_supplier_bill_api_v1_supplier_bills__bill_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Store-ID"?: string | null;
+            };
+            path: {
+                bill_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupplierBillUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierBillRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pay_supplier_bill_api_v1_supplier_bills__bill_id__pay_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Store-ID"?: string | null;
+            };
+            path: {
+                bill_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupplierBillPayRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierBillRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    void_supplier_bill_api_v1_supplier_bills__bill_id__void_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Store-ID"?: string | null;
+            };
+            path: {
+                bill_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierBillRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    report_bills_due_api_v1_reports_bills_due_get: {
+        parameters: {
+            query?: {
+                as_of_date?: string | null;
+                horizon_days?: number;
+            };
+            header?: {
+                "X-Store-ID"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillsDueReport"];
                 };
             };
             /** @description Validation Error */
