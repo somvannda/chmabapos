@@ -128,6 +128,32 @@ async def test_consolidated_profit_loss_translates_each_store() -> None:
             assert "Branch KHR" in csv_text
             assert "29.60" in csv_text
 
+            # Consolidated cash flow: cash only, company-wide costs excluded.
+            cash = await client.get(f"/api/v1/reports/consolidated/cash-flow?from_date={today}&to_date={today}", headers=headers)
+            assert cash.status_code == 200, cash.text
+            cash_body = cash.json()
+            assert cash_body["base_currency_code"] == "USD"
+            assert Decimal(cash_body["cash_sales"]) == Decimal("111.10")
+            assert Decimal(cash_body["cash_expenses"]) == Decimal("31.00")
+            assert Decimal(cash_body["cash_in"]) == Decimal("111.10")
+            assert Decimal(cash_body["cash_out"]) == Decimal("31.00")
+            assert Decimal(cash_body["net_cash"]) == Decimal("80.10")
+            cash_rows = {row["store_name"]: row for row in cash_body["per_store"]}
+            assert Decimal(cash_rows["Main USD"]["cash_sales"]) == Decimal("110.00")
+            assert Decimal(cash_rows["Main USD"]["cash_expenses"]) == Decimal("30.00")
+            assert Decimal(cash_rows["Main USD"]["net_cash"]) == Decimal("80.00")
+            assert Decimal(cash_rows["Branch KHR"]["cash_sales"]) == Decimal("1.10")
+            assert Decimal(cash_rows["Branch KHR"]["cash_expenses"]) == Decimal("1.00")
+            assert Decimal(cash_rows["Branch KHR"]["net_cash"]) == Decimal("0.10")
+            scoped_cash = await client.get(
+                f"/api/v1/reports/consolidated/cash-flow?from_date={today}&to_date={today}",
+                headers=headers,
+                params=[("store_ids", second.json()["id"])],
+            )
+            assert scoped_cash.status_code == 200, scoped_cash.text
+            assert scoped_cash.json()["stores_count"] == 1
+            assert Decimal(scoped_cash.json()["net_cash"]) == Decimal("0.10")
+
             # An open bill is accrued per store and once in the total.
             accrual_bill = await client.post(
                 "/api/v1/supplier-bills",
