@@ -168,6 +168,71 @@ class ExpensesContractTest {
     }
 
     @Test
+    fun theConsolidatedPayloadsUseTheSnakeCaseFieldsTheApiSends() {
+        val pnl = gson.fromJson(
+            """
+            {
+              "from_date": "2026-12-01", "to_date": "2026-12-15", "base_currency_code": "USD",
+              "stores_count": 2, "revenue": "1200.00", "cost_of_goods": "400.00", "gross_profit": "800.00",
+              "warranty_claims": "20.00", "warranty_supplier_credits": "5.00", "write_offs": "10.00",
+              "contribution_profit": "775.00", "store_expenses": "120.00", "company_expenses": "80.00",
+              "expenses_total": "200.00", "accrued_bills": "40.00", "net_profit": "535.00",
+              "per_store": [
+                {"store_id": "s1", "store_name": "Main", "currency_code": "USD", "revenue": "800.00",
+                 "cost_of_goods": "300.00", "gross_profit": "500.00", "warranty_claims": "20.00",
+                 "warranty_supplier_credits": "5.00", "write_offs": "10.00", "contribution_profit": "475.00",
+                 "expenses": "80.00", "accrued_bills": "40.00", "net_profit": "355.00"},
+                {"store_id": "s2", "store_name": "Branch", "currency_code": "KHR", "revenue": "400.00",
+                 "cost_of_goods": "100.00", "gross_profit": "300.00", "warranty_claims": "0.00",
+                 "warranty_supplier_credits": "0.00", "write_offs": "0.00", "contribution_profit": "300.00",
+                 "expenses": "40.00", "accrued_bills": "0.00", "net_profit": "260.00"}
+              ]
+            }
+            """.trimIndent(),
+            ConsolidatedProfitLossDto::class.java,
+        )
+        assertEquals("USD", pnl.baseCurrencyCode)
+        assertEquals(2, pnl.storesCount)
+        assertEquals("1200.00", pnl.revenue)
+        assertEquals("80.00", pnl.companyExpenses)
+        assertEquals("200.00", pnl.expensesTotal)
+        assertEquals("535.00", pnl.netProfit)
+        assertEquals(2, pnl.perStore.size)
+        assertEquals("Branch", pnl.perStore[1].storeName)
+        assertEquals("KHR", pnl.perStore[1].currencyCode)
+        assertEquals("40.00", pnl.perStore[1].expenses)
+        assertEquals("260.00", pnl.perStore[1].netProfit)
+
+        val cash = gson.fromJson(
+            """
+            {
+              "from_date": "2026-12-01", "to_date": "2026-12-15", "base_currency_code": "USD",
+              "stores_count": 2, "cash_sales": "600.00", "cash_refunds": "30.00", "cash_expenses": "45.00",
+              "cash_buybacks": "15.00", "cash_in": "600.00", "cash_out": "90.00", "net_cash": "510.00",
+              "per_store": [
+                {"store_id": "s1", "store_name": "Main", "currency_code": "USD", "cash_sales": "400.00",
+                 "cash_refunds": "30.00", "cash_expenses": "25.00", "cash_buybacks": "15.00",
+                 "cash_in": "400.00", "cash_out": "70.00", "net_cash": "330.00"},
+                {"store_id": "s2", "store_name": "Branch", "currency_code": "KHR", "cash_sales": "200.00",
+                 "cash_refunds": "0.00", "cash_expenses": "20.00", "cash_buybacks": "0.00",
+                 "cash_in": "200.00", "cash_out": "20.00", "net_cash": "180.00"}
+              ]
+            }
+            """.trimIndent(),
+            ConsolidatedCashFlowDto::class.java,
+        )
+        assertEquals("USD", cash.baseCurrencyCode)
+        assertEquals(2, cash.storesCount)
+        assertEquals("600.00", cash.cashIn)
+        assertEquals("90.00", cash.cashOut)
+        assertEquals("510.00", cash.netCash)
+        assertEquals(2, cash.perStore.size)
+        assertEquals("Main", cash.perStore[0].storeName)
+        assertEquals("330.00", cash.perStore[0].netCash)
+        assertEquals("20.00", cash.perStore[1].cashExpenses)
+    }
+
+    @Test
     fun theBudgetSetBodyMatchesTheApiFieldNames() {
         val body = ExpenseBudgetSetBody(
             month = "2026-12",

@@ -279,6 +279,72 @@ data class CashFlowReportDto(
     @SerializedName("previous") val previous: CashFlowComparisonDto? = null,
 )
 
+// ---------------------------------------------------------------- consolidated (all stores)
+
+data class ConsolidatedStoreProfitLossDto(
+    @SerializedName("store_id") val storeId: String = "",
+    @SerializedName("store_name") val storeName: String = "",
+    @SerializedName("currency_code") val currencyCode: String = "USD",
+    @SerializedName("revenue") val revenue: String = "0.00",
+    @SerializedName("cost_of_goods") val costOfGoods: String = "0.00",
+    @SerializedName("gross_profit") val grossProfit: String = "0.00",
+    @SerializedName("warranty_claims") val warrantyClaims: String = "0.00",
+    @SerializedName("warranty_supplier_credits") val warrantySupplierCredits: String = "0.00",
+    @SerializedName("write_offs") val writeOffs: String = "0.00",
+    @SerializedName("contribution_profit") val contributionProfit: String = "0.00",
+    @SerializedName("expenses") val expenses: String = "0.00",
+    @SerializedName("accrued_bills") val accruedBills: String = "0.00",
+    @SerializedName("net_profit") val netProfit: String = "0.00",
+)
+
+data class ConsolidatedProfitLossDto(
+    @SerializedName("from_date") val fromDate: String = "",
+    @SerializedName("to_date") val toDate: String = "",
+    @SerializedName("base_currency_code") val baseCurrencyCode: String = "USD",
+    @SerializedName("stores_count") val storesCount: Int = 0,
+    @SerializedName("revenue") val revenue: String = "0.00",
+    @SerializedName("cost_of_goods") val costOfGoods: String = "0.00",
+    @SerializedName("gross_profit") val grossProfit: String = "0.00",
+    @SerializedName("warranty_claims") val warrantyClaims: String = "0.00",
+    @SerializedName("warranty_supplier_credits") val warrantySupplierCredits: String = "0.00",
+    @SerializedName("write_offs") val writeOffs: String = "0.00",
+    @SerializedName("contribution_profit") val contributionProfit: String = "0.00",
+    @SerializedName("store_expenses") val storeExpenses: String = "0.00",
+    @SerializedName("company_expenses") val companyExpenses: String = "0.00",
+    @SerializedName("expenses_total") val expensesTotal: String = "0.00",
+    @SerializedName("accrued_bills") val accruedBills: String = "0.00",
+    @SerializedName("net_profit") val netProfit: String = "0.00",
+    @SerializedName("per_store") val perStore: List<ConsolidatedStoreProfitLossDto> = emptyList(),
+)
+
+data class ConsolidatedStoreCashFlowDto(
+    @SerializedName("store_id") val storeId: String = "",
+    @SerializedName("store_name") val storeName: String = "",
+    @SerializedName("currency_code") val currencyCode: String = "USD",
+    @SerializedName("cash_sales") val cashSales: String = "0.00",
+    @SerializedName("cash_refunds") val cashRefunds: String = "0.00",
+    @SerializedName("cash_expenses") val cashExpenses: String = "0.00",
+    @SerializedName("cash_buybacks") val cashBuybacks: String = "0.00",
+    @SerializedName("cash_in") val cashIn: String = "0.00",
+    @SerializedName("cash_out") val cashOut: String = "0.00",
+    @SerializedName("net_cash") val netCash: String = "0.00",
+)
+
+data class ConsolidatedCashFlowDto(
+    @SerializedName("from_date") val fromDate: String = "",
+    @SerializedName("to_date") val toDate: String = "",
+    @SerializedName("base_currency_code") val baseCurrencyCode: String = "USD",
+    @SerializedName("stores_count") val storesCount: Int = 0,
+    @SerializedName("cash_sales") val cashSales: String = "0.00",
+    @SerializedName("cash_refunds") val cashRefunds: String = "0.00",
+    @SerializedName("cash_expenses") val cashExpenses: String = "0.00",
+    @SerializedName("cash_buybacks") val cashBuybacks: String = "0.00",
+    @SerializedName("cash_in") val cashIn: String = "0.00",
+    @SerializedName("cash_out") val cashOut: String = "0.00",
+    @SerializedName("net_cash") val netCash: String = "0.00",
+    @SerializedName("per_store") val perStore: List<ConsolidatedStoreCashFlowDto> = emptyList(),
+)
+
 // ---------------------------------------------------------------- transport
 
 interface ExpensesApi {
@@ -386,6 +452,22 @@ interface ExpensesApi {
         @Query("to_date") toDate: String? = null,
         @Query("compare") compare: Boolean = true,
     ): CashFlowReportDto
+
+    @GET("reports/consolidated/profit-loss")
+    suspend fun consolidatedProfitLoss(
+        @Header("Authorization") bearer: String,
+        @Header("X-Store-ID") storeId: String,
+        @Query("from_date") fromDate: String? = null,
+        @Query("to_date") toDate: String? = null,
+    ): ConsolidatedProfitLossDto
+
+    @GET("reports/consolidated/cash-flow")
+    suspend fun consolidatedCashFlow(
+        @Header("Authorization") bearer: String,
+        @Header("X-Store-ID") storeId: String,
+        @Query("from_date") fromDate: String? = null,
+        @Query("to_date") toDate: String? = null,
+    ): ConsolidatedCashFlowDto
 }
 
 object ExpensesHttp {
@@ -467,6 +549,12 @@ class ExpensesRepository(private val api: ExpensesApi = ExpensesHttp.api) {
 
     suspend fun cashFlow(period: ReportPeriod): CashFlowReportDto =
         api.cashFlow(bearer(), store(), period.from, period.to, true)
+
+    suspend fun consolidatedProfitLoss(period: ReportPeriod): ConsolidatedProfitLossDto =
+        api.consolidatedProfitLoss(bearer(), store(), period.from, period.to)
+
+    suspend fun consolidatedCashFlow(period: ReportPeriod): ConsolidatedCashFlowDto =
+        api.consolidatedCashFlow(bearer(), store(), period.from, period.to)
 }
 
 /** Shared by the Expenses screen and the P&L card on Reports. */

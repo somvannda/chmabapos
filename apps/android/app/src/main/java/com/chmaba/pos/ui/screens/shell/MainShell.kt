@@ -491,6 +491,8 @@ fun MainShell(
                                 onRetry = reportsViewModel::reload,
                                 profitLoss = reportsViewModel.profitLoss,
                                 cashFlow = reportsViewModel.cashFlow,
+                                consolidatedProfitLoss = reportsViewModel.consolidatedProfitLoss,
+                                consolidatedCashFlow = reportsViewModel.consolidatedCashFlow,
                                 onExport = {
                                     scope.launch {
                                         reportsViewModel.export { csv ->

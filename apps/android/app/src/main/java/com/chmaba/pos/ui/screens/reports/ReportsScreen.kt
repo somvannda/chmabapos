@@ -37,6 +37,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.chmaba.pos.data.expenses.CashFlowReportDto
+import com.chmaba.pos.data.expenses.ConsolidatedCashFlowDto
+import com.chmaba.pos.data.expenses.ConsolidatedProfitLossDto
 import com.chmaba.pos.data.expenses.ProfitLossDto
 import com.chmaba.pos.data.reports.MixShare
 import com.chmaba.pos.data.reports.ReportPeriod
@@ -98,6 +100,10 @@ fun ReportsScreen(
     profitLoss: ProfitLossDto? = null,
     /** The cash statement for the same window. */
     cashFlow: CashFlowReportDto? = null,
+    /** Profit and loss across every store, when the plan and role allow it. */
+    consolidatedProfitLoss: ConsolidatedProfitLossDto? = null,
+    /** Cash flow across every store, when the plan and role allow it. */
+    consolidatedCashFlow: ConsolidatedCashFlowDto? = null,
 ) {
     val summary = (state as? LoadState.Ready)?.data
 
@@ -240,6 +246,16 @@ fun ReportsScreen(
 
         if (cashFlow != null) {
             CashFlowCard(cashFlow, currency)
+            Spacer(Modifier.height(12.dp))
+        }
+
+        if (consolidatedProfitLoss != null) {
+            ConsolidatedProfitLossCard(consolidatedProfitLoss)
+            Spacer(Modifier.height(12.dp))
+        }
+
+        if (consolidatedCashFlow != null) {
+            ConsolidatedCashFlowCard(consolidatedCashFlow)
             Spacer(Modifier.height(12.dp))
         }
 
@@ -478,6 +494,147 @@ private fun CashFlowCard(report: CashFlowReportDto, currency: String) {
         Spacer(Modifier.height(6.dp))
         Text(
             "Only cash movements; KHQR, bank and card settlements are excluded.",
+            color = ChmabaGray400,
+            fontSize = 9.5.sp,
+            lineHeight = 13.sp,
+        )
+    }
+}
+
+@Composable
+private fun ConsolidatedProfitLossCard(report: ConsolidatedProfitLossDto) {
+    val currency = report.baseCurrencyCode
+    val net = report.netProfit.toDoubleOrNull() ?: 0.0
+    val companyExpenses = report.companyExpenses.toDoubleOrNull() ?: 0.0
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(ChmabaSurface)
+            .padding(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Profit & loss · all stores", color = ChmabaGray900, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "${report.storesCount} store${if (report.storesCount == 1) "" else "s"} · in $currency at each day's rate",
+                    color = ChmabaGray400,
+                    fontSize = 10.sp,
+                )
+            }
+            ChmabaBadge(
+                if (net >= 0) "Profit" else "Loss",
+                if (net >= 0) BadgeTone.Green else BadgeTone.Red,
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            SummaryTile("REVENUE", money(report.revenue, currency), ChmabaLavender, Modifier.weight(1f))
+            SummaryTile("GROSS", money(report.grossProfit, currency), ChmabaLimeLight, Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            SummaryTile("EXPENSES", money(report.expensesTotal, currency), YellowSoft, Modifier.weight(1f))
+            SummaryTile("NET", money(report.netProfit, currency), if (net < 0) ChmabaPeach else ChmabaLavender, Modifier.weight(1f))
+        }
+        report.perStore.forEach { store ->
+            val storeNet = store.netProfit.toDoubleOrNull() ?: 0.0
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(store.storeName, color = ChmabaGray900, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(
+                        "${store.currencyCode} · Revenue ${money(store.revenue, currency)} · Expenses ${money(store.expenses, currency)}",
+                        color = ChmabaGray400,
+                        fontSize = 9.5.sp,
+                        maxLines = 1,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    money(store.netProfit, currency),
+                    color = if (storeNet < 0) Color(0xFFC2564B) else ChmabaGray900,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                )
+            }
+        }
+        if (companyExpenses > 0.0) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Includes ${money(report.companyExpenses, currency)} of company-wide expenses not allocated to a store.",
+                color = ChmabaGray400,
+                fontSize = 9.5.sp,
+                lineHeight = 13.sp,
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "Each store's statement is translated to $currency at the rate effective when the sale or cost occurred.",
+            color = ChmabaGray400,
+            fontSize = 9.5.sp,
+            lineHeight = 13.sp,
+        )
+    }
+}
+
+@Composable
+private fun ConsolidatedCashFlowCard(report: ConsolidatedCashFlowDto) {
+    val currency = report.baseCurrencyCode
+    val net = report.netCash.toDoubleOrNull() ?: 0.0
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(ChmabaSurface)
+            .padding(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Cash flow · all stores", color = ChmabaGray900, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "${report.storesCount} store${if (report.storesCount == 1) "" else "s"} · cash only · $currency",
+                    color = ChmabaGray400,
+                    fontSize = 10.sp,
+                )
+            }
+            ChmabaBadge(if (net < 0) "Net out" else "Net in", if (net < 0) BadgeTone.Red else BadgeTone.Green)
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            SummaryTile("IN", money(report.cashIn, currency), ChmabaLimeLight, Modifier.weight(1f))
+            SummaryTile("OUT", money(report.cashOut, currency), YellowSoft, Modifier.weight(1f))
+            SummaryTile("NET", money(report.netCash, currency), if (net < 0) ChmabaPeach else ChmabaLavender, Modifier.weight(1f))
+        }
+        report.perStore.forEach { store ->
+            val storeNet = store.netCash.toDoubleOrNull() ?: 0.0
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(store.storeName, color = ChmabaGray900, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(
+                        "${store.currencyCode} · In ${money(store.cashIn, currency)} · Out ${money(store.cashOut, currency)}",
+                        color = ChmabaGray400,
+                        fontSize = 9.5.sp,
+                        maxLines = 1,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    money(store.netCash, currency),
+                    color = if (storeNet < 0) Color(0xFFC2564B) else ChmabaGray900,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Company-wide costs without a store are excluded. Digital settlements are not cash movements.",
             color = ChmabaGray400,
             fontSize = 9.5.sp,
             lineHeight = 13.sp,

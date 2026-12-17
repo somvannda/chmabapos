@@ -272,6 +272,14 @@ class ReportsViewModel(
     var cashFlow: com.chmaba.pos.data.expenses.CashFlowReportDto? by mutableStateOf(null)
         private set
 
+    /** Profit and loss across every store the member can see, when the plan allows it. */
+    var consolidatedProfitLoss: com.chmaba.pos.data.expenses.ConsolidatedProfitLossDto? by mutableStateOf(null)
+        private set
+
+    /** Cash flow across every store the member can see, when the plan allows it. */
+    var consolidatedCashFlow: com.chmaba.pos.data.expenses.ConsolidatedCashFlowDto? by mutableStateOf(null)
+        private set
+
     private val expensesRepository = com.chmaba.pos.data.expenses.ExpensesRepository()
 
     init { load(ReportPeriod.Today) }
@@ -319,6 +327,8 @@ class ReportsViewModel(
         state = LoadState.Loading
         profitLoss = null
         cashFlow = null
+        consolidatedProfitLoss = null
+        consolidatedCashFlow = null
         viewModelScope.launch {
             state = try {
                 LoadState.Ready(repository.summary(target.from, target.to))
@@ -344,6 +354,21 @@ class ReportsViewModel(
                 }
             } else {
                 null
+            }
+            // Consolidated statements need the consolidated_reports feature and a
+            // manager/owner role; the API refuses anyone else, so a failure just
+            // leaves the cards out.
+            if (Session.hasFeature("consolidated_reports")) {
+                consolidatedProfitLoss = try {
+                    expensesRepository.consolidatedProfitLoss(target)
+                } catch (_: Exception) {
+                    null
+                }
+                consolidatedCashFlow = try {
+                    expensesRepository.consolidatedCashFlow(target)
+                } catch (_: Exception) {
+                    null
+                }
             }
         }
     }
