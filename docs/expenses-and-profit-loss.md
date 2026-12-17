@@ -23,9 +23,15 @@ deliberately absent.
 | `expenses` | One operating cost: `spent_on`, amount, tax included, payee, payment method, reference, note, optional receipt photo, status, recurrence, approval link. |
 
 `store_id` null means a **company-wide** cost (head-office rent, an accountant).
-A store view includes its own costs plus the company-wide ones. Amounts are
-recorded in the current store's currency; multi-currency consolidation is a
-later piece of work.
+A store view includes its own costs plus the company-wide ones. A company-wide
+cost can carry **allocations** — a list of `{store_id, percent}` summing to 100 —
+in which case each store's profit and loss (and budget actuals) deduct only its
+percentage share, while the consolidated statement still counts the cost once.
+Without allocations the legacy behaviour stays: the full cost is shown in every
+store. Allocations are set on the web expense form and, like the amount, are
+immutable once the expense is posted (mobile expense forms are store-scoped, so
+company-wide costs and their split are recorded on the web). Amounts are recorded in the current store's
+currency; multi-currency consolidation is a later piece of work.
 
 ## Statuses
 
