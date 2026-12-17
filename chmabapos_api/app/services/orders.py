@@ -13,11 +13,12 @@ from sqlalchemy.orm import selectinload
 
 from app.analytics import emit
 from app.billing import grace_deadline, load_entitlement
+from app.config import settings
 from app.timeutil import add_months
 from app.models import Company, Customer, ExchangeRate, InventoryBalance, Order, OrderItem, Payment, Plan, Product, ProductBatch, ProductSerial, ProductVariant, RepairOrder, RepairOrderEvent, SerialServiceTicket, StockMovement, Store, Subscription, VariantInventoryBalance
 from app.services.activity import record_activity
 from app.services.pricing import cycle_months
-from app.services.sale_emails import queue_sale_emails
+from app.services.sale_emails import queue_repair_collected, queue_sale_emails
 
 logger = logging.getLogger(__name__)
 
@@ -688,6 +689,13 @@ async def complete_order(db: AsyncSession, order_id: UUID, approved_at: datetime
             if repair_ticket is not None and repair_ticket.status != "resolved":
                 repair_ticket.status = "resolved"
                 repair_ticket.resolved_at = completed_at
+        customer = order.customer
+        if not repair.shop_owned and customer is not None and customer.email:
+            try:
+                status_url = f"{settings.frontend_url.rstrip('/')}/repair/{repair.public_token}" if repair.public_token else None
+                await queue_repair_collected(db, store, recipient=customer.email, customer_name=customer.name, job_number=repair.job_number, device_description=repair.device_description, status_url=status_url, invoice_number=order.order_number, total=order.total, currency_code=order.currency_code)
+            except Exception:
+                logger.exception("Could not queue the repair-collected email")
     # The single authoritative transition to paid, whichever path settled the
     # sale (till checkout, KHQR webhook/reconcile, manual mark-paid, reservation
     # collection). emit() adds the row to this transaction and never raises, so
