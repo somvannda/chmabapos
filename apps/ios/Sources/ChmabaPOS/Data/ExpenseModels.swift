@@ -290,3 +290,82 @@ struct ProfitLossReport: Codable, Sendable {
 
     var netProfitValue: Decimal { Decimal(string: netProfit) ?? 0 }
 }
+
+// MARK: - Consolidated (all stores)
+
+/// Mirrors `ConsolidatedStoreProfitLoss`, already translated into the company base
+/// currency. `currencyCode` is the store's own currency, shown beside its name.
+struct ConsolidatedStoreProfitLoss: Codable, Sendable, Identifiable {
+    let storeId: String
+    let storeName: String
+    let currencyCode: String
+    let revenue: String
+    let costOfGoods: String
+    let grossProfit: String
+    let warrantyClaims: String
+    let warrantySupplierCredits: String
+    let writeOffs: String
+    let contributionProfit: String
+    let expenses: String
+    let accruedBills: String
+    let netProfit: String
+
+    var id: String { storeId }
+    var netProfitValue: Decimal { Decimal(string: netProfit) ?? 0 }
+}
+
+struct ConsolidatedProfitLossReport: Codable, Sendable {
+    let fromDate: String
+    let toDate: String
+    let baseCurrencyCode: String
+    let storesCount: Int
+    let revenue: String
+    let costOfGoods: String
+    let grossProfit: String
+    let warrantyClaims: String
+    let warrantySupplierCredits: String
+    let writeOffs: String
+    let contributionProfit: String
+    let storeExpenses: String
+    let companyExpenses: String
+    let expensesTotal: String
+    let accruedBills: String
+    let netProfit: String
+    let perStore: [ConsolidatedStoreProfitLoss]
+
+    var netProfitValue: Decimal { Decimal(string: netProfit) ?? 0 }
+    var companyExpensesValue: Decimal { Decimal(string: companyExpenses) ?? 0 }
+}
+
+struct ConsolidatedStoreCashFlow: Codable, Sendable, Identifiable {
+    let storeId: String
+    let storeName: String
+    let currencyCode: String
+    let cashSales: String
+    let cashRefunds: String
+    let cashExpenses: String
+    let cashBuybacks: String
+    let cashIn: String
+    let cashOut: String
+    let netCash: String
+
+    var id: String { storeId }
+    var netCashValue: Decimal { Decimal(string: netCash) ?? 0 }
+}
+
+struct ConsolidatedCashFlowReport: Codable, Sendable {
+    let fromDate: String
+    let toDate: String
+    let baseCurrencyCode: String
+    let storesCount: Int
+    let cashSales: String
+    let cashRefunds: String
+    let cashExpenses: String
+    let cashBuybacks: String
+    let cashIn: String
+    let cashOut: String
+    let netCash: String
+    let perStore: [ConsolidatedStoreCashFlow]
+
+    var netCashValue: Decimal { Decimal(string: netCash) ?? 0 }
+}

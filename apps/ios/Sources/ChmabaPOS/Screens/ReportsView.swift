@@ -22,6 +22,10 @@ struct ReportsView: View {
     @State private var profitLoss: ProfitLossReport?
     /// The cash statement for the same window.
     @State private var cashFlow: CashFlowReport?
+    /// Profit and loss across every store the member can see, when the plan allows it.
+    @State private var consolidatedProfitLoss: ConsolidatedProfitLossReport?
+    /// Cash flow across every store the member can see, when the plan allows it.
+    @State private var consolidatedCashFlow: ConsolidatedCashFlowReport?
 
     private var currency: String { summary?.currency ?? session.currencyCode }
 
@@ -108,6 +112,12 @@ struct ReportsView: View {
             }
             if let cashFlow {
                 cashFlowCard(cashFlow)
+            }
+            if let consolidatedProfitLoss {
+                consolidatedProfitLossCard(consolidatedProfitLoss)
+            }
+            if let consolidatedCashFlow {
+                consolidatedCashFlowCard(consolidatedCashFlow)
             }
             breakdown("Payment breakdown", rows: summary.paymentMethods, empty: "No payments recorded in this period.")
             breakdown("Top categories", rows: summary.categorySales, empty: "No category sales in this period.")
@@ -294,6 +304,141 @@ struct ReportsView: View {
         .padding(.top, 12)
     }
 
+    private func consolidatedProfitLossCard(_ report: ConsolidatedProfitLossReport) -> some View {
+        let currency = report.baseCurrencyCode
+        let net = report.netProfitValue
+        return POSPanel {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Profit & loss · all stores")
+                        .font(.system(size: 13, weight: .heavy))
+                        .tracking(-0.025)
+                        .foregroundStyle(ChmabaColor.textPrimary)
+                    Text("\(report.storesCount) store\(report.storesCount == 1 ? "" : "s") · in \(currency) at each day's rate")
+                        .font(.system(size: 10))
+                        .foregroundStyle(ChmabaColor.faint)
+                }
+                Spacer()
+                ChmabaBadge(text: net >= 0 ? "Profit" : "Loss", tone: net >= 0 ? .green : .red, showDot: true)
+            }
+
+            StatGrid(columns: 2) {
+                StatTile(label: "Revenue", value: money(decimal(report.revenue), code: currency),
+                         detail: "All stores", tone: .violet, compact: true)
+                StatTile(label: "Gross profit", value: money(decimal(report.grossProfit), code: currency),
+                         detail: "After cost of goods", tone: .green, compact: true)
+                StatTile(label: "Expenses", value: money(decimal(report.expensesTotal), code: currency),
+                         detail: "Store + company-wide", tone: .yellow, compact: true)
+                StatTile(label: "Net profit", value: money(decimal(report.netProfit), code: currency),
+                         detail: net >= 0 ? "Profit" : "Loss", tone: net >= 0 ? .green : .red, compact: true)
+            }
+            .padding(.top, 10)
+
+            if !report.perStore.isEmpty {
+                VStack(spacing: 8) {
+                    ForEach(report.perStore) { store in
+                        HStack(alignment: .top) {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(store.storeName)
+                                    .font(.system(size: 11.5, weight: .bold))
+                                    .foregroundStyle(ChmabaColor.textPrimary)
+                                    .lineLimit(1)
+                                Text("\(store.currencyCode) · Revenue \(money(decimal(store.revenue), code: currency)) · Expenses \(money(decimal(store.expenses), code: currency))")
+                                    .font(.system(size: 9.5))
+                                    .foregroundStyle(ChmabaColor.faint)
+                                    .lineLimit(1)
+                            }
+                            Spacer(minLength: 8)
+                            Text(money(decimal(store.netProfit), code: currency))
+                                .font(.system(size: 11.5, weight: .heavy))
+                                .foregroundStyle(store.netProfitValue < 0
+                                                 ? BadgeTone.red.foreground
+                                                 : ChmabaColor.textPrimary)
+                                .lineLimit(1)
+                        }
+                    }
+                }
+                .padding(.top, 10)
+            }
+
+            if report.companyExpensesValue > 0 {
+                Text("Includes \(money(report.companyExpensesValue, code: currency)) of company-wide expenses not allocated to a store.")
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(ChmabaColor.faint)
+                    .padding(.top, 8)
+            }
+
+            Text("Each store's statement is translated to \(currency) at the rate effective when the sale or cost occurred.")
+                .font(.system(size: 9.5))
+                .foregroundStyle(ChmabaColor.faint)
+                .padding(.top, 8)
+        }
+        .padding(.top, 12)
+    }
+
+    private func consolidatedCashFlowCard(_ report: ConsolidatedCashFlowReport) -> some View {
+        let currency = report.baseCurrencyCode
+        let net = report.netCashValue
+        return POSPanel {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Cash flow · all stores")
+                        .font(.system(size: 13, weight: .heavy))
+                        .tracking(-0.025)
+                        .foregroundStyle(ChmabaColor.textPrimary)
+                    Text("\(report.storesCount) store\(report.storesCount == 1 ? "" : "s") · cash only · \(currency)")
+                        .font(.system(size: 10))
+                        .foregroundStyle(ChmabaColor.faint)
+                }
+                Spacer()
+                ChmabaBadge(text: net < 0 ? "Net out" : "Net in", tone: net < 0 ? .red : .green)
+            }
+
+            StatGrid(columns: 3) {
+                StatTile(label: "In", value: money(decimal(report.cashIn), code: currency),
+                         tone: .green, compact: true)
+                StatTile(label: "Out", value: money(decimal(report.cashOut), code: currency),
+                         tone: .yellow, compact: true)
+                StatTile(label: "Net", value: money(decimal(report.netCash), code: currency),
+                         tone: net < 0 ? .red : .violet, compact: true)
+            }
+            .padding(.top, 10)
+
+            if !report.perStore.isEmpty {
+                VStack(spacing: 8) {
+                    ForEach(report.perStore) { store in
+                        HStack(alignment: .top) {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(store.storeName)
+                                    .font(.system(size: 11.5, weight: .bold))
+                                    .foregroundStyle(ChmabaColor.textPrimary)
+                                    .lineLimit(1)
+                                Text("\(store.currencyCode) · In \(money(decimal(store.cashIn), code: currency)) · Out \(money(decimal(store.cashOut), code: currency))")
+                                    .font(.system(size: 9.5))
+                                    .foregroundStyle(ChmabaColor.faint)
+                                    .lineLimit(1)
+                            }
+                            Spacer(minLength: 8)
+                            Text(money(decimal(store.netCash), code: currency))
+                                .font(.system(size: 11.5, weight: .heavy))
+                                .foregroundStyle(store.netCashValue < 0
+                                                 ? BadgeTone.red.foreground
+                                                 : ChmabaColor.textPrimary)
+                                .lineLimit(1)
+                        }
+                    }
+                }
+                .padding(.top, 10)
+            }
+
+            Text("Company-wide costs without a store are excluded. Digital settlements are not cash movements.")
+                .font(.system(size: 9.5))
+                .foregroundStyle(ChmabaColor.faint)
+                .padding(.top, 8)
+        }
+        .padding(.top, 12)
+    }
+
     private func breakdown(_ title: String, rows: [MixRow], empty: String) -> some View {        let mix = salesMix(rows)
         return POSPanel {
             SectionHeading(title: title)
@@ -371,6 +516,19 @@ struct ReportsView: View {
             var cashPath = "reports/cash-flow?from_date=\(period.from)&compare=true"
             if let to = period.to { cashPath += "&to_date=\(to)" }
             cashFlow = try? await APIClient.shared.get(cashPath, as: CashFlowReport.self)
+        }
+
+        // Consolidated statements also need the consolidated_reports feature; the API
+        // refuses roles that cannot see the whole company, so a failure leaves them out.
+        consolidatedProfitLoss = nil
+        consolidatedCashFlow = nil
+        if session.planFeatures.contains("consolidated_reports") {
+            var pnlPath = "reports/consolidated/profit-loss?from_date=\(period.from)"
+            if let to = period.to { pnlPath += "&to_date=\(to)" }
+            consolidatedProfitLoss = try? await APIClient.shared.get(pnlPath, as: ConsolidatedProfitLossReport.self)
+            var flowPath = "reports/consolidated/cash-flow?from_date=\(period.from)"
+            if let to = period.to { flowPath += "&to_date=\(to)" }
+            consolidatedCashFlow = try? await APIClient.shared.get(flowPath, as: ConsolidatedCashFlowReport.self)
         }
     }
 }
