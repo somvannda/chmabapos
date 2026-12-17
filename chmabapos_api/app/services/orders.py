@@ -14,7 +14,7 @@ from sqlalchemy.orm import selectinload
 from app.analytics import emit
 from app.billing import grace_deadline, load_entitlement
 from app.timeutil import add_months
-from app.models import Company, Customer, ExchangeRate, InventoryBalance, Order, OrderItem, Payment, Plan, Product, ProductBatch, ProductSerial, ProductVariant, RepairOrder, RepairOrderEvent, StockMovement, Store, Subscription, VariantInventoryBalance
+from app.models import Company, Customer, ExchangeRate, InventoryBalance, Order, OrderItem, Payment, Plan, Product, ProductBatch, ProductSerial, ProductVariant, RepairOrder, RepairOrderEvent, SerialServiceTicket, StockMovement, Store, Subscription, VariantInventoryBalance
 from app.services.activity import record_activity
 from app.services.pricing import cycle_months
 from app.services.sale_emails import queue_sale_emails
@@ -683,6 +683,11 @@ async def complete_order(db: AsyncSession, order_id: UUID, approved_at: datetime
             if repair_line.kind == "part":
                 repair_line.stock_consumed = True
         db.add(RepairOrderEvent(repair_order_id=repair.id, from_status="ready", to_status="collected", note=f"Collected · invoice {order.order_number}", actor_id=order.created_by))
+        if repair.service_ticket_id:
+            repair_ticket = await db.get(SerialServiceTicket, repair.service_ticket_id)
+            if repair_ticket is not None and repair_ticket.status != "resolved":
+                repair_ticket.status = "resolved"
+                repair_ticket.resolved_at = completed_at
     # The single authoritative transition to paid, whichever path settled the
     # sale (till checkout, KHQR webhook/reconcile, manual mark-paid, reservation
     # collection). emit() adds the row to this transaction and never raises, so

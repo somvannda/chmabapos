@@ -5880,6 +5880,32 @@ async def _expire_repair_quote_requests(db: AsyncSession, company_id: UUID, repa
         row.decision_reason = reason[:255]
 
 
+def _repair_ticket_summary(order: RepairOrder) -> str:
+    return f"{order.job_number} · {order.issue}"[:180]
+
+
+async def _repair_service_ticket(db: AsyncSession, order: RepairOrder, *, user_id: UUID, status: str | None = None) -> SerialServiceTicket | None:
+    """Keep the work-log ticket of a serialised repair job in step.
+
+    A job linked to a serial owns one ``SerialServiceTicket`` so the unit's
+    existing Service panel records the work; walk-in jobs without a serial get
+    none. The quote lines stay on the job, not the ticket.
+    """
+    ticket = await db.get(SerialServiceTicket, order.service_ticket_id) if order.service_ticket_id else None
+    if ticket is None and order.serial_id:
+        ticket = SerialServiceTicket(company_id=order.company_id, serial_id=order.serial_id, store_id=order.store_id, ticket_type="repair", status="open", summary=_repair_ticket_summary(order), description=order.diagnosis, created_by=user_id)
+        db.add(ticket)
+        await db.flush()
+        order.service_ticket_id = ticket.id
+    if ticket is not None:
+        ticket.summary = _repair_ticket_summary(order)
+        ticket.description = order.diagnosis
+        if status is not None:
+            ticket.status = status
+            ticket.resolved_at = utcnow() if status == "resolved" else None
+    return ticket
+
+
 @router.post("/repair-orders", response_model=RepairOrderRead, status_code=status.HTTP_201_CREATED, tags=["repairs"])
 async def create_repair_order(payload: RepairOrderCreateRequest, context: StoreContext = Depends(get_store_context), membership: Membership = repair_manage_roles, db: AsyncSession = Depends(get_db)) -> RepairOrderRead:
     if payload.customer_id:
@@ -5926,6 +5952,7 @@ async def create_repair_order(payload: RepairOrderCreateRequest, context: StoreC
     db.add(order)
     await db.flush()
     _repair_event(db, order, None, "intake", "Job created", context.user.id)
+    await _repair_service_ticket(db, order, user_id=context.user.id)
     order_id = order.id
     await db.commit()
     return await _repair_read(db, order_id, context.store.id)
@@ -5964,6 +5991,7 @@ async def update_repair_order(repair_order_id: UUID, payload: RepairOrderUpdateR
         order.technician_id = payload.technician_id or None
     if payload.promised_at is not None:
         order.promised_at = as_utc(payload.promised_at)
+    await _repair_service_ticket(db, order, user_id=context.user.id)
     await db.commit()
     return await _repair_read(db, repair_order_id, context.store.id)
 
@@ -6114,6 +6142,7 @@ async def decline_repair_order(repair_order_id: UUID, payload: RepairOrderAction
     order = await _load_repair_order(db, repair_order_id, context.store.id, for_update=True)
     await _repair_transition(db, order, from_statuses=("quoted",), to_status="declined", note=(payload.note if payload else None) or "Customer declined the quote", actor_id=context.user.id, detail="decline the quote")
     await _expire_repair_quote_requests(db, membership.company_id, order.id, "Quote declined")
+    await _repair_service_ticket(db, order, user_id=context.user.id, status="cancelled")
     await db.commit()
     return await _repair_read(db, repair_order_id, context.store.id)
 
@@ -6155,6 +6184,7 @@ async def close_repair_order_as_warranty(repair_order_id: UUID, payload: RepairO
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="That warranty claim is already linked to another repair job")
     await _release_repair_parts(db, order, context.store.id, context.user.id, reason="repair_order_warranty")
     await _expire_repair_quote_requests(db, membership.company_id, order.id, "Closed as warranty work")
+    await _repair_service_ticket(db, order, user_id=context.user.id, status="cancelled")
     note = (payload.note or "").strip() or f"Warranty work · {claim.claim_number}"
     await _repair_transition(db, order, from_statuses=_REPAIR_ACTIVE_STATUSES, to_status="warranty", note=note, actor_id=context.user.id, detail="close the repair as warranty work")
     order.warranty_claim_id = claim.id
@@ -6246,6 +6276,7 @@ async def start_repair_order(repair_order_id: UUID, payload: RepairOrderActionRe
     order = await _load_repair_order(db, repair_order_id, context.store.id, for_update=True)
     await _repair_transition(db, order, from_statuses=("approved",), to_status="in_progress", note=(payload.note if payload else None) or "Repair started", actor_id=context.user.id, detail="start the repair")
     await _hold_repair_parts(db, order, context.store.id, context.user.id)
+    await _repair_service_ticket(db, order, user_id=context.user.id, status="in_progress")
     await db.commit()
     return await _repair_read(db, repair_order_id, context.store.id)
 
@@ -6254,6 +6285,7 @@ async def start_repair_order(repair_order_id: UUID, payload: RepairOrderActionRe
 async def ready_repair_order(repair_order_id: UUID, payload: RepairOrderActionRequest | None = None, context: StoreContext = Depends(get_store_context), membership: Membership = repair_manage_roles, db: AsyncSession = Depends(get_db)) -> RepairOrderRead:
     order = await _load_repair_order(db, repair_order_id, context.store.id, for_update=True)
     await _repair_transition(db, order, from_statuses=("in_progress",), to_status="ready", note=(payload.note if payload else None) or "Repair ready for collection", actor_id=context.user.id, detail="mark the repair ready")
+    await _repair_service_ticket(db, order, user_id=context.user.id)
     order.completed_at = utcnow()
     if not order.public_token:
         order.public_token = secrets.token_urlsafe(24)
@@ -6308,6 +6340,7 @@ async def collect_repair_order(repair_order_id: UUID, payload: RepairOrderCollec
                     if line.kind == "part":
                         line.stock_consumed = True
                 _repair_event(db, order, "ready", "collected", f"Collected \u00b7 invoice {linked_invoice.order_number}", context.user.id)
+                await _repair_service_ticket(db, order, user_id=context.user.id, status="resolved")
                 await db.commit()
                 return await _repair_read(db, repair_order_id, context.store.id)
     if not order.lines:
@@ -6382,6 +6415,7 @@ async def collect_repair_order(repair_order_id: UUID, payload: RepairOrderCollec
             if line.kind == "part":
                 line.stock_consumed = True
         _repair_event(db, order, "ready", "collected", (payload.note if payload else None) or f"Collected · invoice {invoice.order_number}", context.user.id)
+        await _repair_service_ticket(db, order, user_id=context.user.id, status="resolved")
     else:
         # Asynchronous payment (KHQR): the invoice is linked now and complete_order
         # marks the job collected the moment the payment settles.
@@ -6499,10 +6533,11 @@ async def return_repair_order_to_stock(repair_order_id: UUID, payload: RepairOrd
             await adjust_serial_stock(db, unit.store_id or context.store.id, unit_product, unit.variant_id, 1, "repair_returned", "repair_order_returned_to_stock", context.user.id, unit_cost=unit_basis)
     completed_at = utcnow()
     ticket_cost = capitalised if capitalised > 0 else None
-    ticket = SerialServiceTicket(company_id=membership.company_id, serial_id=unit.id, store_id=context.store.id, ticket_type="repair", status="resolved", summary=(order.issue or order.device_description)[:180], description=order.diagnosis, cost=ticket_cost, capitalized_cost=ticket_cost, created_by=context.user.id, resolved_at=completed_at)
-    db.add(ticket)
-    await db.flush()
-    order.service_ticket_id = ticket.id
+    ticket = await _repair_service_ticket(db, order, user_id=context.user.id, status="resolved")
+    if ticket is not None:
+        ticket.resolved_at = completed_at
+        ticket.cost = ticket_cost
+        ticket.capitalized_cost = ticket_cost
     order.collected_at = completed_at
     note = (payload.note if payload else None) or f"Returned to stock · capitalised {capitalised} into refurb cost"
     await _repair_transition(db, order, from_statuses=("ready",), to_status="returned_to_stock", note=note, actor_id=context.user.id, detail="return the repair to stock")
@@ -6520,6 +6555,7 @@ async def cancel_repair_order(repair_order_id: UUID, payload: RepairOrderActionR
     await _release_repair_parts(db, order, context.store.id, context.user.id, reason="repair_order_cancelled")
     await _repair_transition(db, order, from_statuses=_REPAIR_ACTIVE_STATUSES, to_status="cancelled", note=(payload.note if payload else None) or "Job cancelled", actor_id=context.user.id, detail="cancel the repair")
     await _expire_repair_quote_requests(db, membership.company_id, order.id, "Job cancelled")
+    await _repair_service_ticket(db, order, user_id=context.user.id, status="cancelled")
     await db.commit()
     return await _repair_read(db, repair_order_id, context.store.id)
 

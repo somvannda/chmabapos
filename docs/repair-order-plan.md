@@ -236,6 +236,15 @@ line stay the single source of truth.
   timestamps), warranty claims and service tickets. Both web serial drawers —
   Find a serial and a product's Serials service panel — load that detail and
   list repair orders and warranty claims alongside the existing tickets.
+- **Customer repairs keep a service ticket.** A repair job linked to a serial
+  creates one `SerialServiceTicket` at intake (`summary` = job number + issue),
+  linked through `RepairOrder.service_ticket_id`, and keeps it in step: start
+  sets `in_progress`; diagnosis edits update its description; collect (cash/
+  card/bank or settled KHQR via `complete_order`) resolves it; return-to-stock
+  reuses it and records the capitalised cost and matching `capitalized_cost` so
+  later ticket edits never double-count; cancelling, declining or closing as
+  warranty marks it `cancelled`. Walk-in jobs without a serial keep no ticket,
+  and quote lines stay on the job.
 
 ## 7. API
 
