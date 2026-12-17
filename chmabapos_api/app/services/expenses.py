@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID
 
 from sqlalchemy import func, or_, select
@@ -114,6 +114,7 @@ async def run_recurring_expenses(db: AsyncSession, today: date | None = None) ->
         values = {
             "company_id": source.company_id,
             "store_id": source.store_id,
+            "allocations": source.allocations,
             "category_id": source.category_id,
             "spent_on": due,
             "amount": source.amount,
@@ -282,3 +283,26 @@ async def posted_expenses(db: AsyncSession, company_id: UUID, store_id: UUID, st
             )
         ).scalars().all()
     )
+
+
+def expense_share_for_store(expense: Expense, store_id: UUID) -> Decimal:
+    """What one store's statement should deduct for this expense.
+
+    A store's own expense counts in full. A company-wide expense with
+    ``allocations`` counts only at this store's percentage (zero when it is not
+    listed); without allocations it keeps the legacy shared behaviour and counts
+    in every store in full.
+    """
+    allocations = expense.allocations if isinstance(expense.allocations, list) else []
+    if expense.store_id is None and allocations:
+        for row in allocations:
+            if isinstance(row, dict) and str(row.get("store_id")) == str(store_id):
+                percent = Decimal(str(row.get("percent") or "0"))
+                return (expense.amount * percent / Decimal("100")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        return Decimal("0.00")
+    return expense.amount
+
+
+async def posted_expense_shares(db: AsyncSession, company_id: UUID, store_id: UUID, start_on: date, end_on: date) -> list[tuple[Expense, Decimal]]:
+    rows = await posted_expenses(db, company_id, store_id, start_on, end_on)
+    return [(row, expense_share_for_store(row, store_id)) for row in rows]

@@ -6042,10 +6042,23 @@ EXPENSE_PAYMENT_METHODS = ("cash", "khqr", "bank", "card", "other")
 EXPENSE_RECURRENCES = ("none", "weekly", "monthly", "quarterly", "yearly")
 
 
+class ExpenseAllocationInput(BaseModel):
+    store_id: UUID
+    percent: Decimal = Field(gt=0, le=100, max_digits=5, decimal_places=2)
+
+
+class ExpenseAllocationRead(APIModel):
+    store_id: UUID
+    store_name: str | None = None
+    percent: Decimal
+
+
 class ExpenseRead(APIModel):
     id: UUID
     store_id: UUID | None = None
     store_name: str | None = None
+    # Set only on a company-wide expense split across stores.
+    allocations: list[ExpenseAllocationRead] = Field(default_factory=list)
     category_id: UUID
     category_name: str
     spent_on: date
@@ -6085,6 +6098,8 @@ class ExpenseCreateRequest(BaseModel):
     receipt_url: str | None = Field(default=None, max_length=500)
     recurrence: Literal["none", "weekly", "monthly", "quarterly", "yearly"] = "none"
     recurrence_end_on: date | None = None
+    # Optional split for a company-wide expense; percentages must sum to 100.
+    allocations: list[ExpenseAllocationInput] | None = None
     # False saves a draft the merchant can finish later; True posts it now, or
     # sends it to the approval queue when the company policy asks for that.
     submit: bool = True
@@ -6108,6 +6123,7 @@ class ExpenseUpdateRequest(BaseModel):
     receipt_url: str | None = Field(default=None, max_length=500)
     recurrence: Literal["none", "weekly", "monthly", "quarterly", "yearly"] | None = None
     recurrence_end_on: date | None = None
+    allocations: list[ExpenseAllocationInput] | None = None
     # Only meaningful for a draft/rejected row: submit it after saving.
     submit: bool = False
 

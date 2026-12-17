@@ -1606,10 +1606,13 @@ class Expense(Base):
     entered or approved, and ``rejected``/``void`` are kept for the audit trail.
 
     A null ``store_id`` is a company-wide cost (head-office rent, an accountant)
-    and is included in every store's profit-and-loss view. A purchase order is
-    deliberately not an expense: stock is an asset until it is sold, at which
-    point its cost enters the statement as cost of goods sold. Counting both
-    would understate profit twice over.
+    and is included in every store's profit-and-loss view unless ``allocations``
+    splits it across stores. Allocations are a list of ``{store_id, percent}``
+    summing to 100; a store then sees only its percentage share, while the
+    consolidated total still counts the cost once. Without allocations the old
+    shared-cost behaviour remains. A purchase order is deliberately not an
+    expense: stock is an asset until it is sold, at which point its cost enters
+    the statement as cost of goods sold.
     """
 
     __tablename__ = "expenses"
@@ -1627,6 +1630,9 @@ class Expense(Base):
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     company_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("companies.id", ondelete="CASCADE"), index=True)
     store_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("stores.id", ondelete="SET NULL"), nullable=True)
+    # Only for a company-wide expense: [{"store_id": "...", "percent": "50.00"}]
+    # summing to 100. Null keeps the shared "counted in every store" behaviour.
+    allocations: Mapped[list | None] = mapped_column(JSON, nullable=True)
     category_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("expense_categories.id", ondelete="CASCADE"), index=True)
     spent_on: Mapped[date] = mapped_column(Date, index=True)
     amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
