@@ -657,7 +657,57 @@ function StockHistoryModal({ token, storeId, inventory, onClose }) {
   return <Modal open onClose={onClose} title="Stock history" description="Every change to on-hand stock, newest first." width="max-w-[880px]" dismissOnBackdrop={false}><label className="block"><span className="mb-1.5 block text-xs font-semibold text-[#4f5059]">Filter by product</span><Dropdown value={productId} onChange={setProductId} placeholder="All products" options={[{ value: "", label: "All products" }, ...inventory.map((product) => ({ value: String(product.product_id), label: product.product_name }))]} /></label>{error && <p className="mt-3 rounded-xl border border-[#ffd7d2] bg-[#fff5f3] px-3 py-2 text-xs text-[#c2564b]">{error}</p>}<div className="app-scrollbar mt-4 max-h-[460px] overflow-y-auto rounded-xl border border-[#e9e9ef]"><table className="mobile-table w-full border-collapse text-left text-xs"><thead><tr className="border-b border-[#f0f0f3] text-[10px] font-bold uppercase tracking-[.08em] text-[#92939d]"><th className="px-3 py-2">When</th><th className="px-3 py-2">Item</th><th className="px-3 py-2 text-right">Change</th><th className="px-3 py-2">Type</th><th className="px-3 py-2">Reason</th><th className="px-3 py-2">By</th></tr></thead><tbody>{loading ? <tr><td colSpan={6} className="px-3 py-8 text-center text-[#92939d]">Loading history...</td></tr> : rows.length === 0 ? <tr><td colSpan={6} className="px-3 py-8 text-center text-[#92939d]">No stock changes yet.</td></tr> : rows.map((row) => { const qty = Number(row.quantity); return <tr key={row.id} className="border-b border-[#f5f5f7]"><td className="whitespace-nowrap px-3 py-2 text-[#92939d]">{formatDateTime(row.created_at)}</td><td className="px-3 py-2 font-semibold text-[#4d4e57]">{row.product_name}{row.variant_name ? ` · ${row.variant_name}` : ""}</td><td className={`px-3 py-2 text-right font-extrabold ${qty < 0 ? "text-[#c2564b]" : "text-[#2f7d4f]"}`}>{qty > 0 ? `+${qty}` : qty}</td><td className="px-3 py-2 text-[#4d4e57]">{STOCK_MOVEMENT_LABELS[row.movement_type] || row.movement_type}</td><td className="px-3 py-2 text-[#92939d]">{row.reason || "—"}{row.reference_id ? ` · ${row.reference_id}` : ""}</td><td className="px-3 py-2 text-[#92939d]">{row.actor || "—"}</td></tr>; })}</tbody></table></div><div className="mt-5 flex justify-end"><Button variant="outline" onClick={onClose}>Close</Button></div></Modal>;
 }
 
-function SerialLookupModal({ token, storeId, onClose }) {
+function SerialRepairIntakeModal({ serial, token, storeId, notify, onCreated, onClose }) {
+  const [device, setDevice] = useState(`${serial.product_name}${serial.variant_name ? ` ${serial.variant_name}` : ""}`.trim());
+  const [issue, setIssue] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const warrantyUntil = serial.customer_warranty_until ? new Date(serial.customer_warranty_until) : null;
+  const inWarranty = serial.status === "sold" && warrantyUntil !== null && !Number.isNaN(warrantyUntil.getTime()) && warrantyUntil.getTime() > Date.now();
+  const shopOwned = ["in_stock", "returned", "defective"].includes(serial.status);
+  const submit = async (event) => {
+    event.preventDefault();
+    if (!device.trim() || !issue.trim()) return;
+    setBusy(true);
+    setError("");
+    try {
+      const body = { device_description: device.trim(), issue: issue.trim(), serial_id: serial.id };
+      if (serial.status === "sold" && serial.customer_id) body.customer_id = serial.customer_id;
+      const job = await api.createRepairOrder(token, storeId, body);
+      notify?.(`Repair ${job.job_number} opened`);
+      onCreated(job);
+    } catch (requestError) {
+      setError(requestError.message || "Could not open the repair order");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return <Modal open onClose={onClose} title="New repair order" description={`Prefilled from serial ${serial.serial_number}`} width="max-w-[540px]" dismissOnBackdrop={false}>
+    <form onSubmit={submit} className="space-y-3">
+      {error && <p className="rounded-xl border border-[#ffd7d2] bg-[#fff5f3] px-3 py-2 text-xs text-[#c2564b]">{error}</p>}
+      <div className="rounded-xl bg-[#f7f7fa] px-3 py-2 text-xs">
+        <p className="font-extrabold text-[#34353d]">{serial.serial_number}</p>
+        <p className="mt-0.5 text-[#777883]">{serial.product_name}{serial.variant_name ? ` \u00b7 ${serial.variant_name}` : ""} \u00b7 {String(serial.status).replace("_", " ")}</p>
+        {serial.status === "sold" && serial.customer_name && <p className="mt-1 text-[#4d4e57]">Customer: <span className="font-semibold">{serial.customer_name}</span>{serial.order_number ? ` \u00b7 sold on ${serial.order_number}` : ""}</p>}
+        {serial.status === "sold" && !serial.customer_name && <p className="mt-1 text-[#777883]">Walk-in sale{serial.order_number ? ` \u00b7 ${serial.order_number}` : ""}</p>}
+      </div>
+      {inWarranty && <p className="rounded-lg border border-[#f0e0b8] bg-[#fffdf5] px-3 py-2 text-[11px] font-semibold leading-5 text-[#8a6a1f]">Inside customer warranty until {formatDate(serial.customer_warranty_until)}. Consider a warranty claim instead; a paid repair can still be opened and linked to a claim later.</p>}
+      {serial.status === "sold" && !inWarranty && <p className="rounded-lg bg-[#fafafd] px-3 py-2 text-[11px] text-[#777883]">Customer warranty: {serial.customer_warranty_until ? `expired ${formatDate(serial.customer_warranty_until)}` : "not recorded"}.</p>}
+      {shopOwned && <p className="rounded-lg border border-[#dcd9fb] bg-[#faf9ff] px-3 py-2 text-[11px] font-semibold leading-5 text-[#5b4dc9]">Shop-owned unit: this opens a refurbishment job. Returning it to stock consumes the parts and adds their cost to the unit&apos;s refurb cost; no customer invoice is created.</p>}
+      <Field label="Device" value={device} onChange={(event) => setDevice(event.target.value)} />
+      <label className="block">
+        <span className="mb-1.5 block text-xs font-semibold text-[#4f5059]">Reported issue</span>
+        <textarea value={issue} onChange={(event) => setIssue(event.target.value)} rows={3} placeholder="e.g. No power, not charging" className="w-full rounded-xl border border-[#dfdfe8] px-3.5 py-2.5 text-sm outline-none transition placeholder:text-[#aaabb4] focus:border-[#887bf3] focus:ring-4 focus:ring-[#6957f5]/10" />
+      </label>
+      <div className="flex gap-2 pt-1">
+        <Button type="button" variant="outline" className="flex-1" onClick={onClose}>Cancel</Button>
+        <Button type="submit" className="flex-1" disabled={busy || !device.trim() || !issue.trim()}>{busy ? "Opening..." : "Open repair order"}</Button>
+      </div>
+    </form>
+  </Modal>;
+}
+
+function SerialLookupModal({ token, storeId, notify, onClose }) {
   const [query, setQuery] = useState("");
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -670,6 +720,7 @@ function SerialLookupModal({ token, storeId, onClose }) {
   const [ticketForm, setTicketForm] = useState({ ticket_type: "repair", summary: "", cost: "" });
   const [ticketBusy, setTicketBusy] = useState(false);
   const [ticketError, setTicketError] = useState("");
+  const [intakeSerial, setIntakeSerial] = useState(null);
   const search = async () => {
     setLoading(true);
     setError("");
@@ -729,7 +780,19 @@ function SerialLookupModal({ token, storeId, onClose }) {
       setTicketError(requestError.message || "Could not update ticket");
     }
   };
+  const handleCreated = (job) => {
+    const serialId = intakeSerial?.id || job.serial_id;
+    setIntakeSerial(null);
+    if (serialId) {
+      setOpenId(serialId);
+      setTickets([]);
+      setRepairOrders([]);
+      setClaims([]);
+      loadTickets(serialId);
+    }
+  };
   const tone = { in_stock: "green", sold: "blue", returned: "yellow", defective: "red", scrapped: "neutral" };
+  if (intakeSerial) return <SerialRepairIntakeModal serial={intakeSerial} token={token} storeId={storeId} notify={notify} onClose={() => setIntakeSerial(null)} onCreated={handleCreated} />;
   return <Modal open onClose={onClose} title="Find a serial" description="Search by serial number or IMEI to see the unit, its sale, warranty and service history." width="max-w-[620px]">
     <div className="flex gap-2">
       <input autoFocus value={query} onChange={(event) => { setQuery(event.target.value); setError(""); }} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); search(); } }} placeholder="Serial or IMEI" className="h-11 min-w-0 flex-1 rounded-xl border border-[#dfdfe8] px-3.5 text-sm outline-none focus:border-[#887bf3]" />
@@ -747,6 +810,7 @@ function SerialLookupModal({ token, storeId, onClose }) {
         {row.supplier_warranty_until && <p className="text-[#92939d]">Supplier warranty until {formatDate(row.supplier_warranty_until)}</p>}
         {row.customer_warranty_until && <p className="text-[#92939d]">Customer warranty until {formatDate(row.customer_warranty_until)}</p>}
         <button type="button" onClick={() => toggleOpen(row.id)} className="mt-2 text-[11px] font-semibold text-[#6957f5]">{openId === row.id ? "Hide service history" : "Service history"}</button>
+        {["sold", "in_stock", "returned", "defective"].includes(row.status) && <button type="button" onClick={() => setIntakeSerial(row)} className="mt-2 ml-3 text-[11px] font-semibold text-[#6957f5]">New repair order</button>}
         {openId === row.id && <div className="mt-2 border-t border-[#f0f0f3] pt-2">
           {ticketsLoading ? <p className="text-[#92939d]">Loading...</p> : tickets.length === 0 ? <p className="text-[#92939d]">No service history yet.</p> : <div className="space-y-1">{tickets.map((ticket) => <div key={ticket.id} className="flex items-center justify-between gap-2 rounded-lg bg-[#fafafd] px-2 py-1.5"><span className="min-w-0"><span className="font-semibold text-[#4d4e57]">{ticket.summary}</span> <span className="text-[#92939d]">{ticket.ticket_type} · {ticket.status}{ticket.cost != null ? ` · ${ticket.cost}` : ""}</span></span>{ticket.status !== "resolved" && <button type="button" onClick={() => resolveTicket(ticket.id)} className="shrink-0 text-[10px] font-semibold text-[#3579b8]">Resolve</button>}</div>)}</div>}
           {!ticketsLoading && repairOrders.length > 0 && <div className="mt-2 space-y-1">

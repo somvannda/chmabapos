@@ -17981,6 +17981,8 @@ export interface components {
             order_number?: string | null;
             /** Customer Name */
             customer_name?: string | null;
+            /** Customer Id */
+            customer_id?: string | null;
             /** Photos */
             photos?: components["schemas"]["SerialPhotoRead"][];
             /**

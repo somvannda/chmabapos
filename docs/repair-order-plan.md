@@ -239,6 +239,14 @@ line stay the single source of truth.
   timestamps), warranty claims and service tickets. Both web serial drawers —
   Find a serial and a product's Serials service panel — load that detail and
   list repair orders and warranty claims alongside the existing tickets.
+- **Serial-drawer intake.** `GET /serials` now also returns the sold unit's
+  `customer_id` (from its original order). The web Find a serial drawer offers
+  **New repair order** for `sold`, `in_stock`, `returned` and `defective` units:
+  the modal prefills the unit/device, carries the sale customer, shows the
+  customer warranty check (inside warranty suggests a claim, absent/expired
+  otherwise) or the shop-owned refurbishment notice, and posts `serial_id`
+  (plus `customer_id` for a sold unit) to open the repair job and refresh the
+  drawer's service history.
 - **Customer repairs keep a service ticket.** A repair job linked to a serial
   creates one `SerialServiceTicket` at intake (`summary` = job number + issue),
   linked through `RepairOrder.service_ticket_id`, and keeps it in step: start
@@ -279,7 +287,10 @@ Every transition writes a `RepairOrderEvent`; the new routes need entries in
   add/remove, events timeline, status actions (Quote, Approve/Decline, Start,
   Ready, Collect, Cancel), and the invoice once collected.
 - **Intake** from the Repairs view or from a serial's drawer (prefilled serial,
-  customer, warranty check).
+  customer, warranty check). The web Find a serial drawer offers **New repair
+  order** for sold and shop-owned units; the lookup carries the sale's
+  `customer_id` and the prefilled intake shows the unit, customer, warranty
+  state and shop-owned notice before creating the job.
 - **Serial drawer**: linked repair orders, warranty claims and service tickets
   in the Service panel (both Find a serial and a product's Serials drawer).
 - **Customer status page** (later phase): a signed link with job status, like

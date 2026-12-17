@@ -8056,7 +8056,7 @@ async def delete_product_serial(serial_id: UUID, context: StoreContext = Depends
 @router.get("/serials", response_model=list[SerialLookupRead], tags=["catalog"])
 async def search_serials(query: str | None = Query(default=None, max_length=120), limit: int = Query(default=50, ge=1, le=200), membership: Membership = Depends(get_current_membership), db: AsyncSession = Depends(get_db), _gate: None = Depends(requires_serials_warranty)) -> list[SerialLookupRead]:
     statement = (
-        select(ProductSerial, Product.name, ProductVariant.name, Supplier.name, Order.order_number, Order.customer_name)
+        select(ProductSerial, Product.name, ProductVariant.name, Supplier.name, Order.order_number, Order.customer_name, Order.customer_id)
         .join(Product, Product.id == ProductSerial.product_id)
         .outerjoin(ProductVariant, ProductVariant.id == ProductSerial.variant_id)
         .outerjoin(Supplier, Supplier.id == ProductSerial.supplier_id)
@@ -8072,8 +8072,8 @@ async def search_serials(query: str | None = Query(default=None, max_length=120)
         statement = statement.where(ProductSerial.serial_number.ilike(like) | ProductSerial.imei.ilike(like))
     rows = (await db.execute(statement)).all()
     return [
-        SerialLookupRead(id=serial.id, serial_number=serial.serial_number, imei=serial.imei, status=serial.status, product_id=serial.product_id, product_name=product_name, variant_id=serial.variant_id, variant_name=variant_name, store_id=serial.store_id, cost_price=serial.cost_price, supplier_warranty_months=serial.supplier_warranty_months, supplier_warranty_until=serial.supplier_warranty_until, customer_warranty_months=serial.customer_warranty_months, customer_warranty_until=serial.customer_warranty_until, sold_at=serial.sold_at, condition_grade=serial.condition_grade, battery_health=serial.battery_health, battery_cycle_count=serial.battery_cycle_count, supplier_id=serial.supplier_id, supplier_name=supplier_name, order_number=order_number, customer_name=customer_name, photos=[SerialPhotoRead.model_validate(photo) for photo in serial.photos], created_at=serial.created_at, updated_at=serial.updated_at)
-        for serial, product_name, variant_name, supplier_name, order_number, customer_name in rows
+        SerialLookupRead(id=serial.id, serial_number=serial.serial_number, imei=serial.imei, status=serial.status, product_id=serial.product_id, product_name=product_name, variant_id=serial.variant_id, variant_name=variant_name, store_id=serial.store_id, cost_price=serial.cost_price, supplier_warranty_months=serial.supplier_warranty_months, supplier_warranty_until=serial.supplier_warranty_until, customer_warranty_months=serial.customer_warranty_months, customer_warranty_until=serial.customer_warranty_until, sold_at=serial.sold_at, condition_grade=serial.condition_grade, battery_health=serial.battery_health, battery_cycle_count=serial.battery_cycle_count, supplier_id=serial.supplier_id, supplier_name=supplier_name, order_number=order_number, customer_name=customer_name, customer_id=customer_id, photos=[SerialPhotoRead.model_validate(photo) for photo in serial.photos], created_at=serial.created_at, updated_at=serial.updated_at)
+        for serial, product_name, variant_name, supplier_name, order_number, customer_name, customer_id in rows
     ]
 
 

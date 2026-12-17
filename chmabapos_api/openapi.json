@@ -54333,6 +54333,18 @@
             ],
             "title": "Customer Name"
           },
+          "customer_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Id"
+          },
           "photos": {
             "items": {
               "$ref": "#/components/schemas/SerialPhotoRead"
