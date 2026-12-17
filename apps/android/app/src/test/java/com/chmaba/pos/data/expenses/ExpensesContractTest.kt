@@ -233,6 +233,59 @@ class ExpensesContractTest {
     }
 
     @Test
+    fun aReceiptPhotoTravelsAsAFileUploadAndWithTheExpense() {
+        val withReceipt = ExpenseCreateBody(
+            spentOn = "2026-12-15",
+            amount = "5.00",
+            categoryId = "cat-1",
+            receiptUrl = "/media/companies/abc/receipt.jpg",
+        )
+        assertTrue(gson.toJson(withReceipt).contains("\"receipt_url\":\"/media/companies/abc/receipt.jpg\""))
+        assertFalse(gson.toJson(ExpenseCreateBody("2026-12-15", "5.00", "cat-1")).contains("receipt_url"))
+
+        val update = ExpenseUpdateBody(
+            spentOn = "2026-12-15",
+            amount = "5.00",
+            categoryId = "cat-1",
+            taxAmount = "0",
+            payee = "",
+            paymentMethod = "cash",
+            reference = "",
+            note = "",
+            receiptUrl = "/media/companies/abc/receipt.jpg",
+            recurrence = "none",
+        )
+        assertTrue(gson.toJson(update).contains("\"receipt_url\":\"/media/companies/abc/receipt.jpg\""))
+
+        val part = expenseReceiptPart("receipt-1.jpg", "image/jpeg", byteArrayOf(1, 2, 3))
+        val disposition = part.headers?.get("Content-Disposition").orEmpty()
+        assertTrue(disposition, disposition.contains("name=\"file\""))
+        assertTrue(disposition, disposition.contains("filename=\"receipt-1.jpg\""))
+        assertEquals("image/jpeg", part.body.contentType().toString())
+        val fallback = expenseReceiptPart("", "", byteArrayOf(4))
+        assertTrue(fallback.headers?.get("Content-Disposition").orEmpty().contains("filename=\"receipt.jpg\""))
+        assertEquals("image/jpeg", fallback.body.contentType().toString())
+
+        val asset = gson.fromJson(
+            """{"id":"m1","url":"/media/companies/abc/receipt.jpg","sha256":"x","content_type":"image/jpeg","byte_size":3,"original_filename":"receipt.jpg"}""",
+            MediaAssetDto::class.java,
+        )
+        assertEquals("/media/companies/abc/receipt.jpg", asset.url)
+        assertEquals("receipt.jpg", asset.originalFilename)
+
+        // The API returns a root-relative media path; the device needs its own server's origin.
+        assertEquals(
+            "http://10.0.2.2:8000/media/companies/abc/receipt.jpg",
+            mediaUrl("/media/companies/abc/receipt.jpg", "http://10.0.2.2:8000/api/v1/"),
+        )
+        assertEquals(
+            "https://cdn.example.test/receipt.jpg",
+            mediaUrl("https://cdn.example.test/receipt.jpg", "http://10.0.2.2:8000/api/v1/"),
+        )
+        assertEquals(null, mediaUrl("  ", "http://10.0.2.2:8000/api/v1/"))
+    }
+
+    @Test
     fun theBudgetSetBodyMatchesTheApiFieldNames() {
         val body = ExpenseBudgetSetBody(
             month = "2026-12",
