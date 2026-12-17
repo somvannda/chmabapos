@@ -242,8 +242,8 @@ period carry the accrued-bill line the same way.
 6. **Vendor spend** — top payees for the period (returned by the P&L endpoint).
 7. **Bills due** — open vendor invoices by aging bucket and vendor.
 
-All of these now exist across the web and mobile clients; receipt/bill photo
-attachments on mobile remain the main gap.
+All of these now exist across the web and mobile clients, including receipt
+photo attachments on every client.
 
 ## Exports
 
@@ -278,10 +278,13 @@ them as **P&L CSV** in Reports and **Export** on the Expenses page.
   the P&L, cash flow and consolidated P&L/cash-flow cards in Reports.
 - **Android** — Expenses destination under More → Business: period and status
   filters, summary tiles, add/edit drafts, post, void, delete, recurring bills,
-  an editable budget-vs-actual card for the current month, the P&L, cash
-  flow and consolidated all-stores cards on Reports, and the Bills destination
-  (aging, record/edit/void, pay).
-- **iOS** — the same destinations, editable budget card, P&L, cash flow and
-  consolidated all-stores cards, plus Bills with the same list, aging, forms and
-  pay dialog. Receipt photo upload and category management remain web-only for
-  now.
+  receipt photo upload/replace/view (picked photos are scaled to 1600px and
+  compressed to JPEG before going to `POST /media/assets`, then stored as the
+  expense's `receipt_url`), an editable budget-vs-actual card for the current
+  month, the P&L, cash flow and consolidated all-stores cards on Reports, and
+  the Bills destination (aging, record/edit/void, pay).
+- **iOS** — the same destinations, receipt photo upload/replace/view through
+  PhotosPicker with the same resize/JPEG compression and relative-media-path
+  resolution, editable budget card, P&L, cash flow and consolidated all-stores
+  cards, plus Bills with the same list, aging, forms and pay dialog. Category
+  management remains web-only for now.
