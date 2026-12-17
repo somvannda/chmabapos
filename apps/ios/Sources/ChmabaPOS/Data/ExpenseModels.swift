@@ -103,6 +103,12 @@ struct ExpenseList: Codable, Sendable {
     let hasMore: Bool
 }
 
+/// Mirrors `MediaAssetRead`; only the stored URL is needed when a receipt is attached.
+struct MediaAsset: Codable, Sendable {
+    let id: String
+    let url: String
+}
+
 /// The create and update body. Empty strings clear optional text fields on PATCH
 /// (the route stores `value.strip() or None` when a key is present) and are
 /// normalised to null on POST, so one struct serves both.
@@ -115,6 +121,7 @@ struct ExpenseRequest: Encodable, Sendable {
     let paymentMethod: String
     let reference: String
     let note: String
+    let receiptUrl: String?
     let recurrence: String
     let recurrenceEndOn: String?
     let submit: Bool
