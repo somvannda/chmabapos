@@ -83,8 +83,12 @@ async def test_serial_detail_lists_its_repair_orders_claims_and_tickets() -> Non
             assert body["warranty_claims"][0]["id"] == claim["id"]
             assert body["warranty_claims"][0]["claim_number"] == claim["claim_number"]
             assert body["warranty_claims"][0]["status"] == "open"
-            assert len(body["service_tickets"]) == 1
-            assert body["service_tickets"][0]["summary"] == "Diagnostic check"
+            # Each serialised repair job keeps its own ticket, alongside the manual one.
+            tickets_by_id = {row["id"]: row for row in body["service_tickets"]}
+            assert len(tickets_by_id) == 3
+            assert any(row["summary"] == "Diagnostic check" for row in tickets_by_id.values())
+            assert tickets_by_id[first.json()["service_ticket_id"]]["status"] == "cancelled"
+            assert tickets_by_id[second.json()["service_ticket_id"]]["status"] == "open"
 
             # Another unit's detail stays separate.
             other_product = await _serial_product(client, headers, store_headers, name="Other History Serial")
