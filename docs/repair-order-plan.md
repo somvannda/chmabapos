@@ -190,8 +190,11 @@ line stay the single source of truth.
   `collected` when the payment settles (webhook or payment recheck). Collecting
   again while that invoice is pending, or cancelling the job, is refused until
   the pending invoice is cancelled in Orders; cancelling it lets the job be
-  collected another way. The web drawer shows the payment QR and polls the
-  linked invoice; mobile collection stays cash/card/bank for now.
+  collected another way. The web, Android and iOS repair drawers show the
+  payment QR (Android draws it with ZXing, iOS with CoreImage), poll the linked
+  invoice and refresh the job to `collected` when it settles; if that invoice
+  is cancelled, expired or failed the job returns to the collect panel so it
+  can be paid another way.
 - **High-value quotes reuse the approval policy.** The `repair_quote` action
   gates the customer approval (`POST /repair-orders/{id}/approve`) at the quote
   total threshold. Under an `approval` rule a non-approver (or a manager when

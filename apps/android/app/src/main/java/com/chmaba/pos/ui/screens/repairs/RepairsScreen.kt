@@ -1,5 +1,6 @@
 package com.chmaba.pos.ui.screens.repairs
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -27,8 +28,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.chmaba.pos.data.catalog.ProductDto
@@ -40,7 +43,11 @@ import com.chmaba.pos.data.repairs.canCancelRepair
 import com.chmaba.pos.data.repairs.canEditRepairLines
 import com.chmaba.pos.data.repairs.repairStatusLabel
 import com.chmaba.pos.data.store.LoadState
+import com.chmaba.pos.data.store.OrderDto
 import com.chmaba.pos.data.store.money
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
+import com.google.zxing.qrcode.QRCodeWriter
 import com.chmaba.pos.ui.components.BadgeTone
 import com.chmaba.pos.ui.components.ButtonSize
 import com.chmaba.pos.ui.components.ButtonVariant
@@ -183,6 +190,8 @@ fun RepairsScreen(
             products = viewModel.products,
             busy = viewModel.busy,
             error = viewModel.actionError,
+            pendingOrderId = viewModel.pendingOrderId,
+            pendingInvoice = viewModel.pendingInvoice,
             onDismiss = { viewModel.close() },
             onAddLine = { kind, description, quantity, unitPrice, productId, serialNumber ->
                 viewModel.addLine(job.id, kind, description, quantity, unitPrice, productId, serialNumber)
@@ -271,6 +280,8 @@ private fun RepairJobDialog(
     products: List<ProductDto>,
     busy: Boolean,
     error: String?,
+    pendingOrderId: String?,
+    pendingInvoice: OrderDto?,
     onDismiss: () -> Unit,
     onAddLine: (kind: String, description: String, quantity: String, unitPrice: String, productId: String?, serialNumber: String?) -> Unit,
     onRemoveLine: (lineId: String) -> Unit,
@@ -291,6 +302,8 @@ private fun RepairJobDialog(
     var paymentMethod by remember(job.id) { mutableStateOf("cash") }
     val selectedPart = products.firstOrNull { it.id == productId }
     val needsSerial = kind == "part" && selectedPart?.trackSerials == true
+    val awaitingQr = job.status == "ready" && !job.shopOwned && pendingOrderId != null
+    val qrValue = pendingInvoice?.payments?.firstNotNullOfOrNull { payment -> payment.qrString?.takeIf { it.isNotBlank() } }.orEmpty()
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -448,6 +461,37 @@ private fun RepairJobDialog(
                         enabled = !busy,
                         modifier = Modifier.fillMaxWidth(),
                     )
+                } else if (job.status == "ready" && awaitingQr) {
+                    Spacer(Modifier.height(10.dp))
+                    Text("Awaiting KHQR payment", color = ChmabaGray900, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        pendingInvoice?.let { "Invoice ${it.orderNumber ?: ""} · ${money(it.total ?: "0.00", Session.currencyCode)}" } ?: "Preparing the payment QR...",
+                        color = ChmabaGray700,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    if (qrValue.isNotBlank()) {
+                        Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                            QrCodeImage(qrValue)
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                "Scan to pay. This repair is collected automatically once the payment settles.",
+                                color = ChmabaGray500,
+                                fontSize = 10.sp,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    } else {
+                        Text("Preparing the payment QR...", color = ChmabaGray500, fontSize = 10.5.sp)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "To take payment another way, cancel invoice ${pendingInvoice?.orderNumber ?: "this invoice"} in Orders first.",
+                        color = ChmabaGray500,
+                        fontSize = 10.sp,
+                    )
                 } else if (job.status == "ready") {
                     Spacer(Modifier.height(10.dp))
                     Text("Collect payment", color = ChmabaGray900, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
@@ -469,7 +513,7 @@ private fun RepairJobDialog(
                     }
                     Spacer(Modifier.height(6.dp))
                     Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                        listOf("cash" to "Cash", "card" to "Card", "bank" to "Bank").forEach { (value, label) ->
+                        listOf("cash" to "Cash", "card" to "Card", "bank" to "Bank", "khqr" to "KHQR").forEach { (value, label) ->
                             ChmabaButton(
                                 onClick = { paymentMethod = value },
                                 text = label,
@@ -478,6 +522,10 @@ private fun RepairJobDialog(
                                 modifier = Modifier.padding(end = 6.dp),
                             )
                         }
+                    }
+                    if (paymentMethod == "khqr") {
+                        Spacer(Modifier.height(6.dp))
+                        Text("Creates a KHQR payment request. The job is collected when the QR is paid.", color = ChmabaGray500, fontSize = 10.sp)
                     }
                     Spacer(Modifier.height(8.dp))
                     ChmabaButton(
@@ -509,6 +557,36 @@ private fun RepairJobDialog(
             ChmabaButton(onClick = onDismiss, text = "Close", variant = ButtonVariant.Outline, size = ButtonSize.Small)
         },
     )
+}
+
+@Composable
+private fun QrCodeImage(value: String, size: Int = 220) {
+    val bitmap = remember(value) {
+        runCatching {
+            val matrix = QRCodeWriter().encode(
+                value,
+                BarcodeFormat.QR_CODE,
+                size * 2,
+                size * 2,
+                mapOf<EncodeHintType, Any>(EncodeHintType.MARGIN to 1),
+            )
+            val width = matrix.width
+            val height = matrix.height
+            val pixels = IntArray(width * height)
+            for (y in 0 until height) {
+                val row = y * width
+                for (x in 0 until width) {
+                    pixels[row + x] = if (matrix[x, y]) android.graphics.Color.BLACK else android.graphics.Color.WHITE
+                }
+            }
+            android.graphics.Bitmap.createBitmap(pixels, width, height, android.graphics.Bitmap.Config.ARGB_8888)
+        }.getOrNull()
+    }
+    if (bitmap != null) {
+        Image(bitmap = bitmap.asImageBitmap(), contentDescription = "KHQR payment code", modifier = Modifier.size(size.dp))
+    } else {
+        Text("Could not draw the payment QR", color = ChmabaGray500, fontSize = 10.5.sp)
+    }
 }
 
 @Composable

@@ -167,6 +167,13 @@ struct Order: Codable, Sendable, Identifiable {
     /// different weight, so this defaults rather than making the whole payload undecodable if
     /// a payload ever omits it.
     var items: [OrderItem] = []
+    /// Payment records (providers, statuses and the pending KHQR payload).
+    var payments: [OrderPayment]? = nil
+
+    /// The pending KHQR string, when a provider payment is waiting to be scanned.
+    var pendingQrString: String? {
+        (payments ?? []).compactMap { $0.qrString }.first { !$0.isEmpty }
+    }
 
     /// The Android client reads the tender whose `kind == "payment"` -- a change
     /// tender is also in the list and would otherwise be mistaken for the method.
@@ -224,6 +231,17 @@ struct OrderTender: Codable, Sendable {
     let method: String
     let amount: APIDecimal
     let currencyCode: String
+}
+
+/// Mirrors `PaymentRead`, trimmed to what a pending KHQR panel needs.
+struct OrderPayment: Codable, Sendable {
+    let provider: String?
+    let status: String?
+    let amount: APIDecimal?
+    let currencyCode: String?
+    let externalId: String?
+    let qrString: String?
+    let checkoutUrl: String?
 }
 
 // MARK: - Suppliers and purchasing

@@ -1,4 +1,6 @@
+import CoreImage
 import SwiftUI
+import UIKit
 
 /// Repair orders: intake → quote → customer approval → repair → ready → collect.
 /// Mirrors the web Repairs page and the Android `RepairsScreen`.
@@ -254,6 +256,8 @@ private struct RepairJobSheet: View {
     @State private var serialNumber = ""
     @State private var labourProductId: UUID?
     @State private var paymentMethod = "cash"
+    @State private var pendingOrderId: String?
+    @State private var pendingInvoice: Order?
 
     init(job: RepairOrder, onChanged: @escaping (RepairOrder) -> Void) {
         self.onChanged = onChanged
@@ -272,6 +276,9 @@ private struct RepairJobSheet: View {
     private var labourProducts: [ProductRead] { products.filter { !$0.trackInventory && !$0.trackSerials } }
     private var quoteLabel: String {
         job.quoteTotal.map { "Quote \(money(Decimal(string: $0) ?? 0, code: session.currencyCode))" } ?? "Not quoted yet"
+    }
+    private var awaitingQr: Bool {
+        job.status == "ready" && job.shopOwned != true && pendingOrderId != nil
     }
 
     var body: some View {
@@ -335,6 +342,8 @@ private struct RepairJobSheet: View {
                     if job.status == "ready" {
                         if job.shopOwned == true {
                             returnToStockSection
+                        } else if awaitingQr {
+                            awaitingQrSection
                         } else {
                             collectSection
                         }
@@ -352,7 +361,14 @@ private struct RepairJobSheet: View {
             }
         }
         .background(ChmabaColor.background)
-        .task { await loadProducts() }
+        .task {
+            await loadProducts()
+            configurePending(job)
+        }
+        .task(id: pendingOrderId) {
+            guard let orderId = pendingOrderId, !orderId.isEmpty else { return }
+            await pollPendingInvoice(orderId: orderId)
+        }
     }
 
     private func sectionLabel(_ text: String) -> some View {
@@ -492,6 +508,40 @@ private struct RepairJobSheet: View {
         }
     }
 
+    private var awaitingQrSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            sectionLabel("Awaiting KHQR payment")
+            if let invoice = pendingInvoice {
+                Text("Invoice \(invoice.orderNumber) · \(money(invoice.total.value, code: session.currencyCode))")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(ChmabaColor.textPrimary)
+                if let qr = invoice.pendingQrString {
+                    HStack {
+                        Spacer()
+                        QrCodeView(value: qr)
+                            .frame(width: 200, height: 200)
+                        Spacer()
+                    }
+                    Text("Scan to pay. This repair is collected automatically once the payment settles.")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(ChmabaColor.muted)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                } else {
+                    Text("Preparing the payment QR...")
+                        .font(.system(size: 11))
+                        .foregroundStyle(ChmabaColor.muted)
+                }
+                Text("To take payment another way, cancel invoice \(invoice.orderNumber) in Orders first.")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(ChmabaColor.muted)
+            } else {
+                Text("Preparing the payment QR...")
+                    .font(.system(size: 11))
+                    .foregroundStyle(ChmabaColor.muted)
+            }
+        }
+    }
+
     private var collectSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             sectionLabel("Collect payment")
@@ -511,15 +561,20 @@ private struct RepairJobSheet: View {
                 }
             }
             HStack(spacing: 6) {
-                ForEach(["cash", "card", "bank"], id: \.self) { method in
+                ForEach(["cash", "card", "bank", "khqr"], id: \.self) { method in
                     ChmabaButton(
-                        text: method.capitalized,
+                        text: method == "khqr" ? "KHQR" : method.capitalized,
                         variant: paymentMethod == method ? .primary : .outline,
                         size: .small
                     ) {
                         paymentMethod = method
                     }
                 }
+            }
+            if paymentMethod == "khqr" {
+                Text("Creates a KHQR payment request. The job is collected when the QR is paid.")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(ChmabaColor.muted)
             }
             ChmabaButton(
                 text: "Collect payment",
@@ -537,8 +592,46 @@ private struct RepairJobSheet: View {
         products = (try? await APIClient.shared.get("products", as: [ProductRead].self)) ?? []
     }
 
+    private func configurePending(_ current: RepairOrder) {
+        if current.status == "ready", current.shopOwned != true, let orderId = current.orderId, !orderId.isEmpty {
+            if pendingOrderId != orderId {
+                pendingInvoice = nil
+            }
+            pendingOrderId = orderId
+        } else {
+            pendingOrderId = nil
+            pendingInvoice = nil
+        }
+    }
+
+    private func pollPendingInvoice(orderId: String) async {
+        while !Task.isCancelled {
+            do {
+                let invoice: Order = try await APIClient.shared.get("orders/\(orderId)", as: Order.self)
+                if invoice.status == "paid" {
+                    let fresh: RepairOrder = try await APIClient.shared.get("repair-orders/\(job.id)", as: RepairOrder.self)
+                    job = fresh
+                    pendingOrderId = nil
+                    pendingInvoice = nil
+                    onChanged(fresh)
+                    return
+                }
+                if invoice.status != "payment_pending" {
+                    pendingOrderId = nil
+                    pendingInvoice = nil
+                    return
+                }
+                pendingInvoice = invoice
+            } catch {
+                // A transient read failure keeps the panel on its last known QR.
+            }
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+        }
+    }
+
     private func accept(_ next: RepairOrder) {
         job = next
+        configurePending(next)
         onChanged(next)
     }
 
@@ -622,5 +715,36 @@ private struct RepairJobSheet: View {
             }
             busy = false
         }
+    }
+}
+
+/// Draws the payment QR payload with CoreImage for the repair collection panel.
+private struct QrCodeView: View {
+    let value: String
+
+    var body: some View {
+        Group {
+            if let image = Self.makeImage(value) {
+                Image(uiImage: image)
+                    .interpolation(.none)
+                    .resizable()
+                    .scaledToFit()
+            } else {
+                Text("Could not draw the payment QR")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(ChmabaColor.muted)
+            }
+        }
+    }
+
+    private static func makeImage(_ value: String) -> UIImage? {
+        guard let filter = CIFilter(name: "CIQRCodeGenerator") else { return nil }
+        filter.setValue(Data(value.utf8), forKey: "inputMessage")
+        filter.setValue("M", forKey: "inputCorrectionLevel")
+        guard let output = filter.outputImage else { return nil }
+        let transformed = output.transformed(by: CGAffineTransform(scaleX: 10, y: 10))
+        let context = CIContext()
+        guard let cgImage = context.createCGImage(transformed, from: transformed.extent) else { return nil }
+        return UIImage(cgImage: cgImage)
     }
 }

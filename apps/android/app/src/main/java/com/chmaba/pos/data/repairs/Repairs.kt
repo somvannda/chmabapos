@@ -11,7 +11,11 @@ import com.chmaba.pos.data.orders.Session
 import com.chmaba.pos.data.plans.ApiClient
 import com.chmaba.pos.data.readableMessage
 import com.chmaba.pos.data.store.LoadState
+import com.chmaba.pos.data.store.OrderDto
 import com.google.gson.annotations.SerializedName
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
@@ -173,6 +177,14 @@ interface RepairsApi {
         @Path("id") id: String,
         @Body body: RepairOrderCollectBody,
     ): RepairOrderDto
+
+    /** The linked sale; reading it lets the API reconcile a pending KHQR and exposes its QR string. */
+    @GET("orders/{id}")
+    suspend fun order(
+        @Header("Authorization") bearer: String,
+        @Header("X-Store-ID") store: String,
+        @Path("id") id: String,
+    ): OrderDto
 }
 
 object RepairsHttp {
@@ -215,6 +227,8 @@ class RepairsRepository(
     suspend fun collect(id: String, labourProductId: String?, paymentMethod: String): RepairOrderDto =
         api.collect(bearer(), store(), id, RepairOrderCollectBody(labourProductId, paymentMethod))
 
+    suspend fun order(id: String): OrderDto = api.order(bearer(), store(), id)
+
     suspend fun products(): List<ProductDto> = catalog.products()
 }
 
@@ -237,7 +251,56 @@ class RepairsViewModel(
     var actionError: String? by mutableStateOf(null)
         private set
 
+    /** The pending KHQR invoice linked to a ready customer repair while it waits to settle. */
+    var pendingOrderId: String? by mutableStateOf(null)
+        private set
+
+    var pendingInvoice: OrderDto? by mutableStateOf(null)
+        private set
+
+    private var pendingPoll: Job? = null
+
     init { refresh() }
+
+    private fun select(job: RepairOrderDto?) {
+        selected = job
+        pendingPoll?.cancel()
+        pendingPoll = null
+        if (job != null && job.status == "ready" && !job.shopOwned && !job.orderId.isNullOrBlank()) {
+            val orderId = job.orderId
+            pendingOrderId = orderId
+            pendingInvoice = null
+            pendingPoll = viewModelScope.launch {
+                while (isActive) {
+                    try {
+                        val invoice = repository.order(orderId)
+                        if (invoice.status == "paid") {
+                            val fresh = repository.get(job.id)
+                            val current = (state as? LoadState.Ready)?.data.orEmpty()
+                            state = LoadState.Ready(current.map { if (it.id == fresh.id) fresh else it })
+                            selected = fresh
+                            pendingOrderId = null
+                            pendingInvoice = null
+                            break
+                        }
+                        if (invoice.status != "payment_pending") {
+                            // Cancelled, expired or failed: the job can be collected another way.
+                            pendingOrderId = null
+                            pendingInvoice = null
+                            break
+                        }
+                        pendingInvoice = invoice
+                    } catch (_: Exception) {
+                        // A transient read failure keeps the panel on its last known QR.
+                    }
+                    delay(4000)
+                }
+            }
+        } else {
+            pendingOrderId = null
+            pendingInvoice = null
+        }
+    }
 
     fun refresh() {
         state = LoadState.Loading
@@ -258,7 +321,7 @@ class RepairsViewModel(
     fun open(id: String) {
         viewModelScope.launch {
             try {
-                selected = repository.get(id)
+                select(repository.get(id))
                 actionError = null
             } catch (problem: Exception) {
                 actionError = readableMessage(problem) ?: "Could not open the repair order"
@@ -267,7 +330,7 @@ class RepairsViewModel(
     }
 
     fun close() {
-        selected = null
+        select(null)
         actionError = null
     }
 
@@ -285,7 +348,7 @@ class RepairsViewModel(
         viewModelScope.launch {
             try {
                 val created = repository.create(device.trim(), issue.trim(), serialNumber)
-                selected = created
+                select(created)
                 val current = (state as? LoadState.Ready)?.data.orEmpty()
                 state = LoadState.Ready(listOf(created) + current)
                 onCreated()
@@ -348,10 +411,10 @@ class RepairsViewModel(
                 if (next.status == "pending_approval") {
                     // A high-value quote above the approval threshold waits for a
                     // manager; the job stays quoted in the list until decided.
-                    selected = repository.get(jobId)
+                    select(repository.get(jobId))
                     actionError = "Sent for manager approval"
                 } else {
-                    selected = next
+                    select(next)
                     val current = (state as? LoadState.Ready)?.data.orEmpty()
                     state = LoadState.Ready(current.map { if (it.id == next.id) next else it })
                 }
@@ -373,7 +436,7 @@ class RepairsViewModel(
         viewModelScope.launch {
             try {
                 val next = block()
-                selected = next
+                select(next)
                 val current = (state as? LoadState.Ready)?.data.orEmpty()
                 state = LoadState.Ready(current.map { if (it.id == next.id) next else it })
                 onDone()
