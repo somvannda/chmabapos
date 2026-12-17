@@ -206,6 +206,7 @@ from app.schemas import (
     ExpenseBudgetReport,
     ExpenseBudgetRow,
     ExpenseBudgetSetRequest,
+    ExpenseAllocationRead,
     ExpenseCreateRequest,
     ExpenseListRead,
     ExpenseRead,
@@ -16092,19 +16093,19 @@ async def _expense_budget_report(db: AsyncSession, context: StoreContext, label:
     """Budgets and the posted spend they compare against, for one month.
 
     The actual side uses the same store + company-wide scope as profit and loss,
-    so a shared cost is compared with the same budget the store sees in its
-    statement. Categories are returned even without a budget, because the editor
-    needs every category to set one.
+    including each store's allocated share of a split company-wide cost. Categories
+    are returned even without a budget, because the editor needs every category
+    to set one.
     """
     scope = expenses_service.expense_scope(context.membership.company_id, context.store.id)
-    actual_rows = (
-        await db.execute(
-            select(Expense.category_id, func.coalesce(func.sum(Expense.amount), 0))
-            .where(*scope, Expense.status == "posted", Expense.spent_on >= start, Expense.spent_on <= end)
-            .group_by(Expense.category_id)
-        )
-    ).all()
-    actual = {category_id: Decimal(str(total)) for category_id, total in actual_rows}
+    actual: dict[UUID, Decimal] = {}
+    for expense in (
+        await db.execute(select(Expense).where(*scope, Expense.status == "posted", Expense.spent_on >= start, Expense.spent_on <= end))
+    ).scalars().all():
+        share = expenses_service.expense_share_for_store(expense, context.store.id)
+        if share <= 0:
+            continue
+        actual[expense.category_id] = actual.get(expense.category_id, Decimal("0.00")) + share
     budget_rows = (
         await db.execute(
             select(ExpenseBudget).where(
@@ -16261,17 +16262,40 @@ async def _expense_reads(db: AsyncSession, rows: list[Expense]) -> list[ExpenseR
         return []
     category_ids = {row.category_id for row in rows}
     store_ids = {row.store_id for row in rows if row.store_id}
+    for expense_row in rows:
+        for allocation in expense_row.allocations or []:
+            if isinstance(allocation, dict) and allocation.get("store_id"):
+                try:
+                    store_ids.add(UUID(str(allocation["store_id"])))
+                except ValueError:
+                    pass
     user_ids = {row.created_by for row in rows} | {row.approved_by for row in rows if row.approved_by}
     category_names = dict((await db.execute(select(ExpenseCategory.id, ExpenseCategory.name).where(ExpenseCategory.id.in_(category_ids)))).all())
     store_names = dict((await db.execute(select(Store.id, Store.name).where(Store.id.in_(store_ids)))).all()) if store_ids else {}
     user_names = dict((await db.execute(select(User.id, User.full_name).where(User.id.in_(user_ids)))).all()) if user_ids else {}
     reads = []
     for row in rows:
+        allocation_reads: list[ExpenseAllocationRead] = []
+        for allocation in row.allocations or []:
+            if not isinstance(allocation, dict) or not allocation.get("store_id"):
+                continue
+            try:
+                allocated_store_id = UUID(str(allocation["store_id"]))
+            except ValueError:
+                continue
+            allocation_reads.append(
+                ExpenseAllocationRead(
+                    store_id=allocated_store_id,
+                    store_name=store_names.get(allocated_store_id),
+                    percent=Decimal(str(allocation.get("percent") or "0")),
+                )
+            )
         reads.append(
             ExpenseRead(
                 id=row.id,
                 store_id=row.store_id,
                 store_name=store_names.get(row.store_id),
+                allocations=allocation_reads,
                 category_id=row.category_id,
                 category_name=category_names.get(row.category_id, "Uncategorized"),
                 spent_on=row.spent_on,
@@ -16308,6 +16332,33 @@ async def _expense_read(db: AsyncSession, row: Expense) -> ExpenseRead:
 async def _expense_category_read(db: AsyncSession, row: ExpenseCategory) -> ExpenseCategoryRead:
     count = await db.scalar(select(func.count(Expense.id)).where(Expense.category_id == row.id)) or 0
     return ExpenseCategoryRead(id=row.id, name=row.name, is_active=row.is_active, expense_count=int(count), created_at=row.created_at)
+
+
+async def _validated_expense_allocations(db: AsyncSession, company_id: UUID, store_id: UUID | None, allocations) -> list[dict] | None:
+    """Validate a company-wide expense's store split; None clears it.
+
+    Percentages must be positive, name each store once, reference stores of this
+    company and sum to exactly 100. A store-scoped expense cannot carry a split.
+    """
+    if not allocations:
+        return None
+    if store_id is not None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Allocations apply only to a company-wide expense")
+    seen: set[UUID] = set()
+    total = Decimal("0")
+    cleaned: list[dict] = []
+    for item in allocations:
+        if item.store_id in seen:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Each store may appear once")
+        seen.add(item.store_id)
+        total += item.percent
+        cleaned.append({"store_id": str(item.store_id), "percent": f"{item.percent:.2f}"})
+    if total != Decimal("100"):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Allocation percentages must sum to 100")
+    found = set((await db.execute(select(Store.id).where(Store.company_id == company_id, Store.id.in_(seen)))).scalars().all())
+    if found != seen:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="One or more stores are not in this company")
+    return cleaned
 
 
 async def _queue_expense_approval(db: AsyncSession, context: StoreContext, expense: Expense, reason: str | None = None) -> ApprovalRequest:
@@ -16505,11 +16556,13 @@ async def create_expense(
     # Omitting store_id means "this store"; sending null explicitly records a
     # company-wide cost shared by every location.
     store_id = payload.store_id if "store_id" in payload.model_fields_set else context.store.id
+    allocations = await _validated_expense_allocations(db, context.membership.company_id, store_id, payload.allocations)
     if payload.recurrence != "none" and payload.recurrence_end_on is not None and payload.recurrence_end_on < payload.spent_on:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="The repeat cannot end before the first date")
     expense = Expense(
         company_id=context.membership.company_id,
         store_id=store_id,
+        allocations=allocations,
         category_id=category.id,
         spent_on=payload.spent_on,
         amount=payload.amount,
@@ -16590,6 +16643,8 @@ async def update_expense(
         expense.next_due_on = expenses_service.next_occurrence(expense.spent_on, payload.recurrence) if payload.recurrence != "none" else None
     if "recurrence_end_on" in payload.model_fields_set:
         expense.recurrence_end_on = payload.recurrence_end_on
+    if "allocations" in payload.model_fields_set:
+        expense.allocations = await _validated_expense_allocations(db, context.membership.company_id, expense.store_id, payload.allocations)
     if expense.tax_amount > expense.amount:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Tax cannot be greater than the amount")
     if expense.recurrence_end_on is not None and expense.recurrence_end_on < expense.spent_on:
@@ -16778,7 +16833,9 @@ async def report_profit_loss(
     start_date, end_date, start_at, end_at = _report_window(context.store, from_date, to_date)
     places = await _store_money_places(db, context.store)
     figures = await expenses_service.period_figures(db, context.store, start_at, end_at)
-    posted = await expenses_service.posted_expenses(db, context.membership.company_id, context.store.id, start_date, end_date)
+    posted_shares = await expenses_service.posted_expense_shares(db, context.membership.company_id, context.store.id, start_date, end_date)
+    # A company-wide expense allocated elsewhere has a zero share here.
+    posted = [(row, share) for row, share in posted_shares if share > 0]
     open_bills = list(
         (
             await db.execute(
@@ -16793,7 +16850,7 @@ async def report_profit_loss(
         ).scalars().all()
     )
     accrued_bills = sum((bill.amount for bill in open_bills), Decimal("0.00"))
-    category_ids = {row.category_id for row in posted}
+    category_ids = {row.category_id for row, _share in posted}
     category_names = dict((await db.execute(select(ExpenseCategory.id, ExpenseCategory.name).where(ExpenseCategory.id.in_(category_ids)))).all()) if category_ids else {}
 
     def money(value: Decimal) -> Decimal:
@@ -16802,7 +16859,7 @@ async def report_profit_loss(
     def percent(numerator: Decimal, denominator: Decimal) -> float:
         return float((numerator / denominator * Decimal("100")).quantize(Decimal("0.01"))) if denominator else 0.0
 
-    expenses_total = sum((row.amount for row in posted), Decimal("0.00"))
+    expenses_total = sum((share for _row, share in posted), Decimal("0.00"))
     warranty_cost, warranty_credits, write_off_cost, cost_events = await _warranty_and_writeoff_events(db, context.store.id, start_at, end_at)
     gross_profit = figures.net_revenue - figures.cost_of_goods
     contribution_profit = gross_profit - warranty_cost + warranty_credits - write_off_cost
@@ -16811,15 +16868,15 @@ async def report_profit_loss(
     by_category: dict[str, dict] = {}
     by_vendor: dict[str, dict] = {}
     by_method: dict[str, dict] = {}
-    for row in posted:
+    for row, share in posted:
         category = by_category.setdefault(str(row.category_id), {"id": row.category_id, "name": category_names.get(row.category_id, "Uncategorized"), "amount": Decimal("0"), "count": 0})
-        category["amount"] += row.amount
+        category["amount"] += share
         category["count"] += 1
         vendor = by_vendor.setdefault(row.payee or "Unassigned", {"amount": Decimal("0"), "count": 0})
-        vendor["amount"] += row.amount
+        vendor["amount"] += share
         vendor["count"] += 1
         method = by_method.setdefault(row.payment_method or "other", {"amount": Decimal("0"), "count": 0})
-        method["amount"] += row.amount
+        method["amount"] += share
         method["count"] += 1
 
     category_rows = [
@@ -16861,9 +16918,9 @@ async def report_profit_loss(
     for refund in figures.refund_events:
         key = bucket_key(refund.at)
         buckets.setdefault(key, {"revenue": Decimal("0"), "cost": Decimal("0"), "expenses": Decimal("0")})["revenue"] -= refund.amount
-    for row in posted:
+    for row, share in posted:
         key = row.spent_on.isoformat() if granularity == "day" else row.spent_on.strftime("%Y-%m")
-        buckets.setdefault(key, {"revenue": Decimal("0"), "cost": Decimal("0"), "expenses": Decimal("0")})["expenses"] += row.amount
+        buckets.setdefault(key, {"revenue": Decimal("0"), "cost": Decimal("0"), "expenses": Decimal("0")})["expenses"] += share
     for event_at, kind, amount in cost_events:
         key = bucket_key(event_at)
         entry = buckets.setdefault(key, {"revenue": Decimal("0"), "cost": Decimal("0"), "expenses": Decimal("0")})
@@ -16914,8 +16971,8 @@ async def report_profit_loss(
         previous_start_at = datetime.combine(previous_start, datetime.min.time(), tzinfo=_store_timezone(context.store))
         previous_end_at = datetime.combine(previous_end + timedelta(days=1), datetime.min.time(), tzinfo=_store_timezone(context.store))
         previous_figures = await expenses_service.period_figures(db, context.store, previous_start_at, previous_end_at)
-        previous_expenses = await expenses_service.posted_expenses(db, context.membership.company_id, context.store.id, previous_start, previous_end)
-        previous_expense_total = sum((row.amount for row in previous_expenses), Decimal("0.00"))
+        previous_expenses = await expenses_service.posted_expense_shares(db, context.membership.company_id, context.store.id, previous_start, previous_end)
+        previous_expense_total = sum((share for _row, share in previous_expenses), Decimal("0.00"))
         previous_accrued = Decimal("0.00")
         for bill in (
             await db.execute(

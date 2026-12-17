@@ -12924,6 +12924,28 @@ export interface components {
             /** Is Active */
             is_active: boolean;
         };
+        /** ExpenseAllocationInput */
+        ExpenseAllocationInput: {
+            /**
+             * Store Id
+             * Format: uuid
+             */
+            store_id: string;
+            /** Percent */
+            percent: number | string;
+        };
+        /** ExpenseAllocationRead */
+        ExpenseAllocationRead: {
+            /**
+             * Store Id
+             * Format: uuid
+             */
+            store_id: string;
+            /** Store Name */
+            store_name?: string | null;
+            /** Percent */
+            percent: string;
+        };
         /** ExpenseBudgetItem */
         ExpenseBudgetItem: {
             /**
@@ -13091,6 +13113,8 @@ export interface components {
             recurrence: "none" | "weekly" | "monthly" | "quarterly" | "yearly";
             /** Recurrence End On */
             recurrence_end_on?: string | null;
+            /** Allocations */
+            allocations?: components["schemas"]["ExpenseAllocationInput"][] | null;
             /**
              * Submit
              * @default true
@@ -13119,6 +13143,8 @@ export interface components {
             store_id?: string | null;
             /** Store Name */
             store_name?: string | null;
+            /** Allocations */
+            allocations?: components["schemas"]["ExpenseAllocationRead"][];
             /**
              * Category Id
              * Format: uuid
@@ -13254,6 +13280,8 @@ export interface components {
             recurrence?: ("none" | "weekly" | "monthly" | "quarterly" | "yearly") | null;
             /** Recurrence End On */
             recurrence_end_on?: string | null;
+            /** Allocations */
+            allocations?: components["schemas"]["ExpenseAllocationInput"][] | null;
             /**
              * Submit
              * @default false

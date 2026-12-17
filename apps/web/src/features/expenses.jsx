@@ -58,6 +58,9 @@ function ExpenseFormModal({ token, storeId, currency, categories, expense, store
     recurrence: expense?.recurrence || "none",
     recurrence_end_on: expense?.recurrence_end_on || "",
     company_wide: expense ? expense.store_id === null : false,
+    allocations: expense?.allocations?.length
+      ? Object.fromEntries(expense.allocations.map((row) => [row.store_id, String(Number(row.percent))]))
+      : {},
   });
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -86,6 +89,14 @@ function ExpenseFormModal({ token, storeId, currency, categories, expense, store
 
   const submit = async (postNow) => {
     if (!form.category_id || !(Number(form.amount) > 0)) return;
+    const allocationRows = Object.entries(form.allocations || {})
+      .map(([id, percent]) => ({ store_id: id, percent: String(percent).trim() }))
+      .filter((row) => row.percent !== "" && Number(row.percent) > 0);
+    const allocationTotal = allocationRows.reduce((sum, row) => sum + (Number(row.percent) || 0), 0);
+    if (form.company_wide && allocationRows.length && Math.abs(allocationTotal - 100) > 0.001) {
+      setError("Allocated percentages must total 100%.");
+      return;
+    }
     setBusy(true);
     setError("");
     const body = {
@@ -102,6 +113,7 @@ function ExpenseFormModal({ token, storeId, currency, categories, expense, store
       recurrence_end_on: form.recurrence === "none" ? null : form.recurrence_end_on || null,
       submit: postNow,
     };
+    if (form.company_wide) body.allocations = allocationRows;
     try {
       if (editing) {
         await api.updateExpense(token, storeId, expense.id, body);
@@ -171,6 +183,34 @@ function ExpenseFormModal({ token, storeId, currency, categories, expense, store
               <span className="mt-0.5 block text-[11px] text-[#92939d]">Shared by every store, such as head-office rent or an accountant.</span>
             </span>
           </label>
+        )}
+        {form.company_wide && stores.length > 1 && (
+          <div className="rounded-xl border border-[#e9e9ef] px-4 py-3">
+            <p className="text-xs font-semibold text-[#4f5059]">Split across stores (optional)</p>
+            <p className="mt-0.5 text-[11px] text-[#92939d]">Leave every store blank to charge each one the full amount. Or enter percentages totalling 100%, so each store's profit, loss and budget count only its share.</p>
+            <div className="mt-3 space-y-2">
+              {stores.map((store) => (
+                <div key={store.id} className="flex items-center gap-3">
+                  <span className="min-w-0 flex-1 truncate text-xs text-[#4f5059]">{store.name}</span>
+                  <input
+                    value={(form.allocations || {})[store.id] || ""}
+                    onChange={(event) => set({ allocations: { ...(form.allocations || {}), [store.id]: event.target.value } })}
+                    inputMode="decimal"
+                    placeholder="—"
+                    aria-label={`Share for ${store.name}`}
+                    className="h-8 w-20 rounded-lg border border-[#e3e3ea] px-2 text-right text-xs outline-none focus:border-[#887bf3]"
+                  />
+                  <span className="text-xs text-[#92939d]">%</span>
+                </div>
+              ))}
+            </div>
+            {(() => {
+              const total = Object.values(form.allocations || {}).reduce((sum, value) => sum + (Number(value) || 0), 0);
+              if (total <= 0) return null;
+              const wrong = Math.abs(total - 100) > 0.001;
+              return <p className={`mt-2 text-[10px] font-semibold ${wrong ? "text-[#c2564b]" : "text-[#4d7a1f]"}`}>Allocated total: {total}%{wrong ? " (must be 100%)" : ""}</p>;
+            })()}
+          </div>
         )}
         <div className="rounded-xl border border-[#e9e9ef] px-4 py-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -596,7 +636,10 @@ export function LiveExpensesView({ token, storeId, workspace, stores = [], notif
                   </td>
                   <td className="px-3 py-3.5 text-xs text-[#777883]">{expense.payee || "—"}</td>
                   <td className="px-3 py-3.5 text-xs text-[#777883]">{METHOD_LABELS[expense.payment_method] || expense.payment_method}</td>
-                  <td className="px-3 py-3.5 text-xs text-[#777883]">{expense.store_name || <span className="font-semibold text-[#6957f5]">Company-wide</span>}</td>
+                  <td className="px-3 py-3.5 text-xs text-[#777883]">
+                    <div>{expense.store_name || <span className="font-semibold text-[#6957f5]">Company-wide</span>}</div>
+                    {expense.allocations?.length ? <div className="mt-0.5 text-[10px] text-[#a1a2ab]">{expense.allocations.map((row) => `${row.store_name || "Store"} ${Number(row.percent)}%`).join(" · ")}</div> : null}
+                  </td>
                   <td className="px-3 py-3.5 text-right text-xs font-extrabold text-[#303139]">{formatCurrencyAmount(Number(expense.amount), expense.currency_code || currency)}</td>
                   <td className="px-3 py-3.5"><StatusBadge status={expense.status} /></td>
                   <td className="px-2 py-3.5">

@@ -29,6 +29,13 @@ test("expenses: the ledger view offers the full lifecycle", () => {
   assert.match(expenses, /api\.uploadMediaAsset\(token, file\)/, "a receipt photo must be attachable");
 });
 
+test("expenses: a company-wide cost can be split across stores", () => {
+  assert.match(expenses, /Split across stores/, "the form must offer an allocation editor");
+  assert.match(expenses, /Allocated percentages must total 100%/, "the prompt must enforce a full split");
+  assert.match(expenses, /body\.allocations = allocationRows/, "the split must travel with the expense body");
+  assert.match(expenses, /expense\.allocations\?\.length/, "the ledger must show how a shared cost was split");
+});
+
 test("expenses: the view is mounted, routed and owner/manager only", () => {
   assert.match(workspace, /import \{ LiveExpensesView \} from "\.\/expenses"/, "the workspace must import the view");
   assert.match(workspace, /expenses: <LiveExpensesView/, "the view must be mounted");

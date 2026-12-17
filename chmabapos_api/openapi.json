@@ -40186,6 +40186,66 @@
         ],
         "title": "ExchangeRateUpdateRequest"
       },
+      "ExpenseAllocationInput": {
+        "properties": {
+          "store_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Store Id"
+          },
+          "percent": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,3}|(?=[\\d.]{1,6}0*$)\\d{0,3}\\.\\d{0,2}0*$)"
+              }
+            ],
+            "title": "Percent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "store_id",
+          "percent"
+        ],
+        "title": "ExpenseAllocationInput"
+      },
+      "ExpenseAllocationRead": {
+        "properties": {
+          "store_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Store Id"
+          },
+          "store_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Store Name"
+          },
+          "percent": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Percent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "store_id",
+          "percent"
+        ],
+        "title": "ExpenseAllocationRead"
+      },
       "ExpenseBudgetItem": {
         "properties": {
           "category_id": {
@@ -40563,6 +40623,20 @@
             ],
             "title": "Recurrence End On"
           },
+          "allocations": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ExpenseAllocationInput"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allocations"
+          },
           "submit": {
             "type": "boolean",
             "title": "Submit",
@@ -40627,6 +40701,13 @@
               }
             ],
             "title": "Store Name"
+          },
+          "allocations": {
+            "items": {
+              "$ref": "#/components/schemas/ExpenseAllocationRead"
+            },
+            "type": "array",
+            "title": "Allocations"
           },
           "category_id": {
             "type": "string",
@@ -41038,6 +41119,20 @@
               }
             ],
             "title": "Recurrence End On"
+          },
+          "allocations": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ExpenseAllocationInput"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allocations"
           },
           "submit": {
             "type": "boolean",
