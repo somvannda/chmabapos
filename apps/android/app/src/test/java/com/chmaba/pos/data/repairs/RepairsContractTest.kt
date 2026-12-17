@@ -1,5 +1,6 @@
 package com.chmaba.pos.data.repairs
 
+import com.chmaba.pos.data.store.OrderDto
 import com.google.gson.Gson
 import com.google.gson.JsonObject
 import org.junit.Assert.assertEquals
@@ -81,6 +82,26 @@ class RepairsContractTest {
         assertEquals("PART-9", job.lines[1].serialNumber)
         assertEquals("intake", job.events[0].fromStatus)
         assertEquals("quoted", job.events[0].toStatus)
+    }
+
+    @Test
+    fun `a pending invoice carries the QR payload the repair panel renders`() {
+        val order = gson.fromJson(
+            """
+            {
+              "id": "order-1",
+              "order_number": "ORD-0001",
+              "status": "payment_pending",
+              "total": "66.00",
+              "payments": [
+                {"id": "pay-1", "provider": "chamabapay", "status": "pending", "qr_string": "KHQR-PAYLOAD"}
+              ]
+            }
+            """.trimIndent(),
+            OrderDto::class.java,
+        )
+        assertEquals("payment_pending", order.status)
+        assertEquals("KHQR-PAYLOAD", order.payments.first().qrString)
     }
 
     @Test

@@ -125,6 +125,19 @@ data class OrderDto(
     @SerializedName("paid_at") val paidAt: String? = null,
     @SerializedName("items") val items: List<OrderItemDto> = emptyList(),
     @SerializedName("tenders") val tenders: List<OrderTenderDto> = emptyList(),
+    @SerializedName("payments") val payments: List<OrderPaymentDto> = emptyList(),
+)
+
+/** Mirrors PaymentRead, trimmed to the KHQR string the repair collection panel renders. */
+data class OrderPaymentDto(
+    @SerializedName("id") val id: String? = null,
+    @SerializedName("provider") val provider: String = "",
+    @SerializedName("status") val status: String = "",
+    @SerializedName("amount") val amount: String? = null,
+    @SerializedName("currency_code") val currencyCode: String? = null,
+    @SerializedName("external_id") val externalId: String? = null,
+    @SerializedName("qr_string") val qrString: String? = null,
+    @SerializedName("checkout_url") val checkoutUrl: String? = null,
 )
 
 /**
