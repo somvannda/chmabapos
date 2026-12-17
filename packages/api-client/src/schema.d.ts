@@ -2663,7 +2663,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Get Serial Detail
+         * @description One unit with its linked repair orders, warranty claims and service tickets.
+         */
+        get: operations["get_serial_detail_api_v1_serials__serial_id__get"];
         put?: never;
         post?: never;
         /**
@@ -17812,6 +17816,91 @@ export interface components {
                 [key: string]: unknown;
             } | null;
         };
+        /**
+         * SerialDetailRead
+         * @description One serial with its linked repair, warranty and service history.
+         */
+        SerialDetailRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Product Id
+             * Format: uuid
+             */
+            product_id: string;
+            /** Variant Id */
+            variant_id?: string | null;
+            /** Store Id */
+            store_id?: string | null;
+            /** Serial Number */
+            serial_number: string;
+            /** Imei */
+            imei?: string | null;
+            /**
+             * Status
+             * @default in_stock
+             */
+            status: string;
+            /** Cost Price */
+            cost_price?: string | null;
+            /** Supplier Warranty Months */
+            supplier_warranty_months?: number | null;
+            /** Supplier Warranty Until */
+            supplier_warranty_until?: string | null;
+            /** Customer Warranty Months */
+            customer_warranty_months?: number | null;
+            /** Customer Warranty Until */
+            customer_warranty_until?: string | null;
+            /** Sold At */
+            sold_at?: string | null;
+            /** Refurb Cost */
+            refurb_cost?: string | null;
+            /** Scrapped At */
+            scrapped_at?: string | null;
+            /** Write Off Cost */
+            write_off_cost?: string | null;
+            /** Condition Grade */
+            condition_grade?: string | null;
+            /** Battery Health */
+            battery_health?: number | null;
+            /** Battery Cycle Count */
+            battery_cycle_count?: number | null;
+            /** Condition Report */
+            condition_report?: {
+                [key: string]: unknown;
+            } | null;
+            /** Supplier Id */
+            supplier_id?: string | null;
+            /** Supplier Name */
+            supplier_name?: string | null;
+            /** Purchase Order Id */
+            purchase_order_id?: string | null;
+            /** Graded At */
+            graded_at?: string | null;
+            /** Graded By */
+            graded_by?: string | null;
+            /** Photos */
+            photos?: components["schemas"]["SerialPhotoRead"][];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Repair Orders */
+            repair_orders?: components["schemas"]["SerialRepairOrderRead"][];
+            /** Warranty Claims */
+            warranty_claims?: components["schemas"]["SerialWarrantyClaimRead"][];
+            /** Service Tickets */
+            service_tickets?: components["schemas"]["SerialServiceTicketRead"][];
+        };
         /** SerialLookupRead */
         SerialLookupRead: {
             /**
@@ -17902,6 +17991,50 @@ export interface components {
              */
             created_at: string;
         };
+        /**
+         * SerialRepairOrderRead
+         * @description A repair job linked to a serial, shown in the serial's service history.
+         */
+        SerialRepairOrderRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Job Number */
+            job_number: string;
+            /**
+             * Store Id
+             * Format: uuid
+             */
+            store_id: string;
+            /** Device Description */
+            device_description: string;
+            /** Issue */
+            issue: string;
+            /** Status */
+            status: string;
+            /**
+             * Shop Owned
+             * @default false
+             */
+            shop_owned: boolean;
+            /** Quote Total */
+            quote_total?: string | null;
+            /** Order Id */
+            order_id?: string | null;
+            /** Warranty Claim Id */
+            warranty_claim_id?: string | null;
+            /**
+             * Received At
+             * Format: date-time
+             */
+            received_at: string;
+            /** Completed At */
+            completed_at?: string | null;
+            /** Collected At */
+            collected_at?: string | null;
+        };
         /** SerialServiceTicketCreateRequest */
         SerialServiceTicketCreateRequest: {
             /**
@@ -17964,6 +18097,38 @@ export interface components {
             description?: string | null;
             /** Cost */
             cost?: number | string | null;
+        };
+        /**
+         * SerialWarrantyClaimRead
+         * @description A warranty claim linked to a serial, shown in the serial's service history.
+         */
+        SerialWarrantyClaimRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Claim Number */
+            claim_number: string;
+            /** Status */
+            status: string;
+            /** Resolution */
+            resolution?: string | null;
+            /** Issue */
+            issue: string;
+            /** Cost */
+            cost?: string | null;
+            /** Replacement Serial Id */
+            replacement_serial_id?: string | null;
+            /**
+             * Claimed At
+             * Format: date-time
+             */
+            claimed_at: string;
+            /** Decided At */
+            decided_at?: string | null;
+            /** Resolved At */
+            resolved_at?: string | null;
         };
         /**
          * SessionPolicyRead
@@ -25605,6 +25770,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StorePublicOrderSettings"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_serial_detail_api_v1_serials__serial_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                serial_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SerialDetailRead"];
                 };
             };
             /** @description Validation Error */

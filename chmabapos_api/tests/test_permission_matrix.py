@@ -291,6 +291,7 @@ EXPECTED: dict[tuple[str, str], tuple[str, ...]] = {
     ("DELETE", "/api/v1/serial-photos/{photo_id}"): ('roles:inventory_manager,manager,owner+perm:serials.manage',),
     ("GET", "/api/v1/serials"): (),
     ("DELETE", "/api/v1/serials/{serial_id}"): ('roles:inventory_manager,manager,owner+perm:serials.manage',),
+    ("GET", "/api/v1/serials/{serial_id}"): (),
     ("PATCH", "/api/v1/serials/{serial_id}"): ('roles:inventory_manager,manager,owner+perm:serials.manage',),
     ("GET", "/api/v1/serials/{serial_id}/conditions"): (),
     ("POST", "/api/v1/serials/{serial_id}/conditions"): ('roles:inventory_manager,manager,owner+perm:serials.manage',),

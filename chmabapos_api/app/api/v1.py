@@ -280,6 +280,10 @@ from app.schemas import (
     ProductSerialInput,
     ProductSerialRead,
     ProductSerialsSetRequest,
+    SerialDetailRead,
+    SerialRepairOrderRead,
+    SerialServiceTicketRead,
+    SerialWarrantyClaimRead,
     ProductSerialUpdateRequest,
     TradeInCreateRequest,
     TradeInRead,
@@ -8041,6 +8045,53 @@ async def serial_for_company(db: AsyncSession, serial_id: UUID, company_id: UUID
     if not serial:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Serial not found")
     return serial
+
+
+@router.get("/serials/{serial_id}", response_model=SerialDetailRead, tags=["catalog"])
+async def get_serial_detail(serial_id: UUID, membership: Membership = Depends(get_current_membership), db: AsyncSession = Depends(get_db), _gate: None = Depends(requires_serials_warranty)) -> SerialDetailRead:
+    """One unit with its linked repair orders, warranty claims and service tickets."""
+    serial = await serial_for_company(db, serial_id, membership.company_id)
+    repair_orders = (await db.execute(select(RepairOrder).where(RepairOrder.serial_id == serial_id, RepairOrder.company_id == membership.company_id).order_by(RepairOrder.created_at.desc()))).scalars().all()
+    claims = (await db.execute(select(WarrantyClaim).where(WarrantyClaim.serial_id == serial_id, WarrantyClaim.company_id == membership.company_id).order_by(WarrantyClaim.claimed_at.desc()))).scalars().all()
+    tickets = (await db.execute(select(SerialServiceTicket).where(SerialServiceTicket.serial_id == serial_id, SerialServiceTicket.company_id == membership.company_id).order_by(SerialServiceTicket.created_at.desc()))).scalars().all()
+    base = ProductSerialRead.model_validate(serial)
+    return SerialDetailRead(
+        **base.model_dump(),
+        repair_orders=[
+            SerialRepairOrderRead(
+                id=order.id,
+                job_number=order.job_number,
+                store_id=order.store_id,
+                device_description=order.device_description,
+                issue=order.issue,
+                status=order.status,
+                shop_owned=bool(order.shop_owned),
+                quote_total=order.quote_total,
+                order_id=order.order_id,
+                warranty_claim_id=order.warranty_claim_id,
+                received_at=order.received_at,
+                completed_at=order.completed_at,
+                collected_at=order.collected_at,
+            )
+            for order in repair_orders
+        ],
+        warranty_claims=[
+            SerialWarrantyClaimRead(
+                id=claim.id,
+                claim_number=claim.claim_number,
+                status=claim.status,
+                resolution=claim.resolution,
+                issue=claim.issue,
+                cost=claim.cost,
+                replacement_serial_id=claim.replacement_serial_id,
+                claimed_at=claim.claimed_at,
+                decided_at=claim.decided_at,
+                resolved_at=claim.resolved_at,
+            )
+            for claim in claims
+        ],
+        service_tickets=[SerialServiceTicketRead.model_validate(ticket) for ticket in tickets],
+    )
 
 
 @router.get("/serials/{serial_id}/conditions", response_model=list[SerialConditionHistoryRead], tags=["catalog"])
