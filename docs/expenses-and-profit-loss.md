@@ -142,8 +142,8 @@ the company base currency:
   effective on the day the cost belongs to;
 - store expenses are converted from the expense's own currency on its `spent_on`
   date;
-- company-wide expenses are not allocated to stores; they appear once in the
-  company total so the total is not inflated.
+- company-wide expenses appear once in the company total (with any per-store
+  allocation shown only on the store statements) so the total is not inflated.
 
 The report returns per-store rows plus company totals. The web Reports page shows
 it in **All stores** mode above the sales-by-store table. A store with no sales
@@ -155,6 +155,12 @@ cash sales, refunds, expenses and buybacks, cash in/out and net cash, plus compa
 totals in the base currency. Each cash movement is translated at the rate
 effective on its own day. Company-wide costs without a store have no drawer and
 are excluded. The web shows it beside the consolidated P&L card.
+
+Android and iOS show both statements as **all stores** cards on Reports when the
+plan includes `consolidated_reports`: totals in the base currency, then one row
+per store with its revenue/expenses and net profit (or cash in/out and net cash).
+The API still enforces the owner/manager role, so other roles simply do not see
+the cards.
 
 ## Vendor bills
 
@@ -236,8 +242,8 @@ period carry the accrued-bill line the same way.
 6. **Vendor spend** — top payees for the period (returned by the P&L endpoint).
 7. **Bills due** — open vendor invoices by aging bucket and vendor.
 
-Consolidated multi-store exports and a mobile bills screen are natural next steps
-and are not implemented yet.
+All of these now exist across the web and mobile clients; receipt/bill photo
+attachments on mobile remain the main gap.
 
 ## Exports
 
@@ -272,9 +278,10 @@ them as **P&L CSV** in Reports and **Export** on the Expenses page.
   the P&L, cash flow and consolidated P&L/cash-flow cards in Reports.
 - **Android** — Expenses destination under More → Business: period and status
   filters, summary tiles, add/edit drafts, post, void, delete, recurring bills,
-  an editable budget-vs-actual card for the current month, the P&L and cash
-  flow cards on Reports, and the Bills destination (aging, record/edit/void,
-  pay).
-- **iOS** — the same destinations, editable budget card, P&L and cash flow cards,
-  plus Bills with the same list, aging, forms and pay dialog. Receipt photo
-  upload and category management remain web-only for now.
+  an editable budget-vs-actual card for the current month, the P&L, cash
+  flow and consolidated all-stores cards on Reports, and the Bills destination
+  (aging, record/edit/void, pay).
+- **iOS** — the same destinations, editable budget card, P&L, cash flow and
+  consolidated all-stores cards, plus Bills with the same list, aging, forms and
+  pay dialog. Receipt photo upload and category management remain web-only for
+  now.
