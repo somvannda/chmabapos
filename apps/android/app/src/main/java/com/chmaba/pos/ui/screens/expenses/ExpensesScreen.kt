@@ -46,6 +46,7 @@ import com.chmaba.pos.data.expenses.ExpenseDto
 import com.chmaba.pos.data.expenses.ExpenseStatus
 import com.chmaba.pos.data.expenses.ExpensesViewModel
 import com.chmaba.pos.data.expenses.activeCategories
+import com.chmaba.pos.data.expenses.mediaUrl
 import com.chmaba.pos.data.reports.ReportPeriod
 import com.chmaba.pos.data.store.LoadState
 import com.chmaba.pos.data.store.money
@@ -131,9 +132,11 @@ fun ExpensesScreen(
     val summary = data?.summary
     val categories = viewModel.categories.activeCategories()
     val currency = expenses.firstOrNull()?.currencyCode ?: "USD"
+    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
 
     var formOpen by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<ExpenseDto?>(null) }
+    var receiptUrl by remember { mutableStateOf("") }
     var actionsFor by remember { mutableStateOf<ExpenseDto?>(null) }
     var budgetEditing by remember { mutableStateOf(false) }
 
@@ -141,17 +144,25 @@ fun ExpensesScreen(
         ExpenseFormDialog(
             expense = editing,
             categories = categories,
+            receiptUrl = receiptUrl,
+            uploadingReceipt = viewModel.uploadingReceipt,
+            receiptError = viewModel.receiptError,
             saving = viewModel.saving,
             error = viewModel.saveError,
+            onPickReceipt = { name, mime, bytes ->
+                viewModel.uploadReceipt(name, mime, bytes) { receiptUrl = it }
+            },
             onDismiss = {
                 viewModel.clearErrors()
                 formOpen = false
                 editing = null
+                receiptUrl = ""
             },
             onSave = { body ->
                 viewModel.save(editing?.id, body) {
                     formOpen = false
                     editing = null
+                    receiptUrl = ""
                 }
             },
         )
@@ -173,6 +184,20 @@ fun ExpensesScreen(
                         fontSize = 11.5.sp,
                         lineHeight = 16.sp,
                     )
+                    if (!expense.receiptUrl.isNullOrBlank()) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "View receipt",
+                            color = ChmabaBlue,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clickable {
+                                    mediaUrl(expense.receiptUrl)?.let { url -> runCatching { uriHandler.openUri(url) } }
+                                }
+                                .padding(vertical = 4.dp),
+                        )
+                    }
                     Spacer(Modifier.height(12.dp))
                     when (status) {
                         ExpenseStatus.Posted -> ChmabaButton(
@@ -190,6 +215,7 @@ fun ExpensesScreen(
                                 onClick = {
                                     actionsFor = null
                                     editing = expense
+                                    receiptUrl = expense.receiptUrl.orEmpty()
                                     formOpen = true
                                 },
                                 text = "Edit",
@@ -224,6 +250,7 @@ fun ExpensesScreen(
                             onClick = {
                                 actionsFor = null
                                 editing = expense
+                                receiptUrl = expense.receiptUrl.orEmpty()
                                 formOpen = true
                             },
                             text = "Edit (withdraws approval)",
@@ -289,6 +316,7 @@ fun ExpensesScreen(
             ChmabaButton(
                 onClick = {
                     editing = null
+                    receiptUrl = ""
                     viewModel.clearErrors()
                     formOpen = true
                 },
@@ -447,7 +475,11 @@ fun ExpensesScreen(
                         )
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            methodLabel(expense.paymentMethod) + if (expense.recurrence != "none") " · repeats" else "",
+                            listOfNotNull(
+                                methodLabel(expense.paymentMethod),
+                                "repeats".takeIf { expense.recurrence != "none" },
+                                "receipt attached".takeIf { !expense.receiptUrl.isNullOrBlank() },
+                            ).joinToString(" · "),
                             color = ChmabaGray400,
                             fontSize = 10.sp,
                         )
@@ -694,8 +726,12 @@ private fun BudgetEditDialog(
 private fun ExpenseFormDialog(
     expense: ExpenseDto?,
     categories: List<ExpenseCategoryDto>,
+    receiptUrl: String,
+    uploadingReceipt: Boolean,
+    receiptError: String?,
     saving: Boolean,
     error: String?,
+    onPickReceipt: (String, String, ByteArray) -> Unit,
     onDismiss: () -> Unit,
     onSave: (ExpenseCreateBody) -> Unit,
 ) {
@@ -713,10 +749,27 @@ private fun ExpenseFormDialog(
     var note by remember(expense?.id) { mutableStateOf(expense?.note.orEmpty()) }
     var recurrence by remember(expense?.id) { mutableStateOf(expense?.recurrence ?: "none") }
     var recurrenceEndOn by remember(expense?.id) { mutableStateOf(expense?.recurrenceEndOn.orEmpty()) }
+    var pickReceiptError by remember(expense?.id) { mutableStateOf<String?>(null) }
+
+    val receiptContext = androidx.compose.ui.platform.LocalContext.current
+    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+    val pickReceipt = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.GetContent(),
+    ) { uri ->
+        if (uri != null) {
+            val bytes = readReceiptJpeg(receiptContext, uri)
+            if (bytes == null) {
+                pickReceiptError = "Could not read that photo."
+            } else {
+                pickReceiptError = null
+                onPickReceipt("receipt-${System.currentTimeMillis()}.jpg", "image/jpeg", bytes)
+            }
+        }
+    }
 
     val validAmount = amount.trim().toDoubleOrNull()?.let { it > 0 } == true
     val validDate = Regex("\\d{4}-\\d{2}-\\d{2}").matches(spentOn.trim())
-    val canSave = validAmount && validDate && categoryId.isNotBlank() && !saving
+    val canSave = validAmount && validDate && categoryId.isNotBlank() && !saving && !uploadingReceipt
 
     fun body(submit: Boolean) = ExpenseCreateBody(
         spentOn = spentOn.trim(),
@@ -727,6 +780,7 @@ private fun ExpenseFormDialog(
         paymentMethod = paymentMethod,
         reference = reference.trim().takeIf { it.isNotBlank() },
         note = note.trim().takeIf { it.isNotBlank() },
+        receiptUrl = receiptUrl.trim().takeIf { it.isNotBlank() },
         recurrence = recurrence,
         recurrenceEndOn = recurrenceEndOn.trim().takeIf { it.isNotBlank() && recurrence != "none" },
         submit = submit,
@@ -810,6 +864,54 @@ private fun ExpenseFormDialog(
                         fontSize = 10.sp,
                     )
                 }
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Receipt", color = ChmabaGray900, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(1.dp))
+                        Text(
+                            if (receiptUrl.isNotBlank()) "Attached. Upload another to replace it." else "Optional photo of the bill, kept with the record.",
+                            color = ChmabaGray400,
+                            fontSize = 10.sp,
+                            lineHeight = 14.sp,
+                        )
+                    }
+                    if (receiptUrl.isNotBlank()) {
+                        Text(
+                            "View",
+                            color = ChmabaBlue,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clickable {
+                                    mediaUrl(receiptUrl)?.let { url -> runCatching { uriHandler.openUri(url) } }
+                                }
+                                .padding(horizontal = 6.dp, vertical = 4.dp),
+                        )
+                    }
+                    ChmabaButton(
+                        onClick = {
+                            pickReceiptError = null
+                            pickReceipt.launch("image/*")
+                        },
+                        text = when {
+                            uploadingReceipt -> "Uploading…"
+                            receiptUrl.isNotBlank() -> "Replace"
+                            else -> "Upload"
+                        },
+                        enabled = !uploadingReceipt && !saving,
+                        variant = ButtonVariant.Outline,
+                        size = ButtonSize.Small,
+                    )
+                }
+                val shownReceiptError = pickReceiptError ?: receiptError
+                if (!shownReceiptError.isNullOrBlank()) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(shownReceiptError, color = ChmabaRed, fontSize = 10.5.sp)
+                }
                 if (error != null) {
                     Spacer(Modifier.height(10.dp))
                     Text(error, color = ChmabaRed, fontSize = 11.sp, lineHeight = 15.sp)
@@ -845,6 +947,38 @@ private fun ExpenseFormDialog(
             )
         },
     )
+}
+
+/**
+ * Reads a picked receipt photo, scales it to at most 1600px on its longer side and
+ * compresses it to JPEG so it fits the media route's 5 MB cap. Returns null when
+ * the content cannot be decoded as an image.
+ */
+private fun readReceiptJpeg(context: android.content.Context, uri: android.net.Uri): ByteArray? {
+    val raw = try {
+        context.contentResolver.openInputStream(uri)?.use { stream -> stream.readBytes() }
+    } catch (_: Exception) {
+        null
+    } ?: return null
+    val bitmap = android.graphics.BitmapFactory.decodeByteArray(raw, 0, raw.size) ?: return null
+    val maxSide = 1600f
+    val scale = minOf(1f, maxSide / maxOf(bitmap.width, bitmap.height).coerceAtLeast(1).toFloat())
+    val scaled = if (scale < 1f) {
+        android.graphics.Bitmap.createScaledBitmap(
+            bitmap,
+            (bitmap.width * scale).toInt().coerceAtLeast(1),
+            (bitmap.height * scale).toInt().coerceAtLeast(1),
+            true,
+        )
+    } else {
+        bitmap
+    }
+    val out = java.io.ByteArrayOutputStream()
+    val ok = scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, out)
+    if (scaled !== bitmap) scaled.recycle()
+    bitmap.recycle()
+    if (!ok) return null
+    return out.toByteArray().takeIf { it.size in 1..5_000_000 }
 }
 
 @Composable

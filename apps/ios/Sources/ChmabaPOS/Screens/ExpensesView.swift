@@ -1,4 +1,6 @@
+import PhotosUI
 import SwiftUI
+import UIKit
 
 /// The operating-expense ledger, mirroring the web's Expenses view and the
 /// Android `ExpensesScreen`.
@@ -9,6 +11,7 @@ import SwiftUI
 /// looks like money already deducted.
 struct ExpensesView: View {
     @EnvironmentObject private var session: Session
+    @Environment(\.openURL) private var openURL
 
     let onBack: () -> Void
 
@@ -85,6 +88,12 @@ struct ExpensesView: View {
             titleVisibility: .visible
         ) {
             if let expense = actionTarget {
+                if let url = APIConfig.mediaURL(expense.receiptUrl) {
+                    Button("View receipt") {
+                        actionTarget = nil
+                        openURL(url)
+                    }
+                }
                 if expense.canEdit {
                     Button("Edit") {
                         actionTarget = nil
@@ -204,7 +213,9 @@ struct ExpensesView: View {
                                     .font(.system(size: 10))
                                     .foregroundStyle(ChmabaColor.faint)
                                     .lineLimit(1)
-                                Text(expense.methodLabel + (expense.recurrence != "none" ? " · repeats" : ""))
+                                Text(expense.methodLabel
+                                     + (expense.recurrence != "none" ? " · repeats" : "")
+                                     + (expense.receiptUrl == nil ? "" : " · receipt attached"))
                                     .font(.system(size: 10))
                                     .foregroundStyle(ChmabaColor.faint)
                                     .lineLimit(1)
@@ -457,6 +468,11 @@ private struct ExpenseFormSheet: View {
     @State private var recurrence: String
     @State private var hasRepeatEnd: Bool
     @State private var repeatEnd: Date
+    @State private var receiptUrl: String?
+    @State private var uploadingReceipt = false
+    @State private var receiptError: String?
+    @State private var receiptPickerShown = false
+    @State private var pickedPhoto: PhotosPickerItem?
     @State private var saving = false
     @State private var error: String?
 
@@ -494,12 +510,13 @@ private struct ExpenseFormSheet: View {
         _recurrence = State(initialValue: expense?.recurrence ?? "none")
         _hasRepeatEnd = State(initialValue: expense?.recurrenceEndOn != nil)
         _repeatEnd = State(initialValue: parseExpenseDay(expense?.recurrenceEndOn))
+        _receiptUrl = State(initialValue: expense?.receiptUrl)
     }
 
     private var editing: Bool { expense != nil }
     private var pendingApproval: Bool { expense?.status == "pending" }
     private var canSave: Bool {
-        guard !saving, !categoryId.isEmpty else { return false }
+        guard !saving, !uploadingReceipt, !categoryId.isEmpty else { return false }
         let parsed = Decimal(string: amount.trimmingCharacters(in: .whitespaces)) ?? 0
         return parsed > 0
     }
@@ -566,6 +583,8 @@ private struct ExpenseFormSheet: View {
                             .foregroundStyle(ChmabaColor.muted)
                     }
 
+                    receiptField
+
                     if let error {
                         Text(error)
                             .font(.system(size: 11))
@@ -605,6 +624,106 @@ private struct ExpenseFormSheet: View {
             }
         }
         .background(ChmabaColor.background)
+    }
+
+    private var receiptField: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Receipt")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(ChmabaColor.grey700)
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(receiptUrl == nil ? "No photo attached" : "Photo attached")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(ChmabaColor.textPrimary)
+                    Text(receiptUrl == nil
+                         ? "Optional photo of the bill, kept with the record."
+                         : "Upload another to replace it.")
+                        .font(.system(size: 10))
+                        .foregroundStyle(ChmabaColor.faint)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 6)
+                if let url = APIConfig.mediaURL(receiptUrl) {
+                    Link("View", destination: url)
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(ChmabaColor.purple)
+                }
+                ChmabaButton(
+                    text: uploadingReceipt ? "Uploading…" : (receiptUrl == nil ? "Upload" : "Replace"),
+                    variant: .outline,
+                    size: .small,
+                    enabled: !uploadingReceipt && !saving
+                ) {
+                    receiptError = nil
+                    receiptPickerShown = true
+                }
+            }
+            if let receiptError {
+                Text(receiptError)
+                    .font(.system(size: 10))
+                    .foregroundStyle(BadgeTone.red.foreground)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(ChmabaColor.surface, in: RoundedRectangle(cornerRadius: 12))
+        .overlay {
+            RoundedRectangle(cornerRadius: 12).strokeBorder(ChmabaColor.border, lineWidth: 1)
+        }
+        .photosPicker(isPresented: $receiptPickerShown, selection: $pickedPhoto, matching: .images)
+        .onChange(of: pickedPhoto) { _, item in
+            guard let item else { return }
+            Task { await uploadReceipt(item) }
+        }
+    }
+
+    /// Reads the picked photo, scales it to at most 1600px on its longer side and
+    /// uploads it as JPEG so it fits the media route's 5 MB cap. HEIC picks from the
+    /// library are converted because the route accepts only png/jpg/jpeg/webp/gif.
+    private func uploadReceipt(_ item: PhotosPickerItem) async {
+        uploadingReceipt = true
+        receiptError = nil
+        defer {
+            uploadingReceipt = false
+            pickedPhoto = nil
+        }
+        do {
+            guard let source = try await item.loadTransferable(type: Data.self),
+                  let jpeg = Self.receiptJpeg(from: source) else {
+                receiptError = "Could not read that photo."
+                return
+            }
+            guard jpeg.count <= 5_000_000 else {
+                receiptError = "That photo is larger than 5 MB. Choose a smaller one."
+                return
+            }
+            let filename = "receipt-\(Int(Date().timeIntervalSince1970)).jpg"
+            let asset: MediaAsset = try await APIClient.shared.uploadImage(
+                "media/assets",
+                filename: filename,
+                mimeType: "image/jpeg",
+                data: jpeg,
+                as: MediaAsset.self
+            )
+            receiptUrl = asset.url
+        } catch let apiError as APIError {
+            receiptError = apiError.errorDescription
+        } catch {
+            receiptError = "Could not upload the receipt."
+        }
+    }
+
+    private static func receiptJpeg(from data: Data) -> Data? {
+        guard let image = UIImage(data: data) else { return nil }
+        let maxSide: CGFloat = 1600
+        let longer = max(image.size.width, image.size.height)
+        let scale = longer > maxSide ? maxSide / longer : 1
+        let size = CGSize(width: (image.size.width * scale).rounded(), height: (image.size.height * scale).rounded())
+        let renderer = UIGraphicsImageRenderer(size: size)
+        let resized = renderer.image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
+        return resized.jpegData(compressionQuality: 0.8)
     }
 
     private func field(
@@ -661,6 +780,7 @@ private struct ExpenseFormSheet: View {
             paymentMethod: method,
             reference: reference.trimmingCharacters(in: .whitespacesAndNewlines),
             note: note.trimmingCharacters(in: .whitespacesAndNewlines),
+            receiptUrl: receiptUrl,
             recurrence: recurrence,
             recurrenceEndOn: recurrence == "none" || !hasRepeatEnd ? nil : formatExpenseDay(repeatEnd),
             submit: submit

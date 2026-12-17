@@ -12,15 +12,18 @@ import com.chmaba.pos.data.reports.ReportPeriod
 import com.chmaba.pos.data.store.LoadState
 import com.google.gson.annotations.SerializedName
 import kotlinx.coroutines.launch
+import okhttp3.MultipartBody
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.Header
+import retrofit2.http.Multipart
 import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.PUT
+import retrofit2.http.Part
 import retrofit2.http.Path
 import retrofit2.http.Query
 
@@ -105,6 +108,7 @@ data class ExpenseCreateBody(
     @SerializedName("payment_method") val paymentMethod: String = "cash",
     @SerializedName("reference") val reference: String? = null,
     @SerializedName("note") val note: String? = null,
+    @SerializedName("receipt_url") val receiptUrl: String? = null,
     @SerializedName("recurrence") val recurrence: String = "none",
     @SerializedName("recurrence_end_on") val recurrenceEndOn: String? = null,
     @SerializedName("submit") val submit: Boolean = true,
@@ -124,9 +128,19 @@ data class ExpenseUpdateBody(
     @SerializedName("payment_method") val paymentMethod: String,
     @SerializedName("reference") val reference: String,
     @SerializedName("note") val note: String,
+    @SerializedName("receipt_url") val receiptUrl: String? = null,
     @SerializedName("recurrence") val recurrence: String,
     @SerializedName("recurrence_end_on") val recurrenceEndOn: String? = null,
     @SerializedName("submit") val submit: Boolean = false,
+)
+
+/** Mirrors `MediaAssetRead`: the upload route answers the stored asset's URL. */
+data class MediaAssetDto(
+    @SerializedName("id") val id: String = "",
+    @SerializedName("url") val url: String = "",
+    @SerializedName("content_type") val contentType: String? = null,
+    @SerializedName("byte_size") val byteSize: Int = 0,
+    @SerializedName("original_filename") val originalFilename: String? = null,
 )
 
 // ---------------------------------------------------------------- profit & loss
@@ -468,6 +482,13 @@ interface ExpensesApi {
         @Query("from_date") fromDate: String? = null,
         @Query("to_date") toDate: String? = null,
     ): ConsolidatedCashFlowDto
+
+    @Multipart
+    @POST("media/assets")
+    suspend fun uploadReceipt(
+        @Header("Authorization") bearer: String,
+        @Part file: MultipartBody.Part,
+    ): MediaAssetDto
 }
 
 object ExpensesHttp {
@@ -555,6 +576,9 @@ class ExpensesRepository(private val api: ExpensesApi = ExpensesHttp.api) {
 
     suspend fun consolidatedCashFlow(period: ReportPeriod): ConsolidatedCashFlowDto =
         api.consolidatedCashFlow(bearer(), store(), period.from, period.to)
+
+    suspend fun uploadReceipt(filename: String, mimeType: String, bytes: ByteArray): MediaAssetDto =
+        api.uploadReceipt(bearer(), expenseReceiptPart(filename, mimeType, bytes))
 }
 
 /** Shared by the Expenses screen and the P&L card on Reports. */
@@ -592,6 +616,14 @@ class ExpensesViewModel(
     var actionError: String? by mutableStateOf(null)
         private set
 
+    /** True while a receipt photo is being uploaded to the media library. */
+    var uploadingReceipt: Boolean by mutableStateOf(false)
+        private set
+
+    /** A failed receipt upload, shown in the expense form. */
+    var receiptError: String? by mutableStateOf(null)
+        private set
+
     init { refresh() }
 
     fun select(next: ReportPeriod) {
@@ -615,6 +647,7 @@ class ExpensesViewModel(
     fun clearErrors() {
         saveError = null
         actionError = null
+        receiptError = null
     }
 
     fun refresh() {
@@ -698,6 +731,7 @@ class ExpensesViewModel(
                             paymentMethod = body.paymentMethod,
                             reference = body.reference.orEmpty(),
                             note = body.note.orEmpty(),
+                            receiptUrl = body.receiptUrl,
                             recurrence = body.recurrence,
                             recurrenceEndOn = body.recurrenceEndOn,
                             submit = body.submit,
@@ -711,6 +745,23 @@ class ExpensesViewModel(
             } catch (problem: Exception) {
                 saving = false
                 saveError = readableMessage(problem) ?: "Could not save the expense"
+            }
+        }
+    }
+
+    /** Uploads a receipt photo and hands its stored URL back to the expense form. */
+    fun uploadReceipt(filename: String, mimeType: String, bytes: ByteArray, onUploaded: (String) -> Unit) {
+        if (uploadingReceipt) return
+        uploadingReceipt = true
+        receiptError = null
+        viewModelScope.launch {
+            try {
+                val asset = repository.uploadReceipt(filename, mimeType, bytes)
+                uploadingReceipt = false
+                onUploaded(asset.url)
+            } catch (problem: Exception) {
+                uploadingReceipt = false
+                receiptError = readableMessage(problem) ?: "Could not upload the receipt"
             }
         }
     }

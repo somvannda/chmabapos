@@ -43,6 +43,29 @@ enum APIConfig {
     static func reset() {
         UserDefaults.standard.removeObject(forKey: key)
     }
+
+    /// Resolves a stored media path (`/media/companies/...`) to a URL the device can open.
+    ///
+    /// The API answers root-relative paths because the web serves media from its own host.
+    /// On a device a `Link` or browser needs the scheme and host too, taken from the API's
+    /// base URL. Absolute URLs are returned unchanged.
+    static func mediaURL(_ path: String?, base: URL = APIConfig.baseURL) -> URL? {
+        guard let raw = path?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
+            return nil
+        }
+        if raw.hasPrefix("http://") || raw.hasPrefix("https://") {
+            return URL(string: raw)
+        }
+        var origin = base
+        if var parts = URLComponents(url: base, resolvingAgainstBaseURL: false) {
+            parts.path = ""
+            parts.query = nil
+            parts.fragment = nil
+            origin = parts.url ?? base
+        }
+        let relative = raw.hasPrefix("/") ? raw : "/" + raw
+        return URL(string: relative, relativeTo: origin)?.absoluteURL
+    }
 }
 
 // MARK: - Errors
@@ -223,6 +246,59 @@ final class APIClient: @unchecked Sendable {
     @discardableResult
     func post<B: Encodable>(_ path: String, body: B) async throws -> Data {
         try await sendRaw(path, method: "POST", body: body, allowRefresh: true)
+    }
+
+    /// Uploads one image as `multipart/form-data` under the `file` field, for endpoints
+    /// declared as `file: UploadFile = File(...)` (media assets, product images).
+    ///
+    /// Mirrors `sendRaw`'s 401 refresh-and-retry, because an upload is just another
+    /// authenticated request and the access token can expire while a photo is open.
+    func uploadImage<T: Decodable>(
+        _ path: String,
+        filename: String,
+        mimeType: String,
+        data: Data,
+        as type: T.Type
+    ) async throws -> T {
+        let boundary = "chmaba-\(UUID().uuidString)"
+        let safeName = filename.replacingOccurrences(of: "\"", with: "")
+        var body = Data()
+        body.append(Data("--\(boundary)\r\n".utf8))
+        body.append(Data("Content-Disposition: form-data; name=\"file\"; filename=\"\(safeName)\"\r\n".utf8))
+        body.append(Data("Content-Type: \(mimeType)\r\n\r\n".utf8))
+        body.append(data)
+        body.append(Data("\r\n--\(boundary)--\r\n".utf8))
+
+        var request = makeUploadRequest(path, boundary: boundary, body: body)
+        var (responseData, response) = try await perform(request)
+        var status = (response as? HTTPURLResponse)?.statusCode ?? 0
+
+        if status == 401, shouldAttemptRefresh(path) {
+            _ = try await refreshAccessToken()
+            request = makeUploadRequest(path, boundary: boundary, body: body)
+            (responseData, response) = try await perform(request)
+            status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        }
+
+        guard (200..<300).contains(status) else {
+            throw APIError.http(status: status, detail: Self.detail(from: responseData))
+        }
+        return try decode(responseData, as: type)
+    }
+
+    private func makeUploadRequest(_ path: String, boundary: String, body: Data) -> URLRequest {
+        var request = URLRequest(url: baseURL.appending(path: path))
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        if let token = currentAccessToken() {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        if let storeId = currentStoreId() {
+            request.setValue(storeId, forHTTPHeaderField: "X-Store-ID")
+        }
+        request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        request.httpBody = body
+        return request
     }
 
     /// Decode raw response data with the same snake_case/date rules as `send`.
