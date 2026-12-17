@@ -231,6 +231,11 @@ line stay the single source of truth.
   closed. The web drawer loads the store's claims, offers the matching ones for
   the job's serial and a **Close as warranty** button; mobile renders the new
   status.
+- **Serial history drawer.** `GET /serials/{id}` returns the unit together
+  with its linked repair orders (job number, status, issue, quote total and
+  timestamps), warranty claims and service tickets. Both web serial drawers —
+  Find a serial and a product's Serials service panel — load that detail and
+  list repair orders and warranty claims alongside the existing tickets.
 
 ## 7. API
 
@@ -263,7 +268,8 @@ Every transition writes a `RepairOrderEvent`; the new routes need entries in
   Ready, Collect, Cancel), and the invoice once collected.
 - **Intake** from the Repairs view or from a serial's drawer (prefilled serial,
   customer, warranty check).
-- **Serial drawer**: linked repair orders in the Service panel.
+- **Serial drawer**: linked repair orders, warranty claims and service tickets
+  in the Service panel (both Find a serial and a product's Serials drawer).
 - **Customer status page** (later phase): a signed link with job status, like
   the online-order tracking page.
 - **Android / iOS**: list, job detail, status transitions in a later phase.

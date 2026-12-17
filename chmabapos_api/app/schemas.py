@@ -945,6 +945,39 @@ class ProductSerialRead(APIModel):
     updated_at: datetime
 
 
+class SerialRepairOrderRead(APIModel):
+    """A repair job linked to a serial, shown in the serial's service history."""
+
+    id: UUID
+    job_number: str
+    store_id: UUID
+    device_description: str
+    issue: str
+    status: str
+    shop_owned: bool = False
+    quote_total: Decimal | None = None
+    order_id: UUID | None = None
+    warranty_claim_id: UUID | None = None
+    received_at: datetime
+    completed_at: datetime | None = None
+    collected_at: datetime | None = None
+
+
+class SerialWarrantyClaimRead(APIModel):
+    """A warranty claim linked to a serial, shown in the serial's service history."""
+
+    id: UUID
+    claim_number: str
+    status: str
+    resolution: str | None = None
+    issue: str
+    cost: Decimal | None = None
+    replacement_serial_id: UUID | None = None
+    claimed_at: datetime
+    decided_at: datetime | None = None
+    resolved_at: datetime | None = None
+
+
 class ProductSerialInput(BaseModel):
     serial_number: str = Field(min_length=1, max_length=120)
     imei: str | None = Field(default=None, max_length=40)
@@ -1104,6 +1137,14 @@ class SerialServiceTicketRead(APIModel):
     resolved_at: datetime | None = None
     created_at: datetime
     updated_at: datetime
+
+
+class SerialDetailRead(ProductSerialRead):
+    """One serial with its linked repair, warranty and service history."""
+
+    repair_orders: list[SerialRepairOrderRead] = Field(default_factory=list)
+    warranty_claims: list[SerialWarrantyClaimRead] = Field(default_factory=list)
+    service_tickets: list[SerialServiceTicketRead] = Field(default_factory=list)
 
 
 class SerialServiceTicketCreateRequest(BaseModel):
