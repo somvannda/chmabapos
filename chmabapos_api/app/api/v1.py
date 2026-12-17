@@ -476,7 +476,7 @@ from app.services.orders import complete_order, consume_inventory_batches, ensur
 from app.services.billing_emails import queue_billing_failure_email, queue_billing_receipt_email
 from app.services.email_layout import data_table, transactional_email
 from app.services.inventory import low_stock_items
-from app.services.sale_emails import ONLINE_ORDER_ACK_SOURCE, queue_online_order_acknowledgement, queue_order_expired_notice, queue_refund_confirmation, queue_repair_ready, queue_service_ticket_email, receipt_body
+from app.services.sale_emails import ONLINE_ORDER_ACK_SOURCE, queue_online_order_acknowledgement, queue_order_expired_notice, queue_refund_confirmation, queue_repair_collected, queue_repair_ready, queue_service_ticket_email, receipt_body
 from app.services.turnstile import verify_turnstile
 from app.services.store_notifications import daily_summary_body, low_stock_body, owner_emails, queue_public_order_note, queue_refund_note, queue_shift_closed_note, queue_team_activity
 from app.services.sessions import create_session, is_new_device, revoke_session_by_token, revoke_user_sessions, rotate_session
@@ -5885,6 +5885,22 @@ def _repair_ticket_summary(order: RepairOrder) -> str:
     return f"{order.job_number} · {order.issue}"[:180]
 
 
+async def _queue_repair_collected_notice(db: AsyncSession, *, store: Store, customer_id: UUID | None, shop_owned: bool, public_token: str | None, job_number: str, device_description: str, invoice_number: str | None = None, total=None, currency_code: str | None = None) -> None:
+    """Best-effort collected notice; a mail failure never undoes the collection."""
+    if shop_owned or not customer_id:
+        return
+    customer = await db.get(Customer, customer_id)
+    if customer is None or not customer.email:
+        return
+    status_url = f"{settings.frontend_url.rstrip('/')}/repair/{public_token}" if public_token else None
+    try:
+        if await queue_repair_collected(db, store, recipient=customer.email, customer_name=customer.name, job_number=job_number, device_description=device_description, status_url=status_url, invoice_number=invoice_number, total=total, currency_code=currency_code):
+            await db.commit()
+    except Exception:
+        await db.rollback()
+        logging.getLogger(__name__).exception("Could not queue the repair-collected email")
+
+
 async def _repair_service_ticket(db: AsyncSession, order: RepairOrder, *, user_id: UUID, status: str | None = None) -> SerialServiceTicket | None:
     """Keep the work-log ticket of a serialised repair job in step.
 
@@ -6342,7 +6358,9 @@ async def collect_repair_order(repair_order_id: UUID, payload: RepairOrderCollec
                         line.stock_consumed = True
                 _repair_event(db, order, "ready", "collected", f"Collected \u00b7 invoice {linked_invoice.order_number}", context.user.id)
                 await _repair_service_ticket(db, order, user_id=context.user.id, status="resolved")
+                notice = (order.customer_id, bool(order.shop_owned), order.public_token, order.job_number, order.device_description, linked_invoice.order_number, linked_invoice.total, linked_invoice.currency_code)
                 await db.commit()
+                await _queue_repair_collected_notice(db, store=context.store, customer_id=notice[0], shop_owned=notice[1], public_token=notice[2], job_number=notice[3], device_description=notice[4], invoice_number=notice[5], total=notice[6], currency_code=notice[7])
                 return await _repair_read(db, repair_order_id, context.store.id)
     if not order.lines:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="The repair has no lines to invoice")
@@ -6409,6 +6427,7 @@ async def collect_repair_order(repair_order_id: UUID, payload: RepairOrderCollec
     if order.status != "ready":
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This repair was already collected")
     order.order_id = invoice.id
+    notice = None
     if invoice.status == "paid":
         order.collected_at = utcnow()
         order.status = "collected"
@@ -6417,11 +6436,14 @@ async def collect_repair_order(repair_order_id: UUID, payload: RepairOrderCollec
                 line.stock_consumed = True
         _repair_event(db, order, "ready", "collected", (payload.note if payload else None) or f"Collected · invoice {invoice.order_number}", context.user.id)
         await _repair_service_ticket(db, order, user_id=context.user.id, status="resolved")
+        notice = (order.customer_id, bool(order.shop_owned), order.public_token, order.job_number, order.device_description, invoice.order_number, invoice.total, invoice.currency_code)
     else:
         # Asynchronous payment (KHQR): the invoice is linked now and complete_order
         # marks the job collected the moment the payment settles.
         _repair_event(db, order, "ready", "ready", (payload.note if payload else None) or f"QR payment requested · invoice {invoice.order_number}", context.user.id)
     await db.commit()
+    if notice is not None:
+        await _queue_repair_collected_notice(db, store=context.store, customer_id=notice[0], shop_owned=notice[1], public_token=notice[2], job_number=notice[3], device_description=notice[4], invoice_number=notice[5], total=notice[6], currency_code=notice[7])
     return await _repair_read(db, repair_order_id, context.store.id)
 
 

@@ -256,6 +256,12 @@ line stay the single source of truth.
   later ticket edits never double-count; cancelling, declining or closing as
   warranty marks it `cancelled`. Walk-in jobs without a serial keep no ticket,
   and quote lines stay on the job.
+- **Collected customer notice.** Collecting a customer repair — cash/card/bank,
+  a settled KHQR payment via `complete_order`, or a self-healed paid invoice —
+  queues a transactional `repair_collected` email (gated by `email_receipts`,
+  deduped per job) naming the job, device, invoice number and total with the
+  same public status link. Shop-owned returns and walk-ins without a customer
+  email send nothing; a mail failure never undoes the collection.
 
 ## 7. API
 

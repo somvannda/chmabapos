@@ -38,6 +38,7 @@ REFUND_SOURCE = "refund_confirmation"
 ONLINE_ORDER_ACK_SOURCE = "online_order_ack"
 SERVICE_TICKET_SOURCE = "service_ticket"
 REPAIR_READY_SOURCE = "repair_ready"
+REPAIR_COLLECTED_SOURCE = "repair_collected"
 TRANSACTIONAL_SOURCES = frozenset(
     {
         SALE_ALERT_SOURCE,
@@ -46,6 +47,7 @@ TRANSACTIONAL_SOURCES = frozenset(
         ONLINE_ORDER_ACK_SOURCE,
         SERVICE_TICKET_SOURCE,
         REPAIR_READY_SOURCE,
+        REPAIR_COLLECTED_SOURCE,
         "store_note",
         "billing_receipt",
         "billing_failure",
@@ -486,6 +488,65 @@ async def queue_repair_ready(
             body_html=html,
             status="queued",
             source=REPAIR_READY_SOURCE,
+        )
+    )
+    return 1
+
+
+async def queue_repair_collected(
+    db: AsyncSession,
+    store: Store,
+    *,
+    recipient: str,
+    customer_name: str | None,
+    job_number: str,
+    device_description: str,
+    status_url: str | None,
+    invoice_number: str | None = None,
+    total=None,
+    currency_code: str | None = None,
+) -> int:
+    """Email the customer that their repair has been collected and invoiced.
+
+    Gated on the paid ``email_receipts`` capability and deduped per job so a
+    retried status change or a late-settling QR cannot send it twice.
+    """
+    if not await _has_email_receipts(db, store.company_id):
+        return 0
+    greeting = f"Hi {escape(customer_name)}, " if customer_name else ""
+    rows = [
+        ["Repair", escape(job_number)],
+        ["Device", escape(device_description)],
+        ["Status", "Collected"],
+    ]
+    if invoice_number:
+        rows.append(["Invoice", escape(invoice_number)])
+    if total is not None and currency_code:
+        rows.append(["Total", escape(format_money(total, currency_code))])
+    link = f'<p style="margin:18px 0 0 0;"><a href="{escape(status_url)}">View the repair status</a></p>' if status_url else ""
+    body = (
+        f'<p style="margin:0 0 4px 0;">{greeting}thanks for collecting your repair from '
+        f"<strong>{escape(store.name)}</strong>.</p>"
+        + data_table(["", ""], rows, aligns=["left", "right"], show_header=False)
+        + link
+    )
+    html = transactional_email(
+        heading="Your repair is collected",
+        preview=f"Repair {job_number} is complete at {store.name}.",
+        body=body,
+        badge="Repair",
+    )
+    recipient_email = recipient.strip().lower()
+    subject = f"Repair collected · {job_number} · {store.name}"
+    if await _already_queued(db, REPAIR_COLLECTED_SOURCE, recipient_email, subject):
+        return 0
+    db.add(
+        EmailSend(
+            recipient_email=recipient_email,
+            subject=subject,
+            body_html=html,
+            status="queued",
+            source=REPAIR_COLLECTED_SOURCE,
         )
     )
     return 1
