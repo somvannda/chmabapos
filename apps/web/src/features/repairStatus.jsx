@@ -32,7 +32,7 @@ export function RepairStatusPage({ token, onHome }) {
   const current = status ? stepIndex(status.status) : -1;
   const closed = status ? CLOSED[status.status] : "";
 
-  return <div className="flex min-h-[100vh] items-center justify-center bg-[#f6f6f9] p-4 sm:p-8">
+  return <div className="flex min-h-[100dvh] items-center justify-center bg-[#f6f6f9] p-4 sm:p-8">
     <div className="w-full max-w-xl rounded-3xl border border-[#e9e9ef] bg-white p-6 shadow-sm sm:p-8">
       <div className="flex items-center gap-3">
         <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#f0efff] text-[#6957f5]"><Wrench size={18} /></div>
