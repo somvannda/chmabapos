@@ -169,10 +169,12 @@ team, help and plans. **Every `MoreDestination` in `ShellView` has a real screen
 is no placeholder left, and the destination switch is exhaustive, so adding a case
 without a screen is a compile error.
 
-Tapping a purchase order opens its lines with what was ordered and what arrived; a received
-line's unit cost can be corrected in place against `PATCH /purchases/{id}/lines/cost` (sold
-units keep the cost their sale was posted with). Like the rest of this app, that screen is
-not compiled by the iOS CI job — verify it with `xtool dev` on a device.
+Tapping a purchase order opens its lines with what was ordered and what arrived; an ordered or
+partly received order offers **Edit order** (supplier, note, ordered quantities and unreceived
+costs against `PATCH /purchases/{id}`), and a received line's unit cost can be corrected in place
+against `PATCH /purchases/{id}/lines/cost` (sold units keep the cost their sale was posted with).
+Like the rest of this app, that screen is not compiled by the iOS CI job - verify it with
+`xtool dev` on a device.
 
 ## Not built yet
 
@@ -184,7 +186,8 @@ not compiled by the iOS CI job — verify it with `xtool dev` on a device.
 - **Offline behaviour.**
 - **Write paths that are still read-only:** adding a supplier, creating a purchase order,
   and CSV export on Inventory and Reports. Their buttons report the gap rather than opening
-  nothing. Adding a customer, editing a product and adjusting a stock count are built.
+  nothing. Adding a customer, editing a product, editing an open purchase order and adjusting a
+  stock count are built.
 - **Product images and variants.** Both have their own endpoints
   (`POST /products/{id}/image`, `POST /products/{id}/variants`) and neither has a flow here.
 - **Refund and cancel on an order.** `OrderDetailView` shows what happened and stops, rather
