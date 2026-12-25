@@ -20,7 +20,7 @@ export function ErrorBoundary() {
   const error = useRouteError();
   const notFound = isRouteErrorResponse(error) && error.status === 404;
   return (
-    <main className="mx-auto flex min-h-screen max-w-[560px] flex-col items-center justify-center px-6 text-center">
+    <main className="mx-auto flex min-h-[100dvh] max-w-[560px] flex-col items-center justify-center px-6 text-center">
       <h1 className="text-xl font-extrabold tracking-[-.03em] text-ink">
         {notFound ? "We can't find that order" : "Something went wrong"}
       </h1>
@@ -47,27 +47,27 @@ export default function OrderStatus() {
   const paid = order.payment_status === "paid";
 
   return (
-    <div className="min-h-screen bg-page px-5 py-12">
+    <div className="min-h-[100dvh] bg-page px-5 py-8 sm:py-12">
       <main className="mx-auto max-w-[460px]">
-        <div className="rounded-2xl border border-line bg-surface p-7 text-center">
+        <div className="rounded-2xl border border-line bg-surface p-5 text-center sm:p-7">
           <p className="text-[10px] font-bold uppercase tracking-wide text-muted">{order.store_name}</p>
           <h1 className="mt-2 text-xl font-extrabold tracking-[-.03em] text-ink">{known.label}</h1>
           {known.detail ? <p className="mt-1.5 text-sm text-ink-soft">{known.detail}</p> : null}
 
           <dl className="mt-6 space-y-2 border-t border-line pt-4 text-left">
             {order.label ? (
-              <div className="flex items-center justify-between gap-4 text-xs">
-                <dt className="text-muted">Reference</dt>
-                <dd className="font-semibold text-ink-soft">{order.label}</dd>
+              <div className="flex items-start justify-between gap-4 text-xs">
+                <dt className="shrink-0 text-muted">Reference</dt>
+                <dd className="min-w-0 break-words text-right font-semibold text-ink-soft">{order.label}</dd>
               </div>
             ) : null}
-            <div className="flex items-center justify-between gap-4 text-xs">
-              <dt className="text-muted">Total</dt>
-              <dd className="font-semibold text-ink-soft">{formatMoney(order.total, order.currency_code)}</dd>
+            <div className="flex items-start justify-between gap-4 text-xs">
+              <dt className="shrink-0 text-muted">Total</dt>
+              <dd className="min-w-0 break-words text-right font-semibold text-ink-soft">{formatMoney(order.total, order.currency_code)}</dd>
             </div>
-            <div className="flex items-center justify-between gap-4 text-xs">
-              <dt className="text-muted">Payment</dt>
-              <dd className="font-semibold text-ink-soft">
+            <div className="flex items-start justify-between gap-4 text-xs">
+              <dt className="shrink-0 text-muted">Payment</dt>
+              <dd className="min-w-0 break-words text-right font-semibold text-ink-soft">
                 {paid ? "Paid" : order.payment_status === "pending" ? "Awaiting payment" : "Pay on collection"}
               </dd>
             </div>
@@ -78,7 +78,7 @@ export default function OrderStatus() {
           <button
             type="button"
             onClick={() => window.location.reload()}
-            className="mt-6 w-full rounded-xl bg-brand px-4 py-2.5 text-sm font-bold text-white"
+            className="mt-6 min-h-11 w-full rounded-xl bg-brand px-4 py-2.5 text-sm font-bold text-white"
           >
             Refresh status
           </button>

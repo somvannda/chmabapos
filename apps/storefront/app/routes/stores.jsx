@@ -122,9 +122,9 @@ export default function Stores() {
               name="q"
               defaultValue={q}
               placeholder="Search stores"
-              className="h-10 min-w-0 flex-1 rounded-xl border border-line bg-surface px-3.5 text-sm text-ink outline-none focus:border-brand"
+              className="h-11 min-w-0 flex-1 rounded-xl border border-line bg-surface px-3.5 text-base text-ink outline-none focus:border-brand sm:h-10 sm:text-sm"
             />
-            <button type="submit" className="rounded-xl bg-brand px-4 text-sm font-bold text-white">
+            <button type="submit" className="min-h-11 shrink-0 rounded-xl bg-brand px-4 text-sm font-bold text-white sm:min-h-0">
               Search
             </button>
           </Form>

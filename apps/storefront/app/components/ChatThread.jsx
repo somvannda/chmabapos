@@ -513,10 +513,10 @@ export default function ChatThread({
           <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-danger" />
           <span className="text-xs font-bold text-ink-soft">Recording {formatDuration(seconds * 1000)}</span>
           <div className="ml-auto flex items-center gap-2">
-            <button type="button" onClick={cancel} className="rounded-lg px-2 py-1 text-[11px] font-bold text-muted">
+            <button type="button" onClick={cancel} className="min-h-9 rounded-lg px-2 text-[11px] font-bold text-muted">
               Cancel
             </button>
-            <button type="button" onClick={stop} className="flex h-8 w-8 items-center justify-center rounded-full bg-brand text-white" aria-label="Use voice note">
+            <button type="button" onClick={stop} className="flex h-9 w-9 items-center justify-center rounded-full bg-brand text-white" aria-label="Use voice note">
               <StopIcon />
             </button>
           </div>
@@ -527,14 +527,14 @@ export default function ChatThread({
           className={`border-t border-line ${compact ? "px-2 py-2" : "px-3 py-2.5"}`}
         >
           <div className="flex items-end gap-1.5 rounded-2xl border border-line bg-surface px-2 py-1.5">
-            <button type="button" onClick={() => setEmojiOpen((value) => !value)} aria-label="Emoji" className="p-1 text-muted transition hover:text-brand">
+            <button type="button" onClick={() => setEmojiOpen((value) => !value)} aria-label="Emoji" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-muted transition hover:bg-brand-soft hover:text-brand">
               <SmileIcon />
             </button>
-            <button type="button" onClick={() => fileRef.current?.click()} aria-label="Attach a file" className="p-1 text-muted transition hover:text-brand">
+            <button type="button" onClick={() => fileRef.current?.click()} aria-label="Attach a file" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-muted transition hover:bg-brand-soft hover:text-brand">
               <PaperclipIcon />
             </button>
             {supported ? (
-              <button type="button" onClick={start} aria-label="Record a voice note" className="p-1 text-muted transition hover:text-brand">
+              <button type="button" onClick={start} aria-label="Record a voice note" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-muted transition hover:bg-brand-soft hover:text-brand">
                 <MicIcon />
               </button>
             ) : null}
@@ -555,7 +555,7 @@ export default function ChatThread({
               type="submit"
               disabled={busy || (!draft.trim() && !pending)}
               aria-label="Send"
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand text-white disabled:opacity-40"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand text-white disabled:opacity-40 sm:h-8 sm:w-8"
             >
               <SendIcon />
             </button>
