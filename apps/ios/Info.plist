@@ -44,11 +44,20 @@
     <key>CFBundleDisplayName</key>
     <string>Chmaba POS</string>
 
-    <!-- Portrait only. A till is held or mounted upright; landscape buys nothing
-         and costs us a layout pass. Matches the Android client's own restriction. -->
+    <!-- Support phones, tablets, split view and landscape; all screens are fluid
+         or constrained with size classes. -->
     <key>UISupportedInterfaceOrientations</key>
     <array>
         <string>UIInterfaceOrientationPortrait</string>
+        <string>UIInterfaceOrientationLandscapeLeft</string>
+        <string>UIInterfaceOrientationLandscapeRight</string>
+    </array>
+    <key>UISupportedInterfaceOrientations~ipad</key>
+    <array>
+        <string>UIInterfaceOrientationPortrait</string>
+        <string>UIInterfaceOrientationPortraitUpsideDown</string>
+        <string>UIInterfaceOrientationLandscapeLeft</string>
+        <string>UIInterfaceOrientationLandscapeRight</string>
     </array>
 </dict>
 </plist>

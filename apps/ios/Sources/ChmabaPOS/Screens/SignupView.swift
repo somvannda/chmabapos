@@ -84,7 +84,7 @@ struct SignupView: View {
                 AuthTextInput(placeholder: "+855 …", text: $phone, keyboard: .phonePad, contentType: .telephoneNumber)
             }
 
-            HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 12) {
                 AuthField(label: "Password") {
                     PasswordInput(placeholder: "••••••••", text: $password, focus: $passwordFocused)
                 }

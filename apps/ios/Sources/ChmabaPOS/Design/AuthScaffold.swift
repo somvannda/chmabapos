@@ -88,6 +88,7 @@ struct AuthSheet<Content: View>: View {
 ///     as negative padding on the hero so the layout box shrinks with it; an
 ///     `offset` would move the sheet visually but leave an uncovered band.
 struct AuthScaffold<Hero: View, Sheet: View>: View {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @ViewBuilder var hero: () -> Hero
     @ViewBuilder var sheet: () -> Sheet
 
@@ -104,7 +105,9 @@ struct AuthScaffold<Hero: View, Sheet: View>: View {
                     AuthSheet { sheet() }
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 }
+                .frame(maxWidth: horizontalSizeClass == .regular ? 520 : .infinity)
                 .frame(minHeight: proxy.size.height, alignment: .top)
+                .frame(maxWidth: .infinity)
             }
             .background(ChmabaColor.background)
             .scrollDismissesKeyboard(.interactively)

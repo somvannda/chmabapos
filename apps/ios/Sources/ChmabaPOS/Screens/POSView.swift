@@ -196,11 +196,9 @@ struct POSView: View {
     @State private var scanOpen = false
     @State private var notice: String?
 
-    /// `.pgrid` — two columns with a 9pt gap on mobile, not the adaptive 140pt grid the
-    /// web uses.
+    /// Adaptive 140pt grid: two columns on phones, more on tablets, matching the web grid.
     private let columns = [
-        GridItem(.flexible(), spacing: 9),
-        GridItem(.flexible(), spacing: 9),
+        GridItem(.adaptive(minimum: 140), spacing: 9),
     ]
 
     var body: some View {
@@ -520,6 +518,8 @@ struct QuantityStepper: View {
         HStack(spacing: Spacing.sm) {
             Button { onChange(quantity - 1) } label: {
                 ChmabaIconView(icon: .minus, size: 15, color: ChmabaColor.grey700)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
             .disabled(quantity <= 1)
 
@@ -530,6 +530,8 @@ struct QuantityStepper: View {
 
             Button { onChange(quantity + 1) } label: {
                 ChmabaIconView(icon: .plus, size: 15, color: ChmabaColor.grey700)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
         }
         .buttonStyle(.plain)

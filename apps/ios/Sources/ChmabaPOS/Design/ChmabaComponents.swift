@@ -104,8 +104,7 @@ enum ChmabaButtonSize {
 
     var height: CGFloat {
         switch self {
-        case .small: return 36
-        case .medium: return 40
+        case .small, .medium: return 44
         case .large: return 48
         }
     }
