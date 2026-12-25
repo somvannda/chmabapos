@@ -516,11 +516,11 @@ export const api = {
   },  suppliers: (token) => request("/suppliers", { token }),
   updateSupplier: (token, id, body) => request(`/suppliers/${id}`, { ...json("PATCH", body), token }),
   deleteSupplier: (token, id) => request(`/suppliers/${id}`, { method: "DELETE", token }),  purchases: (token, storeId) => request("/purchases", { token, storeId }),  createPurchase: (token, storeId, body) => request("/purchases", { ...json("POST", body), token, storeId }),  receivePurchase: (token, storeId, id, body = {}) => request(`/purchases/${id}/receive`, { ...json("POST", body), token, storeId }),
+  updatePurchase: (token, storeId, id, body) => request(`/purchases/${id}`, { ...json("PATCH", body), token, storeId }),
   cancelPurchase: (token, storeId, id) => request(`/purchases/${id}/cancel`, { ...json("POST", {}), token, storeId }),
   correctPurchaseLineCost: (token, storeId, id, body) => request(`/purchases/${id}/lines/cost`, { ...json("PATCH", body), token, storeId }),
   deletePurchase: (token, storeId, id) => request(`/purchases/${id}`, { method: "DELETE", token, storeId }),  createSupplier: (token, body) => request("/suppliers", { ...json("POST", body), token }),
-  productSupplierPrices: (token, productId) => request(`/products/${productId}/supplier-prices`, { token }),
-  setProductSupplierPrices: (token, productId, body) => request(`/products/${productId}/supplier-prices`, { ...json("PUT", body), token }),  adminAuditLogs: (token, limit = 50) => request(`/admin/audit-logs?limit=${limit}`, { token }),
+  adminAuditLogs: (token, limit = 50) => request(`/admin/audit-logs?limit=${limit}`, { token }),
   adminPlans: (token, params = {}) => {
     const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== undefined && value !== null && value !== ""));
     return request(`/admin/plans${query.toString() ? `?${query}` : ""}`, { token });
