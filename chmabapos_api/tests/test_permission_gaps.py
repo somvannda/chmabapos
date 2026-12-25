@@ -60,10 +60,6 @@ async def test_sales_adjacent_routes_are_role_guarded() -> None:
             inventory, inventory_email = await _invite(client, owner, ctx["store_id"], "inventory_manager", "matrix-inventory")
             emails.extend([cashier_email, inventory_email])
 
-            # Supplier cost is purchasing data, not cashier data.
-            assert (await client.get(f"/api/v1/products/{product['id']}/supplier-prices", headers=cashier)).status_code == 403
-            assert (await client.get(f"/api/v1/products/{product['id']}/supplier-prices", headers=inventory)).status_code == 200
-
             # Consolidated reporting stays with owners and managers.
             assert (await client.get("/api/v1/reports/consolidated", headers=cashier)).status_code == 403
             assert (await client.get("/api/v1/reports/consolidated", headers=inventory)).status_code == 403

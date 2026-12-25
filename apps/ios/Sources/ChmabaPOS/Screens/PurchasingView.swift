@@ -189,14 +189,26 @@ struct PurchasingView: View {
     }
 }
 
-/// A purchase order's lines and what arrived, with a cost correction for any received line.
+/// A purchase order's lines and what arrived, with a cost correction for any received line and
+/// an inline editor for open orders (supplier, note, ordered quantities and unreceived costs).
 ///
 /// The received unit cost is the basis the margin report freezes onto a sale, so it can be
 /// restated here against `PATCH /purchases/{id}/lines/cost` - the same correction the web and
 /// Android clients offer. Units already sold keep the cost their sale was posted with
 /// (server-enforced), and the sheet says so when the server reports them.
+private struct EditablePurchaseLine: Identifiable {
+    let id: String
+    let productId: String
+    let variantId: String?
+    let name: String
+    let variantName: String?
+    var quantity: String
+    var unitCost: String
+    let receivedQuantity: Double
+}
+
 private struct PurchaseOrderDetailSheet: View {
-    let order: PurchaseOrder
+    @State private var order: PurchaseOrder
     let currencyCode: String
     let onChanged: () -> Void
     let onClose: () -> Void
@@ -209,17 +221,29 @@ private struct PurchaseOrderDetailSheet: View {
     @State private var error: String?
     @State private var notice: String?
 
+    @State private var editing = false
+    @State private var editSupplierId: String?
+    @State private var editNote = ""
+    @State private var editLines: [EditablePurchaseLine] = []
+    @State private var editSuppliers: [Supplier] = []
+    @State private var editSaving = false
+    @State private var editError: String?
+
     init(
         order: PurchaseOrder,
         currencyCode: String,
         onChanged: @escaping () -> Void,
         onClose: @escaping () -> Void
     ) {
-        self.order = order
         self.currencyCode = currencyCode
         self.onChanged = onChanged
         self.onClose = onClose
+        _order = State(initialValue: order)
         _lines = State(initialValue: order.items)
+    }
+
+    private var canEdit: Bool {
+        ["ordered", "partially_received"].contains(order.status.lowercased())
     }
 
     private func lineKey(_ line: PurchaseLine) -> String {
@@ -227,13 +251,26 @@ private struct PurchaseOrderDetailSheet: View {
     }
 
     var body: some View {
+        Group {
+            if editing {
+                editView
+            } else {
+                detailView
+            }
+        }
+        .padding(20)
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private var detailView: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(order.poNumber)
                         .font(.system(size: 16, weight: .heavy))
                         .foregroundStyle(ChmabaColor.textPrimary)
-                    Text("\(order.supplier ?? "No supplier") · \(order.dateLabel)")
+                    Text("\(order.supplier ?? "No supplier") - \(order.dateLabel)")
                         .font(.system(size: 11))
                         .foregroundStyle(ChmabaColor.muted)
                 }
@@ -248,6 +285,19 @@ private struct PurchaseOrderDetailSheet: View {
                     }
                 }
                 .padding(.top, 14)
+            }
+
+            if canEdit {
+                ChmabaButton(
+                    text: "Edit order",
+                    variant: .outline,
+                    size: .small,
+                    fullWidth: true,
+                    enabled: savingKey == nil
+                ) {
+                    beginEditing()
+                }
+                .padding(.top, 8)
             }
 
             if let notice {
@@ -270,9 +320,214 @@ private struct PurchaseOrderDetailSheet: View {
             }
             .padding(.top, 14)
         }
-        .padding(20)
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
+    }
+
+    private var editView: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Edit \(order.poNumber)")
+                .font(.system(size: 16, weight: .heavy))
+                .foregroundStyle(ChmabaColor.textPrimary)
+            Text("Change the supplier, note or lines before receiving. Received units keep their quantity; correct their cost from the order detail after saving.")
+                .font(.system(size: 11))
+                .foregroundStyle(ChmabaColor.muted)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 4)
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Supplier")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(ChmabaColor.muted)
+                    Picker(
+                        "Supplier",
+                        selection: Binding(
+                            get: { editSupplierId ?? "" },
+                            set: { editSupplierId = $0.isEmpty ? nil : $0 }
+                        )
+                    ) {
+                        Text("No supplier").tag("")
+                        ForEach(editSuppliers) { supplier in
+                            Text(supplier.name + (supplier.isActive ? "" : " (inactive)"))
+                                .tag(supplier.id)
+                        }
+                        if let current = editSupplierId, !editSuppliers.contains(where: { $0.id == current }) {
+                            Text(order.supplier ?? "Current supplier").tag(current)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .tint(ChmabaColor.textPrimary)
+
+                    Text("Note")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(ChmabaColor.muted)
+                    TextField("Note (optional)", text: $editNote)
+                    .font(.system(size: 13))
+                    .padding(.horizontal, 12)
+                    .frame(height: 40)
+                    .background(ChmabaColor.surface, in: RoundedRectangle(cornerRadius: 12))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 12)
+                            .strokeBorder(ChmabaColor.border, lineWidth: 1)
+                    }
+                    .disabled(editSaving)
+
+                    ForEach($editLines) { lineBinding in
+                        let line = lineBinding.wrappedValue
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(line.name + (line.variantName.map { " - \($0)" } ?? ""))
+                                .font(.system(size: 12.5, weight: .bold))
+                                .foregroundStyle(ChmabaColor.textPrimary)
+                            if line.receivedQuantity > 0 {
+                                Text("\(Self.unitsText(line.receivedQuantity)) already received - cost is corrected from the order detail")
+                                    .font(.system(size: 10))
+                                    .foregroundStyle(ChmabaColor.faint)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            TextField("Ordered quantity", text: lineBinding.quantity)
+                            .keyboardType(.decimalPad)
+                            .font(.system(size: 13))
+                            .padding(.horizontal, 12)
+                            .frame(height: 40)
+                            .background(ChmabaColor.surface, in: RoundedRectangle(cornerRadius: 12))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 12)
+                                    .strokeBorder(ChmabaColor.border, lineWidth: 1)
+                            }
+                            .disabled(editSaving)
+
+                            TextField("Unit cost", text: lineBinding.unitCost)
+                            .keyboardType(.decimalPad)
+                            .font(.system(size: 13))
+                            .padding(.horizontal, 12)
+                            .frame(height: 40)
+                            .background(ChmabaColor.surface, in: RoundedRectangle(cornerRadius: 12))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 12)
+                                    .strokeBorder(ChmabaColor.border, lineWidth: 1)
+                            }
+                            .disabled(line.receivedQuantity > 0 || editSaving)
+                        }
+                        .padding(12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(ChmabaColor.backgroundAlt, in: RoundedRectangle(cornerRadius: 12))
+                    }
+
+                    if let problem = editProblem {
+                        Text(problem)
+                            .font(.system(size: 11))
+                            .foregroundStyle(BadgeTone.red.foreground)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if let editError {
+                        Text(editError)
+                            .font(.system(size: 11))
+                            .foregroundStyle(BadgeTone.red.foreground)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(.top, 12)
+            }
+
+            HStack(spacing: 8) {
+                ChmabaButton(text: "Cancel", variant: .outline, size: .medium, enabled: !editSaving) {
+                    editing = false
+                    editError = nil
+                }
+                ChmabaButton(
+                    text: editSaving ? "Saving..." : "Save changes",
+                    variant: .primary,
+                    size: .medium,
+                    enabled: editProblem == nil && !editSaving,
+                    loading: editSaving
+                ) {
+                    Task { await saveEdit() }
+                }
+            }
+            .padding(.top, 14)
+        }
+    }
+
+    private var editProblem: String? {
+        if editLines.isEmpty { return "An order needs at least one line." }
+        for line in editLines {
+            let text = line.quantity.trimmingCharacters(in: .whitespaces)
+            guard let quantity = Int(text), quantity > 0 else {
+                return "Enter a whole quantity for \(line.name)."
+            }
+            if Double(quantity) < line.receivedQuantity {
+                return "\(line.name) cannot be less than the \(Int(line.receivedQuantity)) already received."
+            }
+            let cost = line.unitCost.trimmingCharacters(in: .whitespaces)
+            if !cost.isEmpty, let problem = Self.unitCostProblem(cost) {
+                return problem
+            }
+        }
+        return nil
+    }
+
+    private func beginEditing() {
+        editSupplierId = order.supplierId
+        editNote = order.note ?? ""
+        editLines = lines.map { line in
+            EditablePurchaseLine(
+                id: lineKey(line),
+                productId: line.productId ?? "",
+                variantId: line.variantId,
+                name: line.productName ?? line.sku ?? "Item",
+                variantName: line.variantName,
+                quantity: String(line.quantity),
+                unitCost: line.unitCost ?? "",
+                receivedQuantity: line.receivedUnits
+            )
+        }
+        editSuppliers = []
+        editError = nil
+        editing = true
+        Task {
+            if let rows = try? await APIClient.shared.get("suppliers", as: [Supplier].self) {
+                editSuppliers = rows
+            }
+        }
+    }
+
+    @MainActor
+    private func saveEdit() async {
+        guard editProblem == nil else { return }
+        editSaving = true
+        editError = nil
+        notice = nil
+        let items = editLines.map { line in
+            let quantity = Int(line.quantity.trimmingCharacters(in: .whitespaces)) ?? 0
+            let cost = line.unitCost.trimmingCharacters(in: .whitespaces)
+            return PurchaseOrderUpdateItemRequest(
+                productId: line.productId,
+                variantId: line.variantId,
+                quantity: quantity,
+                unitCost: cost.isEmpty ? nil : cost
+            )
+        }
+        let trimmedNote = editNote.trimmingCharacters(in: .whitespaces)
+        do {
+            let updated = try await APIClient.shared.patch(
+                "purchases/\(order.id)",
+                body: PurchaseOrderUpdateRequest(
+                    supplierId: editSupplierId,
+                    note: trimmedNote.isEmpty ? nil : trimmedNote,
+                    items: items
+                ),
+                as: PurchaseOrder.self
+            )
+            order = updated
+            lines = updated.items
+            editing = false
+            notice = "Order updated."
+            onChanged()
+        } catch let apiError as APIError {
+            editError = apiError.errorDescription
+        } catch {
+            editError = "Could not update the purchase order."
+        }
+        editSaving = false
     }
 
     private func lineRow(_ line: PurchaseLine) -> some View {
@@ -289,7 +544,7 @@ private struct PurchaseOrderDetailSheet: View {
                     costEditor(line, key: key)
                 } else {
                     ChmabaButton(
-                        text: displayCost(line.unitCost).map { "Correct cost · \($0)" } ?? "Set cost",
+                        text: displayCost(line.unitCost).map { "Correct cost - \($0)" } ?? "Set cost",
                         variant: .outline,
                         size: .small,
                         enabled: savingKey == nil
@@ -329,7 +584,7 @@ private struct PurchaseOrderDetailSheet: View {
             }
             HStack(spacing: 8) {
                 ChmabaButton(
-                    text: savingKey == key ? "Saving…" : "Save cost",
+                    text: savingKey == key ? "Saving..." : "Save cost",
                     variant: .primary,
                     size: .small,
                     enabled: problem == nil && savingKey == nil,
@@ -350,7 +605,7 @@ private struct PurchaseOrderDetailSheet: View {
         return money(amount, code: currencyCode)
     }
 
-    /// "1 ordered · 1 received · $1,480.14 each · LAP-1", omitting what the order did not record.
+    /// "1 ordered - 1 received - $1,480.14 each - LAP-1", omitting what the order did not record.
     private static func summary(_ line: PurchaseLine, currencyCode: String) -> String {
         var parts = ["\(line.quantity) ordered"]
         if line.receivedUnits > 0 {
@@ -362,7 +617,7 @@ private struct PurchaseOrderDetailSheet: View {
         if let sku = line.sku, !sku.isEmpty {
             parts.append(sku)
         }
-        return parts.joined(separator: " · ")
+        return parts.joined(separator: " - ")
     }
 
     private static func unitsText(_ value: Double) -> String {

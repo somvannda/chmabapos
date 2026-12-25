@@ -136,7 +136,6 @@ from app.models import (
     StoreSequence,
     Supplier,
     SupplierBill,
-    SupplierPrice,
     SupportChatConversation,
     SupportChatMessage,
     SupportTicket,
@@ -335,12 +334,10 @@ from app.schemas import (
     ProductUpdateRequest,
     ProductVariantRead,
     ProductVariantsSetRequest,
-    SupplierPriceInput,
-    SupplierPriceRead,
-    SupplierPricesSetRequest,
     PurchaseOrderLineCostRequest,
     PurchaseOrderReceiveItem,
     PurchaseOrderReceiveRequest,
+    PurchaseOrderUpdateRequest,
     PasswordResetConfirmRequest,
     PasswordResetRequest,
     PasswordResetTokenRequest,
@@ -14342,96 +14339,12 @@ async def create_supplier(payload: dict, membership: Membership = purchasing_rol
     return {"id": str(row.id), "name": row.name, "contact_name": row.contact_name, "phone": row.phone, "email": row.email, "is_active": row.is_active}
 
 
-def supplier_price_read(row: SupplierPrice, supplier_name: str | None = None) -> SupplierPriceRead:
-    read = SupplierPriceRead.model_validate(row)
-    read.supplier_name = supplier_name
-    return read
-
-
-async def load_supplier_prices(db: AsyncSession, company_id: UUID, product_id: UUID) -> list[SupplierPriceRead]:
-    rows = (
-        await db.execute(
-            select(SupplierPrice, Supplier.name)
-            .outerjoin(Supplier, Supplier.id == SupplierPrice.supplier_id)
-            .where(SupplierPrice.company_id == company_id, SupplierPrice.product_id == product_id)
-            .order_by(Supplier.name, SupplierPrice.variant_id)
-        )
-    ).all()
-    return [supplier_price_read(row, name) for row, name in rows]
-
-
-@router.get("/products/{product_id}/supplier-prices", response_model=list[SupplierPriceRead], tags=["purchases"])
-async def list_product_supplier_prices(product_id: UUID, membership: Membership = purchasing_view_roles, db: AsyncSession = Depends(get_db)) -> list[SupplierPriceRead]:
-    """Supplier cost quotes for one product, one row per variant/supplier."""
-    product = (await db.execute(select(Product).where(Product.id == product_id, Product.company_id == membership.company_id))).scalar_one_or_none()
-    if not product:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Product not found")
-    return await load_supplier_prices(db, membership.company_id, product.id)
-
-
-@router.put("/products/{product_id}/supplier-prices", response_model=list[SupplierPriceRead], tags=["purchases"])
-async def set_product_supplier_prices(product_id: UUID, payload: SupplierPricesSetRequest, membership: Membership = purchasing_roles, db: AsyncSession = Depends(get_db)) -> list[SupplierPriceRead]:
-    """Replace the supplier offers for a product.
-
-    The payload is authoritative: any stored row whose target is absent is
-    removed. A product with variants is priced per variant; a product without
-    variants is priced at product level (``variant_id`` null). This is how the
-    same specification bought from several suppliers is compared without
-    duplicating the variant.
-    """
-    await require_plan_feature(db, membership.company_id, "purchasing")
-    product = (await db.execute(select(Product).where(Product.id == product_id, Product.company_id == membership.company_id))).scalar_one_or_none()
-    if not product:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Product not found")
-    variant_ids = {row.id for row in (await db.execute(select(ProductVariant).where(ProductVariant.product_id == product.id))).scalars().all()}
-    supplier_ids = {item.supplier_id for item in payload.prices}
-    if supplier_ids:
-        found = set((await db.execute(select(Supplier.id).where(Supplier.company_id == membership.company_id, Supplier.id.in_(supplier_ids)))).scalars().all())
-        missing = supplier_ids - found
-        if missing:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Unknown supplier: {missing.pop()}")
-    seen: set[tuple[UUID, UUID | None]] = set()
-    for item in payload.prices:
-        if item.variant_id is not None and item.variant_id not in variant_ids:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Variant does not belong to this product")
-        if item.variant_id is None and variant_ids:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="This product has variants; set variant_id on every supplier price")
-        target = (item.supplier_id, item.variant_id)
-        if target in seen:
-            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Duplicate supplier offer for the same target")
-        seen.add(target)
-    existing = (await db.execute(select(SupplierPrice).where(SupplierPrice.company_id == membership.company_id, SupplierPrice.product_id == product.id))).scalars().all()
-    existing_by_target = {(row.supplier_id, row.variant_id): row for row in existing}
-    kept: set[tuple[UUID, UUID | None]] = set()
-    for item in payload.prices:
-        row = existing_by_target.get((item.supplier_id, item.variant_id))
-        if row is None:
-            row = SupplierPrice(company_id=membership.company_id, supplier_id=item.supplier_id, product_id=product.id, variant_id=item.variant_id)
-            db.add(row)
-        row.unit_cost = item.unit_cost
-        row.currency_code = item.currency_code.upper() if item.currency_code else None
-        row.supplier_sku = item.supplier_sku.strip() if item.supplier_sku else None
-        row.lead_time_days = item.lead_time_days
-        row.min_order_qty = item.min_order_qty
-        row.note = item.note.strip() if item.note else None
-        kept.add((item.supplier_id, item.variant_id))
-    for target, row in existing_by_target.items():
-        if target not in kept:
-            await db.delete(row)
-    try:
-        await db.commit()
-    except IntegrityError:
-        await db.rollback()
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Duplicate supplier price") from None
-    return await load_supplier_prices(db, membership.company_id, product.id)
-
-
 @router.get("/purchases", tags=["purchases"])
 async def list_purchases(membership: Membership = purchasing_roles, context: StoreContext = Depends(get_store_context), db: AsyncSession = Depends(get_db), limit: int = Query(default=50, ge=1, le=200)) -> list[dict]:
     result = await db.execute(select(PurchaseOrder, Supplier.name).outerjoin(Supplier, (Supplier.id == PurchaseOrder.supplier_id) & (Supplier.company_id == PurchaseOrder.company_id)).where(PurchaseOrder.store_id == context.store.id).order_by(PurchaseOrder.created_at.desc()).limit(limit))
     rows = []
     for po, supplier_name in result.all():
-        rows.append({"id": str(po.id), "po_number": po.po_number, "status": po.status, "supplier": supplier_name, "note": po.note, "items": po.items or [], "created_at": po.created_at.isoformat(), "ordered_at": po.ordered_at.isoformat() if po.ordered_at else None, "received_at": po.received_at.isoformat() if po.received_at else None})
+        rows.append({"id": str(po.id), "po_number": po.po_number, "status": po.status, "supplier": supplier_name, "supplier_id": str(po.supplier_id) if po.supplier_id else None, "note": po.note, "items": po.items or [], "created_at": po.created_at.isoformat(), "ordered_at": po.ordered_at.isoformat() if po.ordered_at else None, "received_at": po.received_at.isoformat() if po.received_at else None})
     return rows
 
 
@@ -14509,6 +14422,103 @@ def _purchase_line_key(line: dict) -> tuple[str, str | None]:
     """Identity of a purchase-order line: the variant, or the product if it has none."""
     raw_variant_id = line.get("variant_id")
     return (str(line["product_id"]), str(raw_variant_id) if raw_variant_id else None)
+
+
+@router.patch("/purchases/{purchase_id}", tags=["purchases"])
+async def update_purchase(purchase_id: UUID, payload: PurchaseOrderUpdateRequest, membership: Membership = purchasing_roles, context: StoreContext = Depends(get_store_context), db: AsyncSession = Depends(get_db)) -> dict:
+    """Edit an open purchase order before it is fully received.
+
+    Supplier, note and lines can be changed while the order is ``ordered`` or
+    ``partially_received``. A line with received units keeps its identity,
+    cannot be removed or reduced below what already arrived, and its unit cost
+    is restated through the received-line correction instead so stock movements
+    and sold units stay consistent.
+    """
+    await require_plan_feature(db, context.membership.company_id, "purchasing")
+    po = (await db.execute(select(PurchaseOrder).where(PurchaseOrder.id == purchase_id, PurchaseOrder.store_id == context.store.id).with_for_update())).scalar_one_or_none()
+    if not po:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Purchase order not found")
+    if po.status not in ("ordered", "partially_received"):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Only open purchase orders can be edited")
+    existing_lines = [dict(line) for line in (po.items or [])]
+    existing_by_key = {_purchase_line_key(line): line for line in existing_lines}
+    product_ids = [item.product_id for item in payload.items]
+    products = (await db.execute(select(Product).where(Product.company_id == context.membership.company_id, Product.id.in_(product_ids)))).scalars().all()
+    by_id = {product.id: product for product in products}
+    variant_rows = (await db.execute(select(ProductVariant).where(ProductVariant.product_id.in_(list(by_id))))).scalars().all() if by_id else []
+    variants_by_id = {variant.id: variant for variant in variant_rows}
+    variants_by_product: dict[UUID, list[ProductVariant]] = defaultdict(list)
+    for variant in variant_rows:
+        variants_by_product[variant.product_id].append(variant)
+    snapshot = []
+    seen: set[tuple[str, str | None]] = set()
+    for item in payload.items:
+        key = (str(item.product_id), str(item.variant_id) if item.variant_id else None)
+        if key in seen:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Duplicate line for the same product and variant")
+        seen.add(key)
+        product = by_id.get(item.product_id)
+        if not product:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Product not found")
+        existing = existing_by_key.get(key)
+        if existing is None and not product.is_active:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"{product.name} is inactive; activate it before adding it to a purchase order")
+        variant = None
+        if item.variant_id is not None:
+            variant = variants_by_id.get(item.variant_id)
+            if not variant or variant.product_id != product.id:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Variant does not belong to this product")
+        elif variants_by_product.get(product.id):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Choose a variant for {product.name}")
+        received_quantity = int(existing.get("received_quantity") or 0) if existing else 0
+        if item.quantity < received_quantity:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Quantity for {product.name} cannot be less than the {received_quantity} unit(s) already received")
+        if received_quantity > 0:
+            previous_raw = existing.get("unit_cost")
+            previous_cost = Decimal(str(previous_raw)) if previous_raw not in (None, "") else None
+            if item.unit_cost != previous_cost:
+                raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Change the cost of received units with the received-line cost correction")
+        snapshot.append({
+            "product_id": str(product.id),
+            "product_name": product.name,
+            "sku": product.sku,
+            "variant_id": str(variant.id) if variant else None,
+            "variant_name": variant.name if variant else None,
+            "quantity": item.quantity,
+            "unit_cost": str(item.unit_cost) if item.unit_cost is not None else None,
+            **({"received_quantity": received_quantity} if received_quantity else {}),
+        })
+    for key, existing in existing_by_key.items():
+        if int(existing.get("received_quantity") or 0) > 0 and key not in seen:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="A line with received units cannot be removed")
+    supplier_name = None
+    if payload.supplier_id is not None:
+        supplier = (await db.execute(select(Supplier).where(Supplier.id == payload.supplier_id, Supplier.company_id == context.membership.company_id))).scalar_one_or_none()
+        if not supplier:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Supplier not found")
+        if not supplier.is_active and supplier.id != po.supplier_id:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Supplier is inactive; activate it before using it on a purchase order")
+        supplier_name = supplier.name
+    still_outstanding = sum(int(line["quantity"]) - int(line.get("received_quantity") or 0) for line in snapshot)
+    if po.status == "partially_received" and still_outstanding <= 0:
+        po.status = "received"
+        po.received_at = po.received_at or now_utc()
+    po.supplier_id = payload.supplier_id
+    po.note = (payload.note or "").strip()[:255] or None
+    po.items = snapshot
+    await db.commit()
+    return {
+        "id": str(po.id),
+        "po_number": po.po_number,
+        "status": po.status,
+        "supplier": supplier_name,
+        "supplier_id": str(po.supplier_id) if po.supplier_id else None,
+        "note": po.note,
+        "items": snapshot,
+        "created_at": po.created_at.isoformat(),
+        "ordered_at": po.ordered_at.isoformat() if po.ordered_at else None,
+        "received_at": po.received_at.isoformat() if po.received_at else None,
+    }
 
 
 @router.post("/purchases/{purchase_id}/receive", response_model=None, tags=["purchases"])
@@ -14845,10 +14855,9 @@ async def delete_supplier(supplier_id: UUID, membership: Membership = purchasing
     if not supplier:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Supplier not found")
     has_purchase_history = (await db.execute(select(PurchaseOrder.id).where(PurchaseOrder.supplier_id == supplier.id).limit(1))).scalar_one_or_none() is not None
-    has_offers = (await db.execute(select(SupplierPrice.id).where(SupplierPrice.supplier_id == supplier.id).limit(1))).scalar_one_or_none() is not None
     has_serial_history = (await db.execute(select(ProductSerial.id).where(ProductSerial.supplier_id == supplier.id).limit(1))).scalar_one_or_none() is not None
-    if has_purchase_history or has_offers or has_serial_history:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Supplier has offers or stock history; deactivate it to preserve records")
+    if has_purchase_history or has_serial_history:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Supplier has stock history; deactivate it to preserve records")
     await db.delete(supplier)
     await db.commit()
     return {"ok": True}

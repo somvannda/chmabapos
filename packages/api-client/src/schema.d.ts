@@ -4203,36 +4203,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/products/{product_id}/supplier-prices": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List Product Supplier Prices
-         * @description Supplier cost quotes for one product, one row per variant/supplier.
-         */
-        get: operations["list_product_supplier_prices_api_v1_products__product_id__supplier_prices_get"];
-        /**
-         * Set Product Supplier Prices
-         * @description Replace the supplier offers for a product.
-         *
-         *     The payload is authoritative: any stored row whose target is absent is
-         *     removed. A product with variants is priced per variant; a product without
-         *     variants is priced at product level (``variant_id`` null). This is how the
-         *     same specification bought from several suppliers is compared without
-         *     duplicating the variant.
-         */
-        put: operations["set_product_supplier_prices_api_v1_products__product_id__supplier_prices_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/purchases": {
         parameters: {
             query?: never;
@@ -4249,6 +4219,33 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/purchases/{purchase_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Purchase */
+        delete: operations["delete_purchase_api_v1_purchases__purchase_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Purchase
+         * @description Edit an open purchase order before it is fully received.
+         *
+         *     Supplier, note and lines can be changed while the order is ``ordered`` or
+         *     ``partially_received``. A line with received units keeps its identity,
+         *     cannot be removed or reduced below what already arrived, and its unit cost
+         *     is restated through the received-line correction instead so stock movements
+         *     and sold units stay consistent.
+         */
+        patch: operations["update_purchase_api_v1_purchases__purchase_id__patch"];
         trace?: never;
     };
     "/api/v1/purchases/{purchase_id}/receive": {
@@ -4404,23 +4401,6 @@ export interface paths {
         /** Cancel Purchase */
         post: operations["cancel_purchase_api_v1_purchases__purchase_id__cancel_post"];
         delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/purchases/{purchase_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /** Delete Purchase */
-        delete: operations["delete_purchase_api_v1_purchases__purchase_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -17367,6 +17347,40 @@ export interface components {
             items?: components["schemas"]["PurchaseOrderReceiveItem"][];
         };
         /**
+         * PurchaseOrderUpdateItem
+         * @description One edited line on an open purchase order.
+         */
+        PurchaseOrderUpdateItem: {
+            /**
+             * Product Id
+             * Format: uuid
+             */
+            product_id: string;
+            /** Variant Id */
+            variant_id?: string | null;
+            /** Quantity */
+            quantity: number;
+            /** Unit Cost */
+            unit_cost?: number | string | null;
+        };
+        /**
+         * PurchaseOrderUpdateRequest
+         * @description Replace the editable fields of an open purchase order.
+         *
+         *     Only orders that are ``ordered`` or ``partially_received`` can be edited.
+         *     A line with received units keeps its identity and cannot drop below what has
+         *     already arrived; its cost is restated through the received-line correction
+         *     instead so stock movements and sold units stay consistent.
+         */
+        PurchaseOrderUpdateRequest: {
+            /** Supplier Id */
+            supplier_id?: string | null;
+            /** Note */
+            note?: string | null;
+            /** Items */
+            items: components["schemas"]["PurchaseOrderUpdateItem"][];
+        };
+        /**
          * QzSignRead
          * @description The base64 RSA signature for a QZ request, plus the algorithm used.
          */
@@ -19940,71 +19954,6 @@ export interface components {
             tax_amount?: number | string | null;
             /** Notes */
             notes?: string | null;
-        };
-        /** SupplierPriceInput */
-        SupplierPriceInput: {
-            /** Id */
-            id?: string | null;
-            /**
-             * Supplier Id
-             * Format: uuid
-             */
-            supplier_id: string;
-            /** Variant Id */
-            variant_id?: string | null;
-            /** Unit Cost */
-            unit_cost: number | string;
-            /** Currency Code */
-            currency_code?: string | null;
-            /** Supplier Sku */
-            supplier_sku?: string | null;
-            /** Lead Time Days */
-            lead_time_days?: number | null;
-            /** Min Order Qty */
-            min_order_qty?: number | null;
-            /** Note */
-            note?: string | null;
-        };
-        /** SupplierPriceRead */
-        SupplierPriceRead: {
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /**
-             * Supplier Id
-             * Format: uuid
-             */
-            supplier_id: string;
-            /** Supplier Name */
-            supplier_name?: string | null;
-            /**
-             * Product Id
-             * Format: uuid
-             */
-            product_id: string;
-            /** Variant Id */
-            variant_id?: string | null;
-            /** Unit Cost */
-            unit_cost: string;
-            /** Currency Code */
-            currency_code?: string | null;
-            /** Supplier Sku */
-            supplier_sku?: string | null;
-            /** Lead Time Days */
-            lead_time_days?: number | null;
-            /** Min Order Qty */
-            min_order_qty?: number | null;
-            /** Note */
-            note?: string | null;
-            /** Updated At */
-            updated_at?: string | null;
-        };
-        /** SupplierPricesSetRequest */
-        SupplierPricesSetRequest: {
-            /** Prices */
-            prices?: components["schemas"]["SupplierPriceInput"][];
         };
         /**
          * SupportArticleRead
@@ -29739,72 +29688,6 @@ export interface operations {
             };
         };
     };
-    list_product_supplier_prices_api_v1_products__product_id__supplier_prices_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                product_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupplierPriceRead"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    set_product_supplier_prices_api_v1_products__product_id__supplier_prices_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                product_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SupplierPricesSetRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupplierPriceRead"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     list_purchases_api_v1_purchases_get: {
         parameters: {
             query?: {
@@ -29859,6 +29742,80 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_purchase_api_v1_purchases__purchase_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Store-ID"?: string | null;
+            };
+            path: {
+                purchase_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_purchase_api_v1_purchases__purchase_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Store-ID"?: string | null;
+            };
+            path: {
+                purchase_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PurchaseOrderUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -30174,41 +30131,6 @@ export interface operations {
         };
     };
     cancel_purchase_api_v1_purchases__purchase_id__cancel_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-Store-ID"?: string | null;
-            };
-            path: {
-                purchase_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    delete_purchase_api_v1_purchases__purchase_id__delete: {
         parameters: {
             query?: never;
             header?: {

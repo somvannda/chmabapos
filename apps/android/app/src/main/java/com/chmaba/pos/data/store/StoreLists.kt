@@ -188,6 +188,7 @@ data class PurchaseDto(
     @SerializedName("po_number") val poNumber: String? = null,
     @SerializedName("status") val status: String? = null,
     @SerializedName("supplier") val supplier: String? = null,
+    @SerializedName("supplier_id") val supplierId: String? = null,
     @SerializedName("note") val note: String? = null,
     /** The line snapshots. The list carries no total, so these are what a detail can show. */
     @SerializedName("items") val items: List<PurchaseLineDto> = emptyList(),
@@ -201,6 +202,7 @@ data class PurchaseDto(
  */
 data class PurchaseItemBody(
     @SerializedName("product_id") val productId: String,
+    @SerializedName("variant_id") val variantId: String? = null,
     @SerializedName("quantity") val quantity: Int,
     @SerializedName("unit_cost") val unitCost: String? = null,
 )
@@ -328,6 +330,20 @@ interface StoreListApi {
     suspend fun createPurchase(
         @Header("Authorization") bearer: String,
         @Header("X-Store-ID") storeId: String,
+        @Body body: PurchaseCreateBody,
+    ): PurchaseDto
+
+    /**
+     * Replaces an open purchase order's supplier, note and lines.
+     *
+     * The same body shape as create: the API validates it by hand and keeps any received quantity
+     * on lines that already arrived. Received lines cannot be removed or restated here.
+     */
+    @PATCH("purchases/{id}")
+    suspend fun updatePurchase(
+        @Header("Authorization") bearer: String,
+        @Header("X-Store-ID") storeId: String,
+        @Path("id") id: String,
         @Body body: PurchaseCreateBody,
     ): PurchaseDto
 
@@ -461,4 +477,8 @@ class StoreListRepository(private val api: StoreListApi = StoreListHttp.api) {
     /** Raises a purchase order and answers with what the server recorded. */
     suspend fun createPurchase(body: PurchaseCreateBody): PurchaseDto =
         api.createPurchase(bearer(), store(), body)
+
+    /** Replaces an open purchase order's supplier, note and lines. */
+    suspend fun updatePurchase(id: String, body: PurchaseCreateBody): PurchaseDto =
+        api.updatePurchase(bearer(), store(), id, body)
 }
