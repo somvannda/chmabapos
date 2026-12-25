@@ -78,6 +78,7 @@ data class PurchaseOrder(
     val id: String,
     val reference: String,
     val supplier: String,
+    val supplierId: String? = null,
     val lineCount: Int,
     val date: String,
     val status: PurchaseStatus,
@@ -157,7 +158,14 @@ fun lineWording(count: Int): String = count.toString() + (if (count == 1) " line
  * delivery of five things became five orders. [name] is carried for the sheet's own list: the wire
  * body only needs the id.
  */
-data class PoLine(val productId: String, val name: String, val quantity: Int, val unitCost: String? = null)
+data class PoLine(
+    val productId: String,
+    val name: String,
+    val quantity: Int,
+    val unitCost: String? = null,
+    val variantId: String? = null,
+    val receivedQuantity: Double = 0.0,
+)
 
 /**
  * The body a purchase order is raised with.
@@ -171,11 +179,16 @@ data class PoLine(val productId: String, val name: String, val quantity: Int, va
  * The golden file (app/src/test/resources/android-purchase-body.json) is this function's own output
  * for a fixed order, and the API's own suite posts that file to the real endpoint.
  */
-fun purchaseBody(lines: List<PoLine>, supplierId: String?): com.chmaba.pos.data.store.PurchaseCreateBody =
+fun purchaseBody(
+    lines: List<PoLine>,
+    supplierId: String?,
+    note: String? = null,
+): com.chmaba.pos.data.store.PurchaseCreateBody =
     com.chmaba.pos.data.store.PurchaseCreateBody(
         items = lines.map {
             com.chmaba.pos.data.store.PurchaseItemBody(
                 productId = it.productId,
+                variantId = it.variantId,
                 quantity = it.quantity,
                 // The API stores this with the line and reads it back when the order is received,
                 // where it becomes the cost basis of what arrives. A line with no cost sends none:
@@ -184,7 +197,51 @@ fun purchaseBody(lines: List<PoLine>, supplierId: String?): com.chmaba.pos.data.
             )
         },
         supplierId = supplierId,
+        note = note,
     )
+
+/** Whether an order can still be edited: until it is fully received, cancelled or deleted. */
+fun canEditOrder(order: PurchaseOrder): Boolean =
+    order.status == PurchaseStatus.Open || order.status == PurchaseStatus.Partial
+
+/** One editable line on the order form, kept as text while a person types. */
+data class PoEditLine(
+    val key: String,
+    val productId: String,
+    val variantId: String?,
+    val name: String,
+    val variant: String?,
+    val quantity: String,
+    val unitCost: String,
+    val receivedQuantity: Double,
+)
+
+/** Why the editable order lines cannot be sent, or null when they can. */
+fun editLinesProblem(lines: List<PoEditLine>): String? {
+    if (lines.isEmpty()) return "An order needs at least one line."
+    for (line in lines) {
+        val quantity = line.quantity.trim().toIntOrNull()
+        if (quantity == null || quantity <= 0) return "Enter a whole quantity for ${line.name}."
+        if (quantity < line.receivedQuantity) {
+            return "${line.name} cannot be less than the ${line.receivedQuantity.toInt()} already received."
+        }
+        unitCostProblem(line.unitCost)?.let { return it }
+    }
+    return null
+}
+
+/** Converts the editable lines back to the wire shape; call only after [editLinesProblem] is null. */
+fun editLinesToPoLines(lines: List<PoEditLine>): List<PoLine> =
+    lines.map {
+        PoLine(
+            productId = it.productId,
+            name = it.name,
+            quantity = it.quantity.trim().toInt(),
+            unitCost = it.unitCost.trim().ifBlank { null },
+            variantId = it.variantId,
+            receivedQuantity = it.receivedQuantity,
+        )
+    }
 
 /**
  * Why this unit cost cannot be used, or null when it can.
@@ -255,6 +312,7 @@ private fun PurchaseOrderSheet(
     costError: String?,
     onClearCostError: () -> Unit,
     onCorrectCost: (PurchaseLine, String, () -> Unit) -> Unit,
+    onEdit: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     var editingKey by remember { mutableStateOf<String?>(null) }
@@ -337,6 +395,23 @@ private fun PurchaseOrderSheet(
                     Spacer(Modifier.height(10.dp))
                     Text(it, color = ChmabaGray500, fontSize = 10.5.sp, lineHeight = 15.sp)
                 }
+                if (canEditOrder(order)) {
+                    Spacer(Modifier.height(12.dp))
+                    ChmabaButton(
+                        onClick = onEdit,
+                        text = "Edit order",
+                        variant = ButtonVariant.Outline,
+                        size = ButtonSize.Small,
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = costingKey == null,
+                    )
+                    Text(
+                        "Change the supplier, note or lines before receiving. Received units keep their quantity and cost basis.",
+                        color = ChmabaGray400,
+                        fontSize = 9.5.sp,
+                        lineHeight = 13.sp,
+                    )
+                }
             }
         },
         confirmButton = {
@@ -402,6 +477,8 @@ fun PurchasingScreen(
     // The order whose row was tapped: the list already carries its lines, so no request is needed.
     // Held by id rather than by the object, so a corrected cost shows without reopening the sheet.
     var viewingId by remember { mutableStateOf<String?>(null) }
+    // The open order being edited. Only an ordered or partly received order offers this.
+    var editingId by remember { mutableStateOf<String?>(null) }
 
     viewingId?.let { id -> orders.firstOrNull { it.id == id } }?.let { order ->
         PurchaseOrderSheet(
@@ -418,9 +495,39 @@ fun PurchasingScreen(
                     onCorrected = onCorrected,
                 )
             },
+            onEdit = {
+                viewingId = null
+                viewModel.clearUpdateResult()
+                viewModel.loadFormOptions()
+                editingId = order.id
+            },
             onDismiss = {
                 viewingId = null
                 viewModel.clearCostError()
+            },
+        )
+    }
+
+    editingId?.let { id -> orders.firstOrNull { it.id == id } }?.let { order ->
+        PurchaseOrderEditSheet(
+            order = order,
+            suppliers = viewModel.formSuppliers,
+            updating = viewModel.updating,
+            error = viewModel.updateError,
+            onClearError = { viewModel.clearUpdateResult() },
+            onDismiss = {
+                editingId = null
+                viewModel.clearUpdateResult()
+            },
+            onSave = { lines, supplierId, note ->
+                viewModel.updateOrder(
+                    orderId = order.id,
+                    lines = lines,
+                    supplierId = supplierId,
+                    note = note,
+                ) {
+                    editingId = null
+                }
             },
         )
     }
@@ -959,6 +1066,168 @@ fun PurchasingScreen(
             }
         }
         Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun PurchaseOrderEditSheet(
+    order: PurchaseOrder,
+    suppliers: List<com.chmaba.pos.data.store.SupplierDto>,
+    updating: String?,
+    error: String?,
+    onClearError: () -> Unit,
+    onDismiss: () -> Unit,
+    onSave: (List<PoLine>, String?, String?) -> Unit,
+) {
+    val rows = remember(order.id) {
+        androidx.compose.runtime.mutableStateListOf<PoEditLine>().also { list ->
+            list.addAll(order.lines.map { line ->
+                PoEditLine(
+                    key = purchaseLineKey(line.productId, line.variantId),
+                    productId = line.productId,
+                    variantId = line.variantId,
+                    name = line.name,
+                    variant = line.variant,
+                    quantity = quantityText(line.quantity),
+                    unitCost = line.unitCost ?: "",
+                    receivedQuantity = line.receivedQuantity,
+                )
+            })
+        }
+    }
+    var supplierId by remember(order.id) { mutableStateOf(order.supplierId ?: "") }
+    var note by remember(order.id) { mutableStateOf(order.note ?: "") }
+    val problem = editLinesProblem(rows.toList())
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(20.dp),
+        ) {
+            Text(
+                "Edit " + order.reference,
+                color = ChmabaGray900,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.ExtraBold,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Change the supplier, note or lines before receiving. Received units keep their quantity; " +
+                    "correct their cost from the order detail after saving.",
+                color = ChmabaGray500,
+                fontSize = 11.5.sp,
+                lineHeight = 16.sp,
+            )
+            Spacer(Modifier.height(14.dp))
+            Text("Supplier", color = ChmabaGray500, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ChmabaButton(
+                    onClick = { supplierId = ""; onClearError() },
+                    text = "No supplier",
+                    variant = ButtonVariant.Primary,
+                    size = ButtonSize.Small,
+                    enabled = supplierId.isNotEmpty() && updating == null,
+                )
+                suppliers.forEach { supplier ->
+                    val id = supplier.id.orEmpty()
+                    ChmabaButton(
+                        onClick = { supplierId = id; onClearError() },
+                        text = supplier.name,
+                        variant = ButtonVariant.Primary,
+                        size = ButtonSize.Small,
+                        enabled = id != supplierId && updating == null,
+                    )
+                }
+                if (supplierId.isNotBlank() && suppliers.none { it.id == supplierId }) {
+                    ChmabaButton(
+                        onClick = {},
+                        text = order.supplier,
+                        variant = ButtonVariant.Primary,
+                        size = ButtonSize.Small,
+                        enabled = false,
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            com.chmaba.pos.ui.components.ChmabaTextField(
+                value = note,
+                onValueChange = { note = it; onClearError() },
+                label = "Note (optional)",
+                enabled = updating == null,
+            )
+            rows.forEachIndexed { index, line ->
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    line.name + (line.variant?.let { " - " + it } ?: ""),
+                    color = ChmabaGray900,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                if (line.receivedQuantity > 0) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        quantityText(line.receivedQuantity) + " already received - cost is corrected from the order detail",
+                        color = ChmabaGray400,
+                        fontSize = 10.sp,
+                        lineHeight = 14.sp,
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                com.chmaba.pos.ui.components.ChmabaTextField(
+                    value = line.quantity,
+                    onValueChange = { value -> rows[index] = line.copy(quantity = value); onClearError() },
+                    label = "Ordered quantity",
+                    enabled = updating == null,
+                )
+                Spacer(Modifier.height(6.dp))
+                com.chmaba.pos.ui.components.ChmabaTextField(
+                    value = line.unitCost,
+                    onValueChange = { value -> rows[index] = line.copy(unitCost = value); onClearError() },
+                    label = if (line.receivedQuantity > 0) "Unit cost (received - locked)" else "Unit cost",
+                    enabled = line.receivedQuantity <= 0 && updating == null,
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            problem?.let {
+                Text(it, color = ChmabaGray900, fontSize = 11.sp, lineHeight = 16.sp)
+                Spacer(Modifier.height(8.dp))
+            }
+            error?.let {
+                Text(it, color = ChmabaGray900, fontSize = 11.sp, lineHeight = 16.sp)
+                Spacer(Modifier.height(8.dp))
+            }
+            ChmabaButton(
+                onClick = {
+                    onSave(
+                        editLinesToPoLines(rows.toList()),
+                        supplierId.ifBlank { null },
+                        note.trim().ifBlank { null },
+                    )
+                },
+                text = if (updating == order.id) "Saving..." else "Save changes",
+                modifier = Modifier.fillMaxWidth(),
+                variant = ButtonVariant.Primary,
+                size = ButtonSize.Large,
+                enabled = problem == null && updating == null,
+            )
+            Spacer(Modifier.height(8.dp))
+            ChmabaButton(
+                onClick = onDismiss,
+                text = "Cancel",
+                modifier = Modifier.fillMaxWidth(),
+                variant = ButtonVariant.Outline,
+                size = ButtonSize.Small,
+                enabled = updating == null,
+            )
+            Spacer(Modifier.height(8.dp))
+        }
     }
 }
 

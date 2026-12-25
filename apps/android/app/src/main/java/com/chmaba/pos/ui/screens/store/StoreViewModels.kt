@@ -739,6 +739,48 @@ class PurchasingViewModel(
         }
     }
 
+    /** The reference of the order being updated, so its sheet can hold the Save button. */
+    var updating: String? by mutableStateOf(null)
+        private set
+    var updateError: String? by mutableStateOf(null)
+        private set
+
+    fun clearUpdateResult() {
+        updateError = null
+    }
+
+    /**
+     * Replaces an open order's supplier, note and lines.
+     *
+     * The server keeps received units on a partially received line; the sheet already prevents
+     * dropping below that quantity and keeps the line's cost read-only. The list is re-read after
+     * the save so the row shows the server's own snapshot.
+     */
+    fun updateOrder(
+        orderId: String,
+        lines: List<com.chmaba.pos.ui.screens.purchasing.PoLine>,
+        supplierId: String?,
+        note: String?,
+        onUpdated: () -> Unit,
+    ) {
+        if (updating != null) return
+        val usable = lines.filter { it.productId.isNotBlank() && it.quantity > 0 }
+        if (usable.isEmpty()) return
+        updating = orderId
+        updateError = null
+        viewModelScope.launch {
+            try {
+                repository.updatePurchase(orderId, purchaseBody(usable, supplierId, note))
+                state = LoadState.Ready(repository.purchases().map { it.toOrder() })
+                updating = null
+                onUpdated()
+            } catch (problem: Exception) {
+                updating = null
+                updateError = com.chmaba.pos.data.readableMessage(problem) ?: "Could not update the order"
+            }
+        }
+    }
+
     /** The reference of the order being received, so its row can hold its button. */
     var receiving: String? by mutableStateOf(null)
         private set
@@ -882,6 +924,7 @@ private fun PurchaseDto.toOrder(): PurchaseOrder = PurchaseOrder(
     id = id.orEmpty(),
     reference = poNumber ?: "—",
     supplier = supplier ?: "—",
+    supplierId = supplierId,
     // The payload carries the line snapshots but no total, so the count stands on its own and the
     // detail shows what each line holds.
     lineCount = items.size,
