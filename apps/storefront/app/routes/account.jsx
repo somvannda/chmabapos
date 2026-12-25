@@ -341,6 +341,7 @@ export default function Account() {
   useEffect(() => {
     if (shopper || stage !== "email" || !googleClientId || googleReady.current) return undefined;
     let cancelled = false;
+    let resizeHandler = null;
     const configure = () => {
       if (cancelled || !window.google?.accounts?.id || !googleRef.current) return;
       window.google.accounts.id.initialize({
@@ -357,7 +358,13 @@ export default function Account() {
           }
         },
       });
-      window.google.accounts.id.renderButton(googleRef.current, { theme: "outline", size: "large", width: 320 });
+      const renderButton = () => {
+        const width = Math.min(320, Math.max(180, Math.floor(googleRef.current?.clientWidth || 320)));
+        window.google.accounts.id.renderButton(googleRef.current, { theme: "outline", size: "large", width });
+      };
+      renderButton();
+      resizeHandler = renderButton;
+      window.addEventListener("resize", renderButton);
       googleReady.current = true;
     };
     const existing = document.getElementById("gsi-client");
@@ -372,7 +379,10 @@ export default function Account() {
       script.onload = configure;
       document.head.appendChild(script);
     }
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+      if (resizeHandler) window.removeEventListener("resize", resizeHandler);
+    };
   }, [shopper, stage, googleClientId]);
 
   // Telegram Login Widget. Its callback has to be a *global* function, which is
@@ -581,7 +591,7 @@ export default function Account() {
   if (shopper) {
     const unreadChats = conversations.reduce((sum, item) => sum + (item.unread_count || 0), 0);
     return (
-      <div className="min-h-screen bg-page px-4 py-8 sm:px-5 sm:py-10">
+      <div className="min-h-[100dvh] bg-page px-4 py-8 sm:px-5 sm:py-10">
         <main className="mx-auto max-w-[1040px]">
           <div className="grid gap-6 md:grid-cols-[220px_minmax(0,1fr)]">
             <aside className="hidden md:block">
@@ -624,7 +634,7 @@ export default function Account() {
           <h1 className="text-xl font-extrabold tracking-[-.03em] text-ink">
             {activeChat ? activeChat.store_name || "Messages" : tab === "profile" ? "Your profile" : tab === "addresses" ? "Your addresses" : tab === "messages" ? "Your messages" : "Your orders"}
           </h1>
-          <p className="mt-1 text-xs text-muted">{shopper.email || "Signed in with Telegram"}</p>
+          <p className="mt-1 break-all text-xs text-muted">{shopper.email || "Signed in with Telegram"}</p>
 
           {activeChat ? (
             <div className="mt-5">
@@ -638,7 +648,7 @@ export default function Account() {
               >
                 ← All messages
               </button>
-              <div className="flex h-[560px] flex-col overflow-hidden rounded-2xl border border-line bg-page">
+              <div className="flex h-[min(560px,calc(100dvh-16rem))] min-h-[320px] max-w-[720px] flex-col overflow-hidden rounded-2xl border border-line bg-page sm:h-[560px]">
                 <ChatThread
                   messages={threadMessages}
                   viewer="customer"
@@ -653,32 +663,32 @@ export default function Account() {
             </div>
           ) : (
             <>
-              <div className="mt-4 flex gap-1 rounded-xl bg-surface-sunken p-1 md:hidden">
+              <div className="mt-4 grid grid-cols-2 gap-1 rounded-xl bg-surface-sunken p-1 sm:grid-cols-4 md:hidden">
                 <button
                   type="button"
                   onClick={() => goTab("orders")}
-                  className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-bold ${tab === "orders" ? "bg-surface text-ink shadow-[0_1px_2px_rgba(28,31,42,.08)]" : "text-muted"}`}
+                  className={`min-w-0 rounded-lg px-3 py-2 text-xs font-bold ${tab === "orders" ? "bg-surface text-ink shadow-[0_1px_2px_rgba(28,31,42,.08)]" : "text-muted"}`}
                 >
                   Orders
                 </button>
                 <button
                   type="button"
                   onClick={() => goTab("messages")}
-                  className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-bold ${tab === "messages" ? "bg-surface text-ink shadow-[0_1px_2px_rgba(28,31,42,.08)]" : "text-muted"}`}
+                  className={`min-w-0 truncate rounded-lg px-3 py-2 text-xs font-bold ${tab === "messages" ? "bg-surface text-ink shadow-[0_1px_2px_rgba(28,31,42,.08)]" : "text-muted"}`}
                 >
                   Messages{unreadChats ? ` · ${unreadChats}` : ""}
                 </button>
                 <button
                   type="button"
                   onClick={() => goTab("addresses")}
-                  className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-bold ${tab === "addresses" ? "bg-surface text-ink shadow-[0_1px_2px_rgba(28,31,42,.08)]" : "text-muted"}`}
+                  className={`min-w-0 rounded-lg px-3 py-2 text-xs font-bold ${tab === "addresses" ? "bg-surface text-ink shadow-[0_1px_2px_rgba(28,31,42,.08)]" : "text-muted"}`}
                 >
                   Addresses
                 </button>
                 <button
                   type="button"
                   onClick={() => goTab("profile")}
-                  className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-bold ${tab === "profile" ? "bg-surface text-ink shadow-[0_1px_2px_rgba(28,31,42,.08)]" : "text-muted"}`}
+                  className={`min-w-0 rounded-lg px-3 py-2 text-xs font-bold ${tab === "profile" ? "bg-surface text-ink shadow-[0_1px_2px_rgba(28,31,42,.08)]" : "text-muted"}`}
                 >
                   Profile
                 </button>
@@ -696,7 +706,7 @@ export default function Account() {
                       onChange={(event) => setProfileName(event.target.value)}
                       maxLength={160}
                       placeholder="Your name"
-                      className="mt-1 h-11 w-full rounded-xl border border-line bg-page px-3 text-sm text-ink outline-none focus:border-brand"
+                      className="mt-1 h-11 w-full rounded-xl border border-line bg-page px-3 text-base text-ink outline-none focus:border-brand sm:text-sm"
                     />
                   </div>
                   <div>
@@ -710,7 +720,7 @@ export default function Account() {
                       onChange={(event) => setProfilePhone(event.target.value)}
                       maxLength={40}
                       placeholder="+855 12 345 678"
-                      className="mt-1 h-11 w-full rounded-xl border border-line bg-page px-3 text-sm text-ink outline-none focus:border-brand"
+                      className="mt-1 h-11 w-full rounded-xl border border-line bg-page px-3 text-base text-ink outline-none focus:border-brand sm:text-sm"
                     />
                   </div>
                   <div>
@@ -722,7 +732,7 @@ export default function Account() {
                       value={shopper.email || ""}
                       disabled
                       placeholder="Signed in with Telegram"
-                      className="mt-1 h-11 w-full rounded-xl border border-line bg-page px-3 text-sm text-muted outline-none disabled:opacity-70"
+                      className="mt-1 h-11 w-full rounded-xl border border-line bg-page px-3 text-base text-muted outline-none disabled:opacity-70 sm:text-sm"
                     />
                     <p className="mt-1 text-[10px] text-muted">Your email is your sign-in identity.</p>
                   </div>
@@ -743,7 +753,7 @@ export default function Account() {
                   <button
                     type="submit"
                     disabled={profileBusy}
-                    className="rounded-xl bg-brand px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60"
+                    className="min-h-11 w-full rounded-xl bg-brand px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60 sm:w-auto"
                   >
                     {profileBusy ? "Saving…" : "Save profile"}
                   </button>
@@ -761,7 +771,7 @@ export default function Account() {
                       type="button"
                       onClick={exportData}
                       disabled={accountBusy}
-                      className="mt-3 rounded-xl border border-line px-4 py-2 text-xs font-bold text-ink-soft disabled:opacity-60"
+                      className="mt-3 min-h-11 rounded-xl border border-line px-4 py-2 text-xs font-bold text-ink-soft disabled:opacity-60"
                     >
                       {accountBusy ? "Preparing…" : "Download my data"}
                     </button>
@@ -783,7 +793,7 @@ export default function Account() {
                       type="button"
                       onClick={deleteAccount}
                       disabled={accountBusy}
-                      className="mt-3 rounded-xl bg-danger px-4 py-2 text-xs font-bold text-white disabled:opacity-60"
+                      className="mt-3 min-h-11 rounded-xl bg-danger px-4 py-2 text-xs font-bold text-white disabled:opacity-60"
                     >
                       {accountBusy ? "Working…" : "Delete my account"}
                     </button>
@@ -906,7 +916,7 @@ export default function Account() {
                         <button
                           type="submit"
                           disabled={addressBusy}
-                          className="rounded-xl bg-brand px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60"
+                          className="min-h-11 w-full rounded-xl bg-brand px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60 sm:w-auto"
                         >
                           {addressBusy ? "Saving…" : "Save address"}
                         </button>
@@ -923,7 +933,7 @@ export default function Account() {
                     <button
                       type="button"
                       onClick={() => { setAddressError(""); setAddressForm(emptyAddress()); }}
-                      className="rounded-xl bg-brand px-4 py-2.5 text-sm font-bold text-white"
+                      className="min-h-11 rounded-xl bg-brand px-4 py-2.5 text-sm font-bold text-white"
                     >
                       Add address
                     </button>
@@ -939,33 +949,33 @@ export default function Account() {
                     {addresses.map((address) => (
                       <li key={address.id} className="rounded-2xl border border-line bg-surface p-4">
                         <div className="flex items-start justify-between gap-3">
-                          <div className="min-w-0">
-                            <p className="flex items-center gap-2 truncate text-sm font-bold text-ink-soft">
+                          <div className="min-w-0 flex-1">
+                            <p className="flex flex-wrap items-center gap-2 break-words text-sm font-bold text-ink-soft">
                               {address.label || "Address"}
                               {address.is_default ? (
                                 <span className="rounded-full bg-brand-soft px-2 py-0.5 text-[10px] font-bold text-brand">Default</span>
                               ) : null}
                             </p>
-                            <p className="mt-0.5 text-[11px] text-muted">
+                            <p className="mt-0.5 break-words text-[11px] text-muted">
                               {address.recipient_name}{address.phone ? ` · ${address.phone}` : ""}
                             </p>
-                            <p className="text-[11px] text-muted">{address.line1}{address.line2 ? `, ${address.line2}` : ""}</p>
-                            <p className="text-[11px] text-muted">
+                            <p className="break-words text-[11px] text-muted">{address.line1}{address.line2 ? `, ${address.line2}` : ""}</p>
+                            <p className="break-words text-[11px] text-muted">
                               {[address.city, address.state, address.postal_code, address.country].filter(Boolean).join(", ")}
                             </p>
                           </div>
-                          <div className="flex shrink-0 gap-2">
+                          <div className="flex shrink-0 gap-1">
                             <button
                               type="button"
                               onClick={() => setAddressForm(editAddress(address))}
-                              className="text-xs font-bold text-brand"
+                              className="inline-flex min-h-9 items-center rounded-lg px-2 text-xs font-bold text-brand"
                             >
                               Edit
                             </button>
                             <button
                               type="button"
                               onClick={() => removeAddress(address)}
-                              className="text-xs font-bold text-danger"
+                              className="inline-flex min-h-9 items-center rounded-lg px-2 text-xs font-bold text-danger"
                             >
                               Remove
                             </button>
@@ -1067,7 +1077,7 @@ export default function Account() {
   const hasProviders = Boolean(googleClientId || TELEGRAM_BOT_USERNAME);
 
   return (
-    <div className="min-h-screen bg-page px-5 py-12">
+    <div className="min-h-[100dvh] bg-page px-5 py-12">
       <main className="mx-auto max-w-[420px]">
         <h1 className="text-xl font-extrabold tracking-[-.03em] text-ink">
           {mode === "signup" ? "Create your account" : "Your orders"}
@@ -1117,7 +1127,7 @@ export default function Account() {
                 placeholder="Your full name"
                 maxLength={160}
                 disabled={stage === "code"}
-                className="h-11 w-full rounded-xl border border-line bg-surface px-3.5 text-sm text-ink outline-none focus:border-brand disabled:opacity-60"
+                className="h-11 w-full rounded-xl border border-line bg-surface px-3.5 text-base text-ink outline-none focus:border-brand disabled:opacity-60"
               />
               <input
                 type="tel"
@@ -1126,7 +1136,7 @@ export default function Account() {
                 placeholder="Phone number (optional)"
                 maxLength={40}
                 disabled={stage === "code"}
-                className="h-11 w-full rounded-xl border border-line bg-surface px-3.5 text-sm text-ink outline-none focus:border-brand disabled:opacity-60"
+                className="h-11 w-full rounded-xl border border-line bg-surface px-3.5 text-base text-ink outline-none focus:border-brand disabled:opacity-60"
               />
             </>
           ) : null}
@@ -1137,7 +1147,7 @@ export default function Account() {
             onChange={(event) => setEmail(event.target.value)}
             placeholder="you@example.com"
             disabled={stage === "code"}
-            className="h-11 w-full rounded-xl border border-line bg-surface px-3.5 text-sm text-ink outline-none focus:border-brand disabled:opacity-60"
+            className="h-11 w-full rounded-xl border border-line bg-surface px-3.5 text-base text-ink outline-none focus:border-brand disabled:opacity-60"
           />
           {stage === "code" ? (
             <input
@@ -1147,7 +1157,7 @@ export default function Account() {
               value={code}
               onChange={(event) => setCode(event.target.value)}
               placeholder="6-digit code"
-              className="h-11 w-full rounded-xl border border-line bg-surface px-3.5 text-sm tracking-[.3em] text-ink outline-none focus:border-brand"
+              className="h-11 w-full rounded-xl border border-line bg-surface px-3.5 text-base tracking-[.3em] text-ink outline-none focus:border-brand sm:text-sm"
             />
           ) : null}
           {error ? <p className="text-xs font-semibold text-danger">{error}</p> : null}

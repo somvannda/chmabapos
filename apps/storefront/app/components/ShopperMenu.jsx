@@ -118,8 +118,8 @@ export default function ShopperMenu() {
         <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand text-[11px] font-extrabold text-white">
           {initial}
         </span>
-        <span className="hidden max-w-[260px] truncate sm:inline">{label}</span>
-        <ChevronIcon className={`hidden h-3.5 w-3.5 shrink-0 text-muted transition-transform duration-150 sm:block ${open ? "rotate-180" : ""}`} />
+        <span className="hidden max-w-[110px] truncate md:inline lg:max-w-[260px]">{label}</span>
+        <ChevronIcon className={`hidden h-3.5 w-3.5 shrink-0 text-muted transition-transform duration-150 md:block ${open ? "rotate-180" : ""}`} />
       </button>
 
       {open ? (

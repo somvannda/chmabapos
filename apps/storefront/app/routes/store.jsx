@@ -13,6 +13,7 @@ import { ChatBubbleIcon } from "../components/ChatIcons";
 import StoreChat from "../components/StoreChat";
 import { openStoreChat } from "../lib/chat";
 import { socialHref } from "../lib/social";
+import { useVisibleViewport } from "../lib/useVisibleViewport";
 
 const SCHEMA_DAYS = { mon: "Monday", tue: "Tuesday", wed: "Wednesday", thu: "Thursday", fri: "Friday", sat: "Saturday", sun: "Sunday" };
 const SOCIAL_LABELS = { facebook: "Facebook", instagram: "Instagram", telegram: "Telegram", tiktok: "TikTok" };
@@ -145,8 +146,8 @@ function OpenState({ isOpen }) {
     <span
       className={
         isOpen
-          ? "inline-flex items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-1 text-[11px] font-bold text-success"
-          : "inline-flex items-center gap-1.5 rounded-full bg-surface-sunken px-2.5 py-1 text-[11px] font-bold text-muted"
+          ? "inline-flex shrink-0 items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-1 text-[11px] font-bold text-success"
+          : "inline-flex shrink-0 items-center gap-1.5 rounded-full bg-surface-sunken px-2.5 py-1 text-[11px] font-bold text-muted"
       }
     >
       <span className={isOpen ? "h-1.5 w-1.5 rounded-full bg-success" : "h-1.5 w-1.5 rounded-full bg-muted"} />
@@ -234,6 +235,7 @@ export default function Store() {
   // back does not empty it - and so the product page can add to the same one.
   const { companySlug, storeSlug } = useParams();
   const { cart, setQuantity, clear } = useCart(cartKey(companySlug, storeSlug));
+  const { mobile: cartMobile, box: cartBox } = useVisibleViewport();
   // The page is server-rendered, so these controls exist and look ready before React is
   // listening. Until it is, they are disabled: otherwise a press in that window does
   // nothing at all, with no feedback, which is worse than being briefly unavailable.
@@ -393,8 +395,8 @@ export default function Store() {
 
   if (confirmed) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-page px-5" style={theme}>
-        <div className="w-full max-w-[460px] rounded-2xl border border-line bg-surface p-8 text-center">
+      <div className="flex min-h-[100dvh] items-center justify-center bg-page px-5 py-8 pb-24" style={theme}>
+        <div className="w-full max-w-[460px] rounded-2xl border border-line bg-surface p-5 text-center sm:p-8">
           <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-soft text-xl font-black text-brand">
             ✓
           </span>
@@ -410,7 +412,7 @@ export default function Store() {
             <div className="mt-5 space-y-4 text-left">
               {/* What the money is for, and how much. A payment screen that will not say
                   what it is charging for is asking for trust it has not earned. */}
-              <div className="rounded-2xl border border-line bg-surface p-4">
+              <div className="rounded-2xl border border-line bg-surface p-3 sm:p-4">
                 <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Your order</p>
                 <ul className="mt-3 space-y-3">
                   {(confirmed.items || []).map((item) => {
@@ -470,8 +472,8 @@ export default function Store() {
                       <p className="text-xs font-bold text-ink-soft">Scan to pay {formatMoney(Number(confirmed.total || 0), currency)}</p>
                     ) : null}
                     {!paymentClosed && (qrString || confirmed.payment_qr_string) ? (
-                      <div className="mt-3 inline-flex rounded-xl bg-white p-3">
-                        <QRCodeSVG value={qrString || confirmed.payment_qr_string} size={188} />
+                      <div className="mt-3 inline-flex max-w-full rounded-xl bg-white p-3">
+                        <QRCodeSVG value={qrString || confirmed.payment_qr_string} size={188} className="h-auto w-full max-w-[188px]" />
                       </div>
                     ) : null}
                     <p className="mt-3 text-[11px] leading-4 text-muted">
@@ -529,7 +531,7 @@ export default function Store() {
   }
 
   return (
-    <div className="min-h-screen bg-page pb-36" style={theme}>
+    <div className={`min-h-[100dvh] bg-page ${count > 0 ? "pb-36" : "pb-24"}`} style={theme}>
       {brand.cover ? (
         // 820x312 is Facebook's cover ratio: a merchant who crops to that shape gets the
         // whole picture instead of a thin slice. Capped in height so it does not become a
@@ -550,14 +552,14 @@ export default function Store() {
         <section className={`relative z-10 rounded-2xl border border-line bg-surface p-4 shadow-[0_12px_36px_rgba(28,31,42,.10)] sm:p-5 ${brand.cover ? "-mt-12" : "mt-5"}`}>
           <div className="flex items-start gap-3">
             {brand.logo ? (
-              <img src={brand.logo} alt="" className="h-16 w-16 shrink-0 rounded-2xl border border-line object-cover" />
+              <img src={brand.logo} alt="" className="h-12 w-12 shrink-0 rounded-2xl border border-line object-cover sm:h-16 sm:w-16" />
             ) : (
-              <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-brand-soft text-xl font-black text-brand">
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-brand-soft text-xl font-black text-brand sm:h-16 sm:w-16">
                 {(store.store_name || "?").slice(0, 1).toUpperCase()}
               </span>
             )}
             <div className="min-w-0 flex-1">
-              <h1 className="truncate text-xl font-extrabold tracking-[-.03em] text-ink">{store.store_name}</h1>
+              <h1 className="break-words text-lg font-extrabold leading-6 tracking-[-.03em] text-ink sm:truncate sm:text-xl">{store.store_name}</h1>
               {dineIn ? (
                 <p className="mt-1 inline-flex items-center gap-1 rounded-full bg-brand-soft px-2 py-0.5 text-[11px] font-bold text-brand">
                   Table {store.table_name} · Dine-in
@@ -589,7 +591,7 @@ export default function Store() {
                 <button
                   type="button"
                   onClick={openStoreChat}
-                  className="inline-flex min-w-0 items-center gap-1.5 rounded-lg bg-brand px-2.5 py-1.5 text-[11px] font-bold text-white transition hover:opacity-95"
+                  className="inline-flex min-h-10 min-w-0 items-center gap-1.5 rounded-lg bg-brand px-3 py-2 text-xs font-bold text-white transition hover:opacity-95 sm:min-h-0 sm:px-2.5 sm:py-1.5 sm:text-[11px]"
                 >
                   <ChatBubbleIcon className="h-3.5 w-3.5 shrink-0" />
                   <span className="truncate">Chat with {store.store_name}</span>
@@ -605,7 +607,7 @@ export default function Store() {
                       rel="noopener noreferrer"
                       aria-label={label}
                       title={`${label}: ${value}`}
-                      className="flex h-8 w-8 items-center justify-center rounded-lg bg-surface-sunken text-ink-soft transition hover:bg-brand hover:text-white"
+                      className="flex h-9 w-9 items-center justify-center rounded-lg bg-surface-sunken text-ink-soft transition hover:bg-brand hover:text-white sm:h-8 sm:w-8"
                     >
                       <SocialIcon network={key} />
                     </a>
@@ -618,7 +620,7 @@ export default function Store() {
       </div>
 
       {brand.banner ? (
-        <p className="mx-auto mt-4 max-w-[720px] rounded-xl bg-brand-soft px-4 py-2.5 text-center text-xs font-bold text-brand">{brand.banner}</p>
+        <p className="mx-4 mt-4 max-w-[720px] rounded-xl bg-brand-soft px-4 py-2.5 text-center text-xs font-bold text-brand sm:mx-auto">{brand.banner}</p>
       ) : null}
 
       <main className="mx-auto max-w-[1240px] px-4 sm:px-5">
@@ -669,13 +671,13 @@ export default function Store() {
                         Choose
                       </Link>
                     ) : (
-                      <div className="flex shrink-0 items-center gap-2">
+                      <div className="flex shrink-0 items-center gap-1 sm:gap-2">
                         <button
                           type="button"
                           aria-label={`Remove one ${item.name}`}
                           onClick={() => setQuantity(item.key, -1)}
                           disabled={!ready || !cart[item.key]}
-                          className="flex h-8 w-8 items-center justify-center rounded-lg bg-surface-sunken text-ink-soft disabled:opacity-40"
+                          className="flex h-9 w-9 items-center justify-center rounded-lg bg-surface-sunken text-ink-soft disabled:opacity-40 sm:h-8 sm:w-8"
                         >
                           −
                         </button>
@@ -685,7 +687,7 @@ export default function Store() {
                           aria-label={`Add one ${item.name}`}
                           onClick={() => setQuantity(item.key, 1)}
                           disabled={!ready}
-                          className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand text-white"
+                          className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand text-white sm:h-8 sm:w-8"
                         >
                           +
                         </button>
@@ -715,10 +717,13 @@ export default function Store() {
       ) : null}
 
       {count > 0 ? (
-        <div className="fixed inset-x-0 bottom-0 border-t border-line bg-surface p-4 shadow-[0_-8px_24px_rgba(0,0,0,.06)]">
+        <div
+          style={cartMobile && cartBox ? { bottom: `${cartBox.bottomGap}px`, maxHeight: `${cartBox.height}px` } : undefined}
+          className="fixed inset-x-0 bottom-0 z-40 max-h-[85dvh] overflow-y-auto overscroll-contain border-t border-line bg-surface p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(0,0,0,.06)]"
+        >
           <div className="mx-auto max-w-[720px]">
             {cartOpen ? (
-              <div className="mb-3 max-h-[52vh] overflow-y-auto">
+              <div className="mb-3">
                 {lines.map(([key, quantity]) => {
                   const line = resolveLine(key);
                   if (!line) return null;
@@ -734,9 +739,9 @@ export default function Store() {
                         ) : null}
                         <p className="text-[11px] text-muted">{formatMoney(line.unitPrice, currency)} each</p>
                       </div>
-                      <button type="button" onClick={() => setQuantity(key, -1)} className="h-7 w-7 rounded-lg bg-surface-sunken text-ink-soft">−</button>
-                      <span className="w-5 text-center text-xs font-bold text-ink">{quantity}</span>
-                      <button type="button" onClick={() => setQuantity(key, 1)} className="h-7 w-7 rounded-lg bg-brand text-white">+</button>
+                      <button type="button" aria-label="Remove one" onClick={() => setQuantity(key, -1)} className="h-9 w-9 shrink-0 rounded-lg bg-surface-sunken text-ink-soft">−</button>
+                      <span className="w-5 shrink-0 text-center text-xs font-bold text-ink">{quantity}</span>
+                      <button type="button" aria-label="Add one" onClick={() => setQuantity(key, 1)} className="h-9 w-9 shrink-0 rounded-lg bg-brand text-white">+</button>
                     </div>
                   );
                 })}
@@ -751,16 +756,16 @@ export default function Store() {
               <p className="mb-2 text-xs font-semibold text-danger">{error}</p>
             ) : null}
             <div className="flex items-center justify-between gap-3">
-              <div>
+              <div className="min-w-0">
                 <p className="text-[11px] text-muted">{count} item{count === 1 ? "" : "s"}</p>
-                <p className="text-sm font-extrabold text-ink">{formatMoney(total, currency)}</p>
+                <p className="break-words text-sm font-extrabold text-ink">{formatMoney(total, currency)}</p>
               </div>
               {cartOpen ? (
                 <button
                   type="button"
                   onClick={submit}
                   disabled={busy}
-                  className="rounded-xl bg-brand px-5 py-2.5 text-sm font-bold text-white disabled:opacity-60"
+                  className="min-h-11 shrink-0 whitespace-nowrap rounded-xl bg-brand px-5 py-2.5 text-sm font-bold text-white disabled:opacity-60"
                 >
                   {busy ? "Placing..." : "Place order"}
                 </button>
@@ -768,7 +773,7 @@ export default function Store() {
                 <button
                   type="button"
                   onClick={() => setCartOpen(true)}
-                  className="rounded-xl bg-brand px-5 py-2.5 text-sm font-bold text-white"
+                  className="min-h-11 shrink-0 whitespace-nowrap rounded-xl bg-brand px-5 py-2.5 text-sm font-bold text-white"
                 >
                   View cart
                 </button>
@@ -779,7 +784,7 @@ export default function Store() {
       ) : null}
 
       {store.chat_enabled !== false ? (
-        <StoreChat companySlug={companySlug} storeSlug={storeSlug} storeName={store.store_name} isOpen={store.is_open} hidden={cartOpen} />
+        <StoreChat companySlug={companySlug} storeSlug={storeSlug} storeName={store.store_name} isOpen={store.is_open} hidden={cartOpen} cartBar={count > 0} />
       ) : null}
     </div>
   );

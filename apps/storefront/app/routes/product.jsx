@@ -93,9 +93,9 @@ export function meta({ data, params, error, matches }) {
 
 function Spec({ label, value }) {
   return (
-    <div className="flex items-start justify-between gap-6 border-b border-line py-2 last:border-0">
-      <dt className="text-xs text-muted">{label}</dt>
-      <dd className="text-xs font-semibold text-ink-soft">{value}</dd>
+    <div className="flex items-start justify-between gap-4 border-b border-line py-2 last:border-0">
+      <dt className="shrink-0 text-xs text-muted">{label}</dt>
+      <dd className="min-w-0 break-all text-right text-xs font-semibold text-ink-soft">{value}</dd>
     </div>
   );
 }
@@ -148,7 +148,7 @@ export default function Product() {
   const lineKey = addModifiersToLineKey(chosen.key, selectedNames);
 
   return (
-    <div className="min-h-screen bg-page pb-24">
+    <div className="min-h-[100dvh] bg-page pb-24">
       <div className="mx-auto max-w-[900px] px-4 sm:px-5">
         <nav className="py-4">
           <Link to={storeHref} className="text-xs font-semibold text-muted transition hover:text-brand">
@@ -159,9 +159,9 @@ export default function Product() {
         <div className="grid gap-6 sm:grid-cols-2">
           <div className="overflow-hidden rounded-2xl border border-line bg-surface">
             {item.image ? (
-              <img src={item.image} alt="" className="aspect-square w-full object-cover" />
+              <img src={item.image} alt="" className="aspect-[4/3] max-h-[45dvh] w-full object-cover sm:aspect-square sm:max-h-none" />
             ) : (
-              <span className="flex aspect-square w-full items-center justify-center bg-surface-sunken text-3xl font-black text-muted">
+              <span className="flex aspect-[4/3] max-h-[45dvh] w-full items-center justify-center bg-surface-sunken text-3xl font-black text-muted sm:aspect-square sm:max-h-none">
                 {item.name.slice(0, 1).toUpperCase()}
               </span>
             )}
@@ -176,7 +176,7 @@ export default function Product() {
               <button
                 type="button"
                 onClick={() => openStoreChat({ productId: item.id })}
-                className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 text-[11px] font-bold text-ink-soft transition hover:border-brand hover:text-brand"
+                className="mt-3 inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-2 text-xs font-bold text-ink-soft transition hover:border-brand hover:text-brand sm:min-h-0 sm:py-1.5 sm:text-[11px]"
               >
                 <ChatBubbleIcon className="h-3.5 w-3.5" />
                 Ask about this item
@@ -200,7 +200,7 @@ export default function Product() {
                       type="button"
                       disabled={!option.available}
                       onClick={() => setPicked(option.key)}
-                      className={`rounded-lg px-3 py-1.5 text-[11px] font-bold transition disabled:opacity-40 ${
+                      className={`min-h-10 rounded-lg px-3 py-2 text-xs font-bold transition disabled:opacity-40 sm:min-h-0 sm:py-1.5 sm:text-[11px] ${
                         option.key === chosen.key ? "bg-brand text-white" : "bg-surface-sunken text-ink-soft"
                       }`}
                     >
@@ -236,7 +236,7 @@ export default function Product() {
                               aria-pressed={isOn}
                               disabled={!isOn && !single && atCap}
                               onClick={() => toggleModifier(group, String(modifier.name))}
-                              className={`rounded-lg px-3 py-1.5 text-[11px] font-bold transition disabled:opacity-40 ${
+                              className={`min-h-10 rounded-lg px-3 py-2 text-xs font-bold transition disabled:opacity-40 sm:min-h-0 sm:py-1.5 sm:text-[11px] ${
                                 isOn ? "bg-brand text-white" : "bg-surface-sunken text-ink-soft"
                               }`}
                             >
@@ -283,7 +283,7 @@ export default function Product() {
                         +
                       </button>
                     </div>
-                    <Link to={storeHref} className="text-xs font-semibold text-brand">View the cart</Link>
+                    <Link to={storeHref} className="inline-flex min-h-10 items-center text-xs font-semibold text-brand sm:min-h-0">View the cart</Link>
                   </div>
                   {!complete ? <p className="mt-2 text-[11px] font-semibold text-muted">Choose the required options above.</p> : null}
                 </div>
@@ -315,7 +315,7 @@ export default function Product() {
                 </p>
                 <div className="mt-2 flex flex-wrap gap-2">
                   {item.serials.map((masked) => (
-                    <span key={masked} className="rounded-lg bg-surface-sunken px-2.5 py-1 font-mono text-[11px] font-semibold text-ink-soft">
+                    <span key={masked} className="max-w-full break-all rounded-lg bg-surface-sunken px-2.5 py-1 font-mono text-[11px] font-semibold text-ink-soft">
                       {masked}
                     </span>
                   ))}

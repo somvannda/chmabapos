@@ -130,7 +130,7 @@ export function ChmabaHeader({ homeHref = "/", onHomeClick, nav = [], categories
             </a>
           ))}
         </nav>
-        <div className="flex items-center gap-2.5">
+        <div className="flex min-w-0 items-center gap-2.5">
           {actions}
           {signIn ? <span className="hidden sm:block"><HeaderAction href={signIn.href} onClick={signIn.onClick}>{signIn.label}</HeaderAction></span> : null}
           {cta ? <HeaderAction primary href={cta.href} onClick={cta.onClick}>{cta.label}</HeaderAction> : null}
