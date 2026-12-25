@@ -9,7 +9,7 @@ from html import escape
 from statistics import median
 from decimal import Decimal
 from io import StringIO
-from uuid import UUID, uuid4
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile, status
 from fastapi.responses import StreamingResponse
@@ -4655,46 +4655,15 @@ async def admin_start_support_chat(
     else:
         store = await _support_store_for_membership(db, membership)
 
-    conversation = (
-        await db.execute(
-            select(SupportChatConversation)
-            .where(
-                SupportChatConversation.company_id == payload.company_id,
-                SupportChatConversation.user_id == payload.user_id,
-                SupportChatConversation.status.in_(["ai", "waiting", "live"]),
-            )
-            .order_by(
-                SupportChatConversation.last_message_at.desc().nulls_last(),
-                SupportChatConversation.created_at.desc(),
-            )
-            .limit(1)
-        )
-    ).scalar_one_or_none()
-    reused = conversation is not None
-    if conversation is None:
-        conversation = SupportChatConversation(
-            reference=f"SUP-{uuid4().hex[:6].upper()}",
-            company_id=payload.company_id,
-            store_id=store.id if store else None,
-            user_id=merchant.id,
-            subject=_support_chat_subject(payload.subject or payload.body),
-            status="live",
-            assigned_admin_id=actor.id,
-        )
-        db.add(conversation)
-        await db.flush()
-    elif conversation.assigned_admin_id is None:
-        conversation.assigned_admin_id = actor.id
-
-    message = await support_chat_service.append_message(
+    conversation, message, reused, emailed = await support_chat_service.message_merchant_first(
         db,
-        conversation,
-        author_type="agent",
+        company_id=payload.company_id,
+        user_id=merchant.id,
+        store_id=store.id if store else None,
+        subject=_support_chat_subject(payload.subject or payload.body),
         body=payload.body,
-        author_user_id=actor.id,
+        actor_id=actor.id,
     )
-    await support_chat_service.notify_merchant_of_agent_reply(db, conversation, payload.body)
-    emailed = await support_chat_service.email_merchant_of_reply(db, conversation, payload.body)
     await audit(
         db,
         actor,

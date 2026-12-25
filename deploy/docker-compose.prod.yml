@@ -97,6 +97,10 @@ services:
       # platform store and posts the outcome to the Telegram chat above.
       HEALTH_CHECK_PAYMENT_SMOKE_ENABLED: ${HEALTH_CHECK_PAYMENT_SMOKE_ENABLED:-true}
       HEALTH_CHECK_PAYMENT_SMOKE_INTERVAL_SECONDS: ${HEALTH_CHECK_PAYMENT_SMOKE_INTERVAL_SECONDS:-7200}
+      # AI agent team worker (docs/ai-agent-team.md). Agents stay off until an
+      # admin enables them; this stops the worker altogether.
+      AGENT_TEAM_WORKER_ENABLED: ${AGENT_TEAM_WORKER_ENABLED:-true}
+      LEAD_SEARCH_URL: ${LEAD_SEARCH_URL:-https://overpass.private.coffee/api/interpreter}
       MEDIA_ROOT: /data/media
     depends_on:
       db:

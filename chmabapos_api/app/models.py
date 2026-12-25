@@ -2758,3 +2758,101 @@ class ActivationExperiment(Base):
     insight_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("ai_insights.id", ondelete="SET NULL"), nullable=True
     )
+
+
+class SalesLead(Base):
+    """A shop the platform team would like to win, before it has an account.
+
+    Separate from ``Contact`` on purpose: a contact is keyed by email, and most
+    Cambodian shops publish a phone number, a Telegram name or a Facebook page
+    instead. ``source_ref`` identifies the row in its source (for example an
+    OpenStreetMap element) so a repeated search never duplicates a shop.
+    """
+
+    __tablename__ = "sales_leads"
+    __table_args__ = (
+        UniqueConstraint("source_ref", name="uq_sales_lead_source_ref"),
+        Index("ix_sales_leads_status_score", "status", "score"),
+        Index("ix_sales_leads_phone", "phone"),
+        Index("ix_sales_leads_follow_up", "next_follow_up_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    name: Mapped[str] = mapped_column(String(160))
+    vertical: Mapped[str] = mapped_column(String(20), default="general")
+    area: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    address: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    phone: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    telegram: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    facebook: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    website: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    email: Mapped[str | None] = mapped_column(String(320), nullable=True)
+    latitude: Mapped[Decimal | None] = mapped_column(Numeric(9, 6), nullable=True)
+    longitude: Mapped[Decimal | None] = mapped_column(Numeric(9, 6), nullable=True)
+    source: Mapped[str] = mapped_column(String(40), default="manual")
+    source_ref: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    score: Mapped[int] = mapped_column(Integer, default=0)
+    score_reasons: Mapped[list] = mapped_column(JSONB, default=list)
+    # new -> contacted -> replied -> demo -> won / lost, or do_not_contact.
+    status: Mapped[str] = mapped_column(String(20), default="new")
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    contact_count: Mapped[int] = mapped_column(Integer, default=0)
+    last_contacted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    next_follow_up_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class AgentAction(Base):
+    """One thing an AI agent wants to say, waiting for a person to decide.
+
+    Agents only ever insert ``pending`` rows. Nothing here reaches a merchant or
+    a lead until a platform admin approves it. ``guard`` holds the facts the
+    draft was written from, so an approval can be refused when they changed.
+    """
+
+    __tablename__ = "agent_actions"
+    __table_args__ = (
+        Index("ix_agent_actions_status_created", "status", "created_at"),
+        Index("ix_agent_actions_agent_created", "agent", "created_at"),
+        # Two workers must not queue the same draft twice.
+        Index("uq_agent_actions_open_key", "dedupe_key", unique=True, postgresql_where=text("status IN ('pending', 'ready')")),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    agent: Mapped[str] = mapped_column(String(20))
+    kind: Mapped[str] = mapped_column(String(40))
+    # pending -> sent (merchants) | ready -> sent (leads) | dismissed | expired
+    status: Mapped[str] = mapped_column(String(20), default="pending")
+    channel: Mapped[str] = mapped_column(String(20))
+    title: Mapped[str] = mapped_column(String(200))
+    body: Mapped[str] = mapped_column(Text)
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    evidence: Mapped[list] = mapped_column(JSONB, default=list)
+    guard: Mapped[dict] = mapped_column(JSONB, default=dict)
+    dedupe_key: Mapped[str] = mapped_column(String(160))
+    source: Mapped[str] = mapped_column(String(20), default="ai")
+    company_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("companies.id", ondelete="CASCADE"), nullable=True, index=True)
+    user_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=True)
+    conversation_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("support_chat_conversations.id", ondelete="CASCADE"), nullable=True)
+    lead_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("sales_leads.id", ondelete="CASCADE"), nullable=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    decided_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AgentRun(Base):
+    """One pass of one agent, kept so an idle or broken agent is visible."""
+
+    __tablename__ = "agent_runs"
+    __table_args__ = (Index("ix_agent_runs_agent_started", "agent", "started_at"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    agent: Mapped[str] = mapped_column(String(20))
+    trigger: Mapped[str] = mapped_column(String(20), default="schedule")
+    status: Mapped[str] = mapped_column(String(20), default="running")
+    summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    stats: Mapped[dict] = mapped_column(JSONB, default=dict)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

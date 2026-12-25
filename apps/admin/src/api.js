@@ -253,6 +253,21 @@ export const api = {
     const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== undefined && value !== null && value !== ""));
     return request(`/admin/contacts${query.toString() ? `?${query}` : ""}`, { token });
   },
+  adminAgentTeam: (token) => request("/admin/agents", { token }),
+  adminUpdateAgentConfig: (token, body) => request("/admin/agents/config", { ...json("PATCH", body), token }),
+  adminRunAgent: (token, agent) => request(`/admin/agents/${agent}/run`, { method: "POST", token }),
+  adminAgentActions: (token, status) => request(`/admin/agents/actions?status=${status}`, { token }),
+  adminApproveAgentAction: (token, id, body) => request(`/admin/agents/actions/${id}/approve`, { ...json("POST", { body }), token }),
+  adminDismissAgentAction: (token, id) => request(`/admin/agents/actions/${id}/dismiss`, { method: "POST", token }),
+  adminMarkAgentActionSent: (token, id) => request(`/admin/agents/actions/${id}/sent`, { method: "POST", token }),
+  adminLeads: (token, params = {}) => {
+    const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== undefined && value !== null && value !== ""));
+    return request(`/admin/agents/leads?${query}`, { token });
+  },
+  adminCreateLead: (token, body) => request("/admin/agents/leads", { ...json("POST", body), token }),
+  adminUpdateLead: (token, id, body) => request(`/admin/agents/leads/${id}`, { ...json("PATCH", body), token }),
+  adminDeleteLead: (token, id) => request(`/admin/agents/leads/${id}`, { method: "DELETE", token }),
+  adminImportLeads: (token, text) => request("/admin/agents/leads/import", { ...json("POST", { text }), token }),
   adminContactSummary: (token) => request("/admin/contacts/summary", { token }),
   adminContact: (token, id) => request(`/admin/contacts/${id}`, { token }),
   adminBulkContacts: (token, body) => request("/admin/contacts/bulk", { ...json("POST", body), token }),

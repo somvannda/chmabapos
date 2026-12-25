@@ -7767,6 +7767,196 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/agents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Team
+         * @description Settings, queue sizes and each agent's latest run.
+         */
+        get: operations["read_team_api_v1_admin_agents_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/agents/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Config */
+        patch: operations["update_config_api_v1_admin_agents_config_patch"];
+        trace?: never;
+    };
+    "/api/v1/admin/agents/{agent}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Agent
+         * @description Start one agent now. Drafting takes a while, so poll ``GET /admin/agents``.
+         */
+        post: operations["run_agent_api_v1_admin_agents__agent__run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/agents/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Actions
+         * @description Drafts by status. ``history`` lists everything already decided.
+         */
+        get: operations["list_actions_api_v1_admin_agents_actions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/agents/actions/{action_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve Action
+         * @description Send a merchant message, or clear a lead message to be sent by hand.
+         */
+        post: operations["approve_action_api_v1_admin_agents_actions__action_id__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/agents/actions/{action_id}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Dismiss Action */
+        post: operations["dismiss_action_api_v1_admin_agents_actions__action_id__dismiss_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/agents/actions/{action_id}/sent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark Action Sent
+         * @description Record that the admin sent an approved lead message themselves.
+         */
+        post: operations["mark_action_sent_api_v1_admin_agents_actions__action_id__sent_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/agents/leads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Leads */
+        get: operations["list_leads_api_v1_admin_agents_leads_get"];
+        put?: never;
+        /** Create Lead */
+        post: operations["create_lead_api_v1_admin_agents_leads_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/agents/leads/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Leads */
+        post: operations["import_leads_api_v1_admin_agents_leads_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/agents/leads/{lead_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Lead
+         * @description Forget a shop entirely. Use the ``do_not_contact`` status to keep it from being found again.
+         */
+        delete: operations["delete_lead_api_v1_admin_agents_leads__lead_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Lead */
+        patch: operations["update_lead_api_v1_admin_agents_leads__lead_id__patch"];
+        trace?: never;
+    };
     "/api/v1/printing/qz/certificate": {
         parameters: {
             query?: never;
@@ -10422,6 +10612,153 @@ export interface components {
             is_active?: boolean | null;
             /** Platform Role */
             platform_role?: ("admin" | "super_admin") | null;
+        };
+        /** AgentActionApproveRequest */
+        AgentActionApproveRequest: {
+            /** Body */
+            body?: string | null;
+        };
+        /** AgentActionRead */
+        AgentActionRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Agent */
+            agent: string;
+            /** Kind */
+            kind: string;
+            /** Status */
+            status: string;
+            /** Channel */
+            channel: string;
+            /** Title */
+            title: string;
+            /** Body */
+            body: string;
+            /** Reason */
+            reason?: string | null;
+            /** Evidence */
+            evidence?: string[];
+            /** Source */
+            source: string;
+            /** Company Id */
+            company_id?: string | null;
+            /** Company Name */
+            company_name?: string | null;
+            /** Recipient */
+            recipient?: string | null;
+            /** Conversation Id */
+            conversation_id?: string | null;
+            lead?: components["schemas"]["SalesLeadRead"] | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Decided At */
+            decided_at?: string | null;
+            /** Sent At */
+            sent_at?: string | null;
+        };
+        /** AgentAreaRead */
+        AgentAreaRead: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+        };
+        /** AgentRunRead */
+        AgentRunRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Agent */
+            agent: string;
+            /** Trigger */
+            trigger: string;
+            /** Status */
+            status: string;
+            /** Summary */
+            summary?: string | null;
+            /** Stats */
+            stats?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Finished At */
+            finished_at?: string | null;
+        };
+        /** AgentSettings */
+        AgentSettings: {
+            /** Enabled */
+            enabled: boolean;
+            /** Limit */
+            limit: number;
+        };
+        /** AgentSettingsUpdate */
+        AgentSettingsUpdate: {
+            /** Enabled */
+            enabled?: boolean | null;
+            /** Limit */
+            limit?: number | null;
+        };
+        /** AgentTeamConfigRead */
+        AgentTeamConfigRead: {
+            /** Agents */
+            agents: {
+                [key: string]: components["schemas"]["AgentSettings"];
+            };
+            /** Language */
+            language: string;
+            /** Areas */
+            areas: string[];
+            /** Verticals */
+            verticals: string[];
+        };
+        /** AgentTeamConfigUpdate */
+        AgentTeamConfigUpdate: {
+            /** Agents */
+            agents?: {
+                [key: string]: components["schemas"]["AgentSettingsUpdate"];
+            } | null;
+            /** Language */
+            language?: ("km" | "en" | "both") | null;
+            /** Areas */
+            areas?: string[] | null;
+            /** Verticals */
+            verticals?: string[] | null;
+        };
+        /** AgentTeamRead */
+        AgentTeamRead: {
+            config: components["schemas"]["AgentTeamConfigRead"];
+            /** Areas */
+            areas: components["schemas"]["AgentAreaRead"][];
+            /** Ai Ready */
+            ai_ready: boolean;
+            /** Worker Enabled */
+            worker_enabled: boolean;
+            /** Pending */
+            pending: {
+                [key: string]: number;
+            };
+            /** Ready */
+            ready: number;
+            /** Leads */
+            leads: {
+                [key: string]: number;
+            };
+            /** Last Runs */
+            last_runs: {
+                [key: string]: components["schemas"]["AgentRunRead"];
+            };
         };
         /** AiModelUsage */
         AiModelUsage: {
@@ -17776,6 +18113,133 @@ export interface components {
             name?: string | null;
             /** Permissions */
             permissions?: string[] | null;
+        };
+        /** SalesLeadCreateRequest */
+        SalesLeadCreateRequest: {
+            /** Name */
+            name: string;
+            /**
+             * Vertical
+             * @default general
+             */
+            vertical: string;
+            /** Area */
+            area?: string | null;
+            /** Address */
+            address?: string | null;
+            /** Phone */
+            phone?: string | null;
+            /** Telegram */
+            telegram?: string | null;
+            /** Facebook */
+            facebook?: string | null;
+            /** Website */
+            website?: string | null;
+            /** Email */
+            email?: string | null;
+            /** Notes */
+            notes?: string | null;
+        };
+        /** SalesLeadImportRead */
+        SalesLeadImportRead: {
+            /** Created */
+            created: number;
+            /** Skipped */
+            skipped: number;
+            /** Errors */
+            errors?: string[];
+        };
+        /** SalesLeadImportRequest */
+        SalesLeadImportRequest: {
+            /** Text */
+            text: string;
+        };
+        /** SalesLeadPageRead */
+        SalesLeadPageRead: {
+            /** Items */
+            items: components["schemas"]["SalesLeadRead"][];
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Pages */
+            pages: number;
+        };
+        /** SalesLeadRead */
+        SalesLeadRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Vertical */
+            vertical: string;
+            /** Area */
+            area?: string | null;
+            /** Address */
+            address?: string | null;
+            /** Phone */
+            phone?: string | null;
+            /** Telegram */
+            telegram?: string | null;
+            /** Facebook */
+            facebook?: string | null;
+            /** Website */
+            website?: string | null;
+            /** Email */
+            email?: string | null;
+            /** Latitude */
+            latitude?: number | null;
+            /** Longitude */
+            longitude?: number | null;
+            /** Source */
+            source: string;
+            /** Score */
+            score: number;
+            /** Score Reasons */
+            score_reasons?: string[];
+            /** Status */
+            status: string;
+            /** Notes */
+            notes?: string | null;
+            /** Contact Count */
+            contact_count: number;
+            /** Last Contacted At */
+            last_contacted_at?: string | null;
+            /** Next Follow Up At */
+            next_follow_up_at?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** SalesLeadUpdateRequest */
+        SalesLeadUpdateRequest: {
+            /** Name */
+            name?: string | null;
+            /** Vertical */
+            vertical?: string | null;
+            /** Area */
+            area?: string | null;
+            /** Address */
+            address?: string | null;
+            /** Phone */
+            phone?: string | null;
+            /** Telegram */
+            telegram?: string | null;
+            /** Facebook */
+            facebook?: string | null;
+            /** Website */
+            website?: string | null;
+            /** Email */
+            email?: string | null;
+            /** Notes */
+            notes?: string | null;
+            /** Status */
+            status?: ("new" | "contacted" | "replied" | "demo" | "won" | "lost" | "do_not_contact") | null;
         };
         /**
          * SampleProductsClearRead
@@ -36039,6 +36503,384 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SupportChatUploadRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_team_api_v1_admin_agents_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentTeamRead"];
+                };
+            };
+        };
+    };
+    update_config_api_v1_admin_agents_config_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentTeamConfigUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentTeamConfigRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_agent_api_v1_admin_agents__agent__run_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agent: "support" | "activation" | "leads" | "sales" | "manager";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentRunRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_actions_api_v1_admin_agents_actions_get: {
+        parameters: {
+            query?: {
+                status?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentActionRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    approve_action_api_v1_admin_agents_actions__action_id__approve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                action_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentActionApproveRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentActionRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    dismiss_action_api_v1_admin_agents_actions__action_id__dismiss_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                action_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentActionRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mark_action_sent_api_v1_admin_agents_actions__action_id__sent_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                action_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentActionRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_leads_api_v1_admin_agents_leads_get: {
+        parameters: {
+            query?: {
+                status?: ("new" | "contacted" | "replied" | "demo" | "won" | "lost" | "do_not_contact") | null;
+                vertical?: string | null;
+                search?: string | null;
+                page?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesLeadPageRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_lead_api_v1_admin_agents_leads_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SalesLeadCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesLeadRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_leads_api_v1_admin_agents_leads_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SalesLeadImportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesLeadImportRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_lead_api_v1_admin_agents_leads__lead_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lead_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_lead_api_v1_admin_agents_leads__lead_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lead_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SalesLeadUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesLeadRead"];
                 };
             };
             /** @description Validation Error */

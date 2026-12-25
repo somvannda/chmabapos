@@ -12,9 +12,10 @@ with the AI conversation already in front of them instead of a blank ticket.
 """
 from __future__ import annotations
 
+import re
 from datetime import timedelta
 from html import escape
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -564,6 +565,69 @@ async def notify_agent_group(
     conversation.agent_alert_pending = True
 
 
+async def send_agent_reply(
+    db: AsyncSession,
+    conversation: SupportChatConversation,
+    body: str,
+    *,
+    actor_id: UUID,
+) -> tuple[SupportChatMessage, bool]:
+    """Post a team reply, ring the merchant's bell and queue the email copy."""
+    if conversation.assigned_admin_id is None:
+        conversation.assigned_admin_id = actor_id
+    message = await append_message(db, conversation, author_type="agent", body=body, author_user_id=actor_id)
+    await notify_merchant_of_agent_reply(db, conversation, body)
+    emailed = await email_merchant_of_reply(db, conversation, body)
+    return message, emailed
+
+
+async def message_merchant_first(
+    db: AsyncSession,
+    *,
+    company_id: UUID,
+    user_id: UUID,
+    store_id: UUID | None,
+    subject: str | None,
+    body: str,
+    actor_id: UUID,
+) -> tuple[SupportChatConversation, SupportChatMessage, bool, bool]:
+    """Start a thread with a merchant, or join the one already open.
+
+    Returns ``(conversation, message, reused, emailed)``. The caller has already
+    checked that this person is an active owner or manager of the company.
+    """
+    conversation = (
+        await db.execute(
+            select(SupportChatConversation)
+            .where(
+                SupportChatConversation.company_id == company_id,
+                SupportChatConversation.user_id == user_id,
+                SupportChatConversation.status.in_(["ai", "waiting", "live"]),
+            )
+            .order_by(
+                SupportChatConversation.last_message_at.desc().nulls_last(),
+                SupportChatConversation.created_at.desc(),
+            )
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    reused = conversation is not None
+    if conversation is None:
+        conversation = SupportChatConversation(
+            reference=f"SUP-{uuid4().hex[:6].upper()}",
+            company_id=company_id,
+            store_id=store_id,
+            user_id=user_id,
+            subject=subject,
+            status="live",
+            assigned_admin_id=actor_id,
+        )
+        db.add(conversation)
+        await db.flush()
+    message, emailed = await send_agent_reply(db, conversation, body, actor_id=actor_id)
+    return conversation, message, reused, emailed
+
+
 async def suggest_reply(db: AsyncSession, conversation: SupportChatConversation) -> dict:
     """Draft an agent reply grounded in the help corpus, flagging whether it matched."""
     rows = (
@@ -587,6 +651,8 @@ async def suggest_reply(db: AsyncSession, conversation: SupportChatConversation)
     if not question:
         return {"body": "", "matched": False, "guide_ids": [], "provider": None, "model": None}
     company = await db.get(Company, conversation.company_id)
+    # Answer in the language the merchant wrote in.
+    language = "km" if re.search(r"[\u1780-\u17ff]", question) else "en"
     result = await support_service.answer(
         db,
         question=question,
@@ -595,14 +661,14 @@ async def suggest_reply(db: AsyncSession, conversation: SupportChatConversation)
         role=None,
         store_id=conversation.store_id,
         company_id=conversation.company_id,
-        language="en",
+        language=language,
     )
     corpus = await help_repo.load_sections(db)
     matched = support_service.retrieval_matched(
         question=question,
         vertical=getattr(company, "vertical", None),
         role=None,
-        language="en",
+        language=language,
         corpus=corpus,
     )
     return {
