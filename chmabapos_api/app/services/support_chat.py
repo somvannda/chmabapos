@@ -423,6 +423,10 @@ async def notify_merchant_of_agent_reply(
     notified, deduplicated. Notifications are store-scoped; a thread whose store
     was deleted simply has no bell entry (the agent reply is still in the thread).
     """
+    # A merchant who connected Telegram also gets a copy there.
+    from app.services.sales_bot import copy_to_merchant
+
+    await copy_to_merchant(db, conversation.user_id, body)
     if conversation.store_id is None:
         return
     recipient_ids: set[UUID] = set()

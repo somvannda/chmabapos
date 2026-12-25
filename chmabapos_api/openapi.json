@@ -28112,6 +28112,46 @@
         ]
       }
     },
+    "/api/v1/admin/agents/google-key": {
+      "put": {
+        "tags": [
+          "platform-agents"
+        ],
+        "summary": "Update Google Key",
+        "description": "Store the Places API key, or remove it with an empty value. It is never returned.",
+        "operationId": "update_google_key_api_v1_admin_agents_google_key_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoogleKeyUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/admin/agents/{agent}/run": {
       "post": {
         "tags": [
@@ -28599,6 +28639,55 @@
         ]
       }
     },
+    "/api/v1/admin/agents/leads/{lead_id}/google": {
+      "get": {
+        "tags": [
+          "platform-agents"
+        ],
+        "summary": "Read Google Details",
+        "description": "Ask Google for this shop's details now. Google does not allow storing them.",
+        "operationId": "read_google_details_api_v1_admin_agents_leads__lead_id__google_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "lead_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Lead Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GooglePlaceRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/agents/leads/{lead_id}": {
       "patch": {
         "tags": [
@@ -28695,6 +28784,506 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/admin/agents/bot": {
+      "patch": {
+        "tags": [
+          "platform-agents"
+        ],
+        "summary": "Update Bot",
+        "description": "Connect, remove, or switch the sales bot. The token is never returned.",
+        "operationId": "update_bot_api_v1_admin_agents_bot_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalesBotUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesBotRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/agents/telegram-link": {
+      "post": {
+        "tags": [
+          "platform-agents"
+        ],
+        "summary": "Admin Telegram Link",
+        "description": "A 30-minute link that connects this admin's Telegram, for group approvals.",
+        "operationId": "admin_telegram_link_api_v1_admin_agents_telegram_link_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TelegramLinkRead"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/agents/bot/chats": {
+      "get": {
+        "tags": [
+          "platform-agents"
+        ],
+        "summary": "List Bot Chats",
+        "description": "Shops that wrote to the bot. Those waiting for a person come first.",
+        "operationId": "list_bot_chats_api_v1_admin_agents_bot_chats_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 100,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SalesLeadRead"
+                  },
+                  "title": "Response List Bot Chats Api V1 Admin Agents Bot Chats Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/agents/leads/{lead_id}/messages": {
+      "get": {
+        "tags": [
+          "platform-agents"
+        ],
+        "summary": "List Lead Messages",
+        "operationId": "list_lead_messages_api_v1_admin_agents_leads__lead_id__messages_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "lead_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Lead Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LeadMessageRead"
+                  },
+                  "title": "Response List Lead Messages Api V1 Admin Agents Leads  Lead Id  Messages Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "platform-agents"
+        ],
+        "summary": "Reply To Lead",
+        "description": "Answer a shop in the bot chat. The bot then leaves the chat to people.",
+        "operationId": "reply_to_lead_api_v1_admin_agents_leads__lead_id__messages_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "lead_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Lead Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeadMessageRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesLeadRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/agents/leads/{lead_id}/bot": {
+      "post": {
+        "tags": [
+          "platform-agents"
+        ],
+        "summary": "Set Lead Bot State",
+        "description": "Give a chat back to the bot, or take it over.",
+        "operationId": "set_lead_bot_state_api_v1_admin_agents_leads__lead_id__bot_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "lead_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Lead Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeadBotStateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesLeadRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/agents/email-series": {
+      "get": {
+        "tags": [
+          "platform-agents"
+        ],
+        "summary": "Read Series",
+        "operationId": "read_series_api_v1_admin_agents_email_series_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeadSeriesRead"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "platform-agents"
+        ],
+        "summary": "Update Series",
+        "description": "Save the series. Switching it on approves its emails for shops that said yes.",
+        "operationId": "update_series_api_v1_admin_agents_email_series_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeadSeries"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeadSeriesRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/agents/email-series/preview": {
+      "post": {
+        "tags": [
+          "platform-agents"
+        ],
+        "summary": "Preview Series Step",
+        "operationId": "preview_series_step_api_v1_admin_agents_email_series_preview_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "vertical",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 20,
+              "default": "electronics",
+              "title": "Vertical"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeadSeriesStep"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeadSeriesPreviewRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/webhooks/telegram/sales-bot": {
+      "post": {
+        "tags": [
+          "webhooks"
+        ],
+        "summary": "Sales Bot Webhook",
+        "description": "Telegram updates for the sales bot, checked with the shared secret.",
+        "operationId": "sales_bot_webhook_api_v1_webhooks_telegram_sales_bot_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Sales Bot Webhook Api V1 Webhooks Telegram Sales Bot Post"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/public/sales-bot": {
+      "get": {
+        "tags": [
+          "public"
+        ],
+        "summary": "Public Sales Bot",
+        "description": "The bot's public username for the website, or null while it is off.",
+        "operationId": "public_sales_bot_api_v1_public_sales_bot_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicSalesBotRead"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/support/telegram-link": {
+      "post": {
+        "tags": [
+          "support"
+        ],
+        "summary": "Merchant Telegram Link",
+        "description": "A short-lived link that connects this merchant's Telegram to support replies.",
+        "operationId": "merchant_telegram_link_api_v1_support_telegram_link_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TelegramLinkRead"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
       }
     },
     "/api/v1/printing/qz/certificate": {
@@ -34827,6 +35416,11 @@
           "limit": {
             "type": "integer",
             "title": "Limit"
+          },
+          "always": {
+            "type": "boolean",
+            "title": "Always",
+            "default": false
           }
         },
         "type": "object",
@@ -34861,6 +35455,17 @@
               }
             ],
             "title": "Limit"
+          },
+          "always": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Always"
           }
         },
         "type": "object",
@@ -34874,6 +35479,16 @@
             },
             "type": "object",
             "title": "Agents"
+          },
+          "auto_reply": {
+            "type": "boolean",
+            "title": "Auto Reply",
+            "default": false
+          },
+          "telegram_approvals": {
+            "type": "boolean",
+            "title": "Telegram Approvals",
+            "default": false
           },
           "language": {
             "type": "string",
@@ -34927,6 +35542,28 @@
               }
             ],
             "title": "Agents"
+          },
+          "auto_reply": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Reply"
+          },
+          "telegram_approvals": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Telegram Approvals"
           },
           "language": {
             "anyOf": [
@@ -34992,6 +35629,28 @@
             "type": "boolean",
             "title": "Ai Ready"
           },
+          "google_ready": {
+            "type": "boolean",
+            "title": "Google Ready"
+          },
+          "bot": {
+            "$ref": "#/components/schemas/SalesBotRead"
+          },
+          "bot_waiting": {
+            "type": "integer",
+            "title": "Bot Waiting",
+            "default": 0
+          },
+          "group_ready": {
+            "type": "boolean",
+            "title": "Group Ready",
+            "default": false
+          },
+          "my_telegram_connected": {
+            "type": "boolean",
+            "title": "My Telegram Connected",
+            "default": false
+          },
           "worker_enabled": {
             "type": "boolean",
             "title": "Worker Enabled"
@@ -35027,6 +35686,8 @@
           "config",
           "areas",
           "ai_ready",
+          "google_ready",
+          "bot",
           "worker_enabled",
           "pending",
           "ready",
@@ -42352,6 +43013,103 @@
         ],
         "title": "GoogleAuthResponse"
       },
+      "GoogleKeyUpdate": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Key"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key"
+        ],
+        "title": "GoogleKeyUpdate"
+      },
+      "GooglePlaceRead": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "mobile": {
+            "type": "boolean",
+            "title": "Mobile",
+            "default": false
+          },
+          "website": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Website"
+          },
+          "facebook": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Facebook"
+          },
+          "maps_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maps Url"
+          },
+          "closed": {
+            "type": "boolean",
+            "title": "Closed",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "GooglePlaceRead",
+        "description": "Live Google Maps details. Shown to a person, never stored."
+      },
       "GoogleSignInRequest": {
         "properties": {
           "id_token": {
@@ -45094,6 +45852,178 @@
           "created_at"
         ],
         "title": "InvitationRead"
+      },
+      "LeadBotStateRequest": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "active",
+              "person"
+            ],
+            "title": "State"
+          }
+        },
+        "type": "object",
+        "required": [
+          "state"
+        ],
+        "title": "LeadBotStateRequest"
+      },
+      "LeadMessageRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "author": {
+            "type": "string",
+            "title": "Author"
+          },
+          "body": {
+            "type": "string",
+            "title": "Body"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "author",
+          "body",
+          "created_at"
+        ],
+        "title": "LeadMessageRead"
+      },
+      "LeadMessageRequest": {
+        "properties": {
+          "body": {
+            "type": "string",
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Body"
+          }
+        },
+        "type": "object",
+        "required": [
+          "body"
+        ],
+        "title": "LeadMessageRequest"
+      },
+      "LeadSeries": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/LeadSeriesStep"
+            },
+            "type": "array",
+            "title": "Steps"
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled",
+          "steps"
+        ],
+        "title": "LeadSeries"
+      },
+      "LeadSeriesPreviewRead": {
+        "properties": {
+          "subject": {
+            "type": "string",
+            "title": "Subject"
+          },
+          "html": {
+            "type": "string",
+            "title": "Html"
+          }
+        },
+        "type": "object",
+        "required": [
+          "subject",
+          "html"
+        ],
+        "title": "LeadSeriesPreviewRead"
+      },
+      "LeadSeriesRead": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/LeadSeriesStep"
+            },
+            "type": "array",
+            "title": "Steps"
+          },
+          "agreed": {
+            "type": "integer",
+            "title": "Agreed",
+            "default": 0
+          },
+          "sent": {
+            "type": "integer",
+            "title": "Sent",
+            "default": 0
+          },
+          "clicked": {
+            "type": "integer",
+            "title": "Clicked",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled",
+          "steps"
+        ],
+        "title": "LeadSeriesRead"
+      },
+      "LeadSeriesStep": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 20,
+            "title": "Id"
+          },
+          "day": {
+            "type": "integer",
+            "maximum": 60.0,
+            "minimum": 0.0,
+            "title": "Day"
+          },
+          "subject": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Subject"
+          },
+          "body": {
+            "type": "string",
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Body"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "day",
+          "subject",
+          "body"
+        ],
+        "title": "LeadSeriesStep"
       },
       "LoginRequest": {
         "properties": {
@@ -52248,6 +53178,23 @@
         ],
         "title": "PublicOrderSubmitRequest"
       },
+      "PublicSalesBotRead": {
+        "properties": {
+          "username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username"
+          }
+        },
+        "type": "object",
+        "title": "PublicSalesBotRead"
+      },
       "PublicStatsRead": {
         "properties": {
           "active_stores": {
@@ -54818,6 +55765,74 @@
         "type": "object",
         "title": "RoleUpdateRequest"
       },
+      "SalesBotRead": {
+        "properties": {
+          "connected": {
+            "type": "boolean",
+            "title": "Connected"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username"
+          },
+          "platform_bot_available": {
+            "type": "boolean",
+            "title": "Platform Bot Available",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "connected",
+          "enabled"
+        ],
+        "title": "SalesBotRead"
+      },
+      "SalesBotUpdate": {
+        "properties": {
+          "token": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token"
+          },
+          "use_platform_bot": {
+            "type": "boolean",
+            "title": "Use Platform Bot",
+            "default": false
+          },
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          }
+        },
+        "type": "object",
+        "title": "SalesBotUpdate"
+      },
       "SalesLeadCreateRequest": {
         "properties": {
           "name": {
@@ -55098,31 +56113,82 @@
             ],
             "title": "Email"
           },
-          "latitude": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Latitude"
-          },
-          "longitude": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Longitude"
-          },
           "source": {
             "type": "string",
             "title": "Source"
+          },
+          "on_google": {
+            "type": "boolean",
+            "title": "On Google",
+            "default": false
+          },
+          "in_bot": {
+            "type": "boolean",
+            "title": "In Bot",
+            "default": false
+          },
+          "bot_state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bot State"
+          },
+          "needs_person": {
+            "type": "boolean",
+            "title": "Needs Person",
+            "default": false
+          },
+          "came_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Came From"
+          },
+          "last_shop_message_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Shop Message At"
+          },
+          "email_consent_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email Consent At"
+          },
+          "email_clicked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email Clicked At"
           },
           "score": {
             "type": "integer",
@@ -55339,6 +56405,17 @@
               }
             ],
             "title": "Status"
+          },
+          "email_consent": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email Consent"
           }
         },
         "type": "object",
@@ -62197,6 +63274,28 @@
           "status"
         ],
         "title": "SupportTicketUpdateRequest"
+      },
+      "TelegramLinkRead": {
+        "properties": {
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          },
+          "connected": {
+            "type": "boolean",
+            "title": "Connected",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "TelegramLinkRead"
       },
       "TelemetryBatchIn": {
         "properties": {

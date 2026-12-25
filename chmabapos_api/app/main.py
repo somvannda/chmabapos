@@ -11,7 +11,7 @@ from sqlalchemy import func, select
 
 from app.api.v1 import expire_unpaid_online_orders, reconcile_open_held_order_payments, reconcile_open_order_payments, reconcile_pending_billing_payments, release_stale_reservations, router as v1_router
 from app.api.admin import router as admin_router
-from app.api.agents import router as agents_router
+from app.api.agents import open_router as agents_open_router, router as agents_router
 from app.api.printing import router as printing_router
 from app.api.telemetry import router as telemetry_router
 from app import analytics
@@ -20,6 +20,7 @@ from app.db import SessionLocal, engine
 from app.services.agent_team import run_due_agents
 from app.services.billing_lifecycle import BILLING_JOB_LOCK_KEY, reconcile_effective_capacity, run_expiry_job
 from app.services import health as health_service
+from app.services.lead_mailing import run_lead_series
 from app.services.mailing import release_scheduled_campaigns, run_mailing_drip, send_pending_emails
 from app.services.public_limits import client_key
 from app.services.reminders import run_reminder_job
@@ -69,6 +70,9 @@ async def _generate_mailing_drip() -> None:
         try:
             async with SessionLocal() as db:
                 stats = await run_mailing_drip(db)
+                leads = await run_lead_series(db)
+            if leads["queued"] or leads["won"]:
+                logger.info("lead email series: %s", leads)
             if stats["queued"]:
                 logger.info("mailing drip queued: %s", stats)
         except asyncio.CancelledError:
@@ -279,8 +283,9 @@ async def _run_analytics_maintenance() -> None:
 async def _run_agent_team() -> None:
     """Run each switched-on AI agent when its turn comes.
 
-    Agents only prepare drafts for a person to approve, and all of them are off
-    until an admin enables them, so this loop is normally idle.
+    Agents prepare drafts for a person to approve, and all of them are off
+    until an admin enables them. The pass is short so a 24/7 support agent can
+    answer in seconds; when nothing is due it only reads the settings.
     """
     while True:
         try:
@@ -291,7 +296,7 @@ async def _run_agent_team() -> None:
             raise
         except Exception:  # a bad pass must never kill the worker
             logger.exception("agent team pass failed")
-        await asyncio.sleep(max(300, settings.agent_team_interval_seconds))
+        await asyncio.sleep(max(10, settings.agent_team_interval_seconds))
 
 
 async def _run_health_sweep() -> None:
@@ -474,6 +479,7 @@ async def limit_public_requests(request: Request, call_next):
 app.include_router(v1_router, prefix="/api/v1")
 app.include_router(admin_router, prefix="/api/v1")
 app.include_router(agents_router, prefix="/api/v1")
+app.include_router(agents_open_router, prefix="/api/v1")
 app.include_router(printing_router, prefix="/api/v1")
 app.include_router(telemetry_router, prefix="/api/v1")
 

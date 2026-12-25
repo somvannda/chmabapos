@@ -1,16 +1,17 @@
 """Platform admin endpoints for the AI agent team (see docs/ai-agent-team.md)."""
 from __future__ import annotations
 
+import hmac
 from uuid import UUID
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy import case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.admin import audit
 from app.config import settings
-from app.deps import get_db, get_platform_admin
-from app.models import AgentAction, AgentRun, Company, SalesLead, User
+from app.deps import get_current_user, get_db, get_platform_admin, require_super_admin
+from app.models import AgentAction, AgentRun, Company, EmailSend, LeadMessage, SalesLead, User
 from app.schemas import (
     AgentActionApproveRequest,
     AgentActionRead,
@@ -20,18 +21,40 @@ from app.schemas import (
     AgentTeamConfigRead,
     AgentTeamConfigUpdate,
     AgentTeamRead,
+    GoogleKeyUpdate,
+    GooglePlaceRead,
+    LeadBotStateRequest,
+    LeadMessageRead,
+    LeadMessageRequest,
+    LeadSeries,
+    LeadSeriesPreviewRead,
+    LeadSeriesRead,
+    LeadSeriesStep,
     LeadStatus,
+    PublicSalesBotRead,
+    SalesBotRead,
+    SalesBotUpdate,
     SalesLeadCreateRequest,
     SalesLeadImportRead,
     SalesLeadImportRequest,
     SalesLeadPageRead,
     SalesLeadRead,
     SalesLeadUpdateRequest,
+    TelegramLinkRead,
 )
-from app.services import agent_team, sales_leads
+from app.services import agent_team, lead_mailing, sales_bot, sales_leads, telegram_approvals
 from app.services import ai as ai_service
 
 router = APIRouter(prefix="/admin/agents", tags=["platform-agents"])
+# Outside the admin area: Telegram's webhook, the website link, and merchants.
+open_router = APIRouter()
+
+
+def _lead_read(lead: SalesLead) -> SalesLeadRead:
+    read = SalesLeadRead.model_validate(lead)
+    read.in_bot = lead.telegram_chat_id is not None
+    read.on_google = sales_leads.google_place_id(lead) is not None
+    return read
 
 
 async def _action_reads(db: AsyncSession, actions: list[AgentAction]) -> list[AgentActionRead]:
@@ -63,13 +86,21 @@ async def _action_reads(db: AsyncSession, actions: list[AgentAction]) -> list[Ag
                 company_name=company.name if company else None,
                 recipient=(f"{user.full_name or user.email} <{user.email}>" if user else None),
                 conversation_id=action.conversation_id,
-                lead=SalesLeadRead.model_validate(lead) if lead else None,
+                lead=_lead_read(lead) if lead else None,
                 created_at=action.created_at,
                 decided_at=action.decided_at,
                 sent_at=action.sent_at,
             )
         )
     return reads
+
+
+async def _bot_read(db: AsyncSession) -> SalesBotRead:
+    bot = await sales_bot.load_bot(db)
+    return SalesBotRead(
+        connected=bool(bot.get(sales_bot.TOKEN_KEY)), enabled=sales_bot.is_on(bot), username=bot.get(sales_bot.USERNAME_KEY) or None,
+        platform_bot_available=bool((settings.telegram_bot_token or "").strip()),
+    )
 
 
 def _decision_error(exc: Exception) -> HTTPException:
@@ -79,7 +110,7 @@ def _decision_error(exc: Exception) -> HTTPException:
 
 
 @router.get("", response_model=AgentTeamRead)
-async def read_team(_: User = Depends(get_platform_admin), db: AsyncSession = Depends(get_db)) -> AgentTeamRead:
+async def read_team(user: User = Depends(get_platform_admin), db: AsyncSession = Depends(get_db)) -> AgentTeamRead:
     """Settings, queue sizes and each agent's latest run."""
     config = await agent_team.load_config(db)
     try:
@@ -98,6 +129,11 @@ async def read_team(_: User = Depends(get_platform_admin), db: AsyncSession = De
         config=AgentTeamConfigRead.model_validate(config),
         areas=[AgentAreaRead(key=key, label=area["label"]) for key, area in sales_leads.AREAS.items()],
         ai_ready=ai_ready,
+        bot=await _bot_read(db),
+        group_ready=telegram_approvals.group_ready(),
+        my_telegram_connected=user.telegram_chat_id is not None,
+        bot_waiting=await db.scalar(select(func.count(SalesLead.id)).where(SalesLead.needs_person.is_(True))) or 0,
+        google_ready=await sales_leads.google_key(db) is not None,
         worker_enabled=settings.agent_team_worker_enabled,
         pending=pending,
         ready=await db.scalar(select(func.count(AgentAction.id)).where(AgentAction.status == "ready")) or 0,
@@ -115,6 +151,17 @@ async def update_config(
     await audit(db, actor, "admin.agent_config_updated", "agent_team", None, changes)
     await db.commit()
     return AgentTeamConfigRead.model_validate(config)
+
+
+@router.put("/google-key", status_code=status.HTTP_204_NO_CONTENT)
+async def update_google_key(
+    payload: GoogleKeyUpdate, actor: User = Depends(require_super_admin), db: AsyncSession = Depends(get_db)
+) -> Response:
+    """Store the Places API key, or remove it with an empty value. It is never returned."""
+    await sales_leads.save_google_key(db, payload.key)
+    await audit(db, actor, "admin.google_key_updated", "agent_team", None, {"set": bool(payload.key.strip())})
+    await db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post("/{agent}/run", response_model=AgentRunRead, status_code=status.HTTP_202_ACCEPTED)
@@ -223,7 +270,7 @@ async def list_leads(
         )
     ).scalars().all()
     return SalesLeadPageRead(
-        items=[SalesLeadRead.model_validate(row) for row in rows], total=total, page=page, pages=max(1, -(-total // limit))
+        items=[_lead_read(row) for row in rows], total=total, page=page, pages=max(1, -(-total // limit))
     )
 
 
@@ -237,7 +284,7 @@ async def create_lead(
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     await audit(db, actor, "admin.lead_created", "sales_lead", lead.id, {"name": lead.name})
     await db.commit()
-    return SalesLeadRead.model_validate(lead)
+    return _lead_read(lead)
 
 
 @router.post("/leads/import", response_model=SalesLeadImportRead)
@@ -260,6 +307,26 @@ async def _lead_or_404(db: AsyncSession, lead_id: UUID) -> SalesLead:
     return lead
 
 
+@router.get("/leads/{lead_id}/google", response_model=GooglePlaceRead)
+async def read_google_details(
+    lead_id: UUID, response: Response, _: User = Depends(get_platform_admin), db: AsyncSession = Depends(get_db)
+) -> GooglePlaceRead:
+    """Ask Google for this shop's details now. Google does not allow storing them."""
+    lead = await _lead_or_404(db, lead_id)
+    place_id = sales_leads.google_place_id(lead)
+    if place_id is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="This shop was not found through Google Maps")
+    key = await sales_leads.google_key(db)
+    if key is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Add a Google Maps key in Agents and settings first")
+    try:
+        details = await sales_leads.google_details(key, place_id)
+    except sales_leads.LeadSearchError as exc:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
+    response.headers["Cache-Control"] = "no-store"
+    return GooglePlaceRead(**details)
+
+
 @router.patch("/leads/{lead_id}", response_model=SalesLeadRead)
 async def update_lead(
     lead_id: UUID,
@@ -270,19 +337,29 @@ async def update_lead(
     lead = await _lead_or_404(db, lead_id)
     values = payload.model_dump(exclude_unset=True)
     new_status = values.pop("status", None)
+    consent = values.pop("email_consent", None)
+    old_email = lead.email
     try:
         cleaned = sales_leads.clean_values(values)
     except sales_leads.LeadConflict as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
     for key, value in cleaned.items():
         setattr(lead, key, value)
+    if lead.email != old_email and lead.email_consent_at is not None:
+        # The yes was for the old address.
+        lead.email_consent_at = lead.contact_id = None
+    if consent is True and lead.email_consent_at is None:
+        if not lead.email or not await lead_mailing.record_consent(db, lead, email=lead.email, source="admin"):
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Add the shop's email address first")
+    elif consent is False and lead.email_consent_at is not None:
+        await lead_mailing.withdraw(db, lead, reason="lead_stop")
     if cleaned.keys() - {"notes"}:
         sales_leads.score_lead(lead)
     if new_status:
         await agent_team.set_lead_status(db, lead, new_status)
     await audit(db, actor, "admin.lead_updated", "sales_lead", lead.id, {"fields": sorted(payload.model_fields_set), "status": lead.status})
     await db.commit()
-    return SalesLeadRead.model_validate(lead)
+    return _lead_read(lead)
 
 
 @router.delete("/leads/{lead_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -293,3 +370,173 @@ async def delete_lead(lead_id: UUID, actor: User = Depends(get_platform_admin), 
     await db.delete(lead)
     await db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# --------------------------------------------------------------------------- Telegram bot
+
+
+@router.patch("/bot", response_model=SalesBotRead)
+async def update_bot(
+    payload: SalesBotUpdate, actor: User = Depends(require_super_admin), db: AsyncSession = Depends(get_db)
+) -> SalesBotRead:
+    """Connect, remove, or switch the sales bot. The token is never returned."""
+    try:
+        if payload.use_platform_bot:
+            await sales_bot.connect(db)
+        elif payload.token is not None:
+            if payload.token.strip():
+                await sales_bot.connect(db, payload.token)
+            else:
+                await sales_bot.disconnect(db)
+        if payload.enabled is not None:
+            if payload.enabled and not (await sales_bot.load_bot(db)).get(sales_bot.TOKEN_KEY):
+                raise sales_bot.BotError("Add the bot token first.")
+            await sales_bot.set_enabled(db, payload.enabled)
+    except sales_bot.BotError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    await audit(db, actor, "admin.sales_bot_updated", "agent_team", None, {"token_changed": payload.token is not None or payload.use_platform_bot, "enabled": payload.enabled})
+    await db.commit()
+    return await _bot_read(db)
+
+
+@router.post("/telegram-link", response_model=TelegramLinkRead)
+async def admin_telegram_link(user: User = Depends(get_platform_admin), db: AsyncSession = Depends(get_db)) -> TelegramLinkRead:
+    """A 30-minute link that connects this admin's Telegram, for group approvals."""
+    name = (await sales_bot.load_bot(db)).get(sales_bot.USERNAME_KEY)
+    if not name:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Connect the Telegram bot first")
+    return TelegramLinkRead(url=f"https://t.me/{name}?start={sales_bot.merchant_start(user.id)}", connected=user.telegram_chat_id is not None)
+
+
+@router.get("/bot/chats", response_model=list[SalesLeadRead])
+async def list_bot_chats(
+    _: User = Depends(get_platform_admin), db: AsyncSession = Depends(get_db), limit: int = Query(default=100, ge=1, le=200)
+) -> list[SalesLeadRead]:
+    """Shops that wrote to the bot. Those waiting for a person come first."""
+    rows = (
+        await db.execute(
+            select(SalesLead)
+            .where(SalesLead.telegram_chat_id.is_not(None))
+            .order_by(SalesLead.needs_person.desc(), SalesLead.last_shop_message_at.desc().nulls_last())
+            .limit(limit)
+        )
+    ).scalars().all()
+    return [_lead_read(row) for row in rows]
+
+
+@router.get("/leads/{lead_id}/messages", response_model=list[LeadMessageRead])
+async def list_lead_messages(
+    lead_id: UUID, _: User = Depends(get_platform_admin), db: AsyncSession = Depends(get_db)
+) -> list[LeadMessageRead]:
+    rows = (
+        await db.execute(select(LeadMessage).where(LeadMessage.lead_id == lead_id).order_by(LeadMessage.created_at.desc()).limit(200))
+    ).scalars().all()
+    return [LeadMessageRead.model_validate(row) for row in reversed(rows)]
+
+
+@router.post("/leads/{lead_id}/messages", response_model=SalesLeadRead)
+async def reply_to_lead(
+    lead_id: UUID, payload: LeadMessageRequest, actor: User = Depends(get_platform_admin), db: AsyncSession = Depends(get_db)
+) -> SalesLeadRead:
+    """Answer a shop in the bot chat. The bot then leaves the chat to people."""
+    lead = await _lead_or_404(db, lead_id)
+    try:
+        await sales_bot.team_reply(db, lead, payload.body.strip(), actor_id=actor.id)
+    except sales_bot.BotError as exc:
+        await db.commit()  # keeps "blocked" when Telegram said so
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    await audit(db, actor, "admin.lead_messaged", "sales_lead", lead.id, {"channel": "telegram_bot"})
+    await db.commit()
+    return _lead_read(lead)
+
+
+@router.post("/leads/{lead_id}/bot", response_model=SalesLeadRead)
+async def set_lead_bot_state(
+    lead_id: UUID, payload: LeadBotStateRequest, actor: User = Depends(get_platform_admin), db: AsyncSession = Depends(get_db)
+) -> SalesLeadRead:
+    """Give a chat back to the bot, or take it over."""
+    lead = await _lead_or_404(db, lead_id)
+    if lead.telegram_chat_id is None or lead.bot_state == "stopped":
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This shop is not talking to the bot")
+    lead.bot_state, lead.needs_person = payload.state, False
+    await audit(db, actor, "admin.lead_bot_state", "sales_lead", lead.id, {"state": payload.state})
+    await db.commit()
+    return _lead_read(lead)
+
+
+# --------------------------------------------------------------------------- lead emails
+
+
+async def _series_read(db: AsyncSession) -> LeadSeriesRead:
+    sent, clicked = (
+        await db.execute(
+            select(func.count(EmailSend.id), func.count(EmailSend.clicked_at)).where(EmailSend.source == lead_mailing.SOURCE)
+        )
+    ).one()
+    return LeadSeriesRead(
+        **await lead_mailing.load_series(db),
+        agreed=await db.scalar(select(func.count(SalesLead.id)).where(SalesLead.email_consent_at.is_not(None))) or 0,
+        sent=sent,
+        clicked=clicked,
+    )
+
+
+@router.get("/email-series", response_model=LeadSeriesRead)
+async def read_series(_: User = Depends(get_platform_admin), db: AsyncSession = Depends(get_db)) -> LeadSeriesRead:
+    return await _series_read(db)
+
+
+@router.put("/email-series", response_model=LeadSeriesRead)
+async def update_series(
+    payload: LeadSeries, actor: User = Depends(get_platform_admin), db: AsyncSession = Depends(get_db)
+) -> LeadSeriesRead:
+    """Save the series. Switching it on approves its emails for shops that said yes."""
+    await lead_mailing.save_series(db, payload.model_dump())
+    await audit(db, actor, "admin.lead_series_updated", "agent_team", None, {"enabled": payload.enabled})
+    await db.commit()
+    return await _series_read(db)
+
+
+@router.post("/email-series/preview", response_model=LeadSeriesPreviewRead)
+async def preview_series_step(
+    payload: LeadSeriesStep, _: User = Depends(get_platform_admin), vertical: str = Query(default="electronics", max_length=20)
+) -> LeadSeriesPreviewRead:
+    subject, html = lead_mailing.render_step(payload.model_dump(), vertical=vertical, name="Sample Shop")
+    return LeadSeriesPreviewRead(subject=subject, html=html.replace("{{unsubscribe}}", "#"))
+
+
+# --------------------------------------------------------------------------- outside the admin area
+
+
+@open_router.post("/webhooks/telegram/sales-bot", tags=["webhooks"])
+async def sales_bot_webhook(request: Request, background: BackgroundTasks, db: AsyncSession = Depends(get_db)) -> dict:
+    """Telegram updates for the sales bot, checked with the shared secret."""
+    secret = (await sales_bot.load_bot(db)).get(sales_bot.SECRET_KEY) or ""
+    given = request.headers.get("x-telegram-bot-api-secret-token") or ""
+    if not secret or not hmac.compare_digest(secret.encode(), given.encode()):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid webhook secret")
+    try:
+        update = await request.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid JSON payload") from exc
+    if isinstance(update, dict) and isinstance(update.get("update_id"), int):
+        # Answer Telegram at once; an AI reply can take longer than it waits.
+        background.add_task(sales_bot.handle_update, update)
+    return {"ok": True}
+
+
+@open_router.get("/public/sales-bot", response_model=PublicSalesBotRead, tags=["public"])
+async def public_sales_bot(response: Response, db: AsyncSession = Depends(get_db)) -> PublicSalesBotRead:
+    """The bot's public username for the website, or null while it is off."""
+    response.headers["Cache-Control"] = "public, max-age=60"
+    return PublicSalesBotRead(username=await sales_bot.username(db))
+
+
+@open_router.post("/support/telegram-link", response_model=TelegramLinkRead, tags=["support"])
+async def merchant_telegram_link(user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)) -> TelegramLinkRead:
+    """A short-lived link that connects this merchant's Telegram to support replies."""
+    name = await sales_bot.username(db)
+    return TelegramLinkRead(
+        url=f"https://t.me/{name}?start={sales_bot.merchant_start(user.id)}" if name else None,
+        connected=user.telegram_chat_id is not None,
+    )

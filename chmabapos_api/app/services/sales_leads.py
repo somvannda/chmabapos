@@ -1,9 +1,10 @@
 """Finding, scoring and importing shops that could become Chmaba merchants.
 
-The search reads OpenStreetMap, which publishes shops' own public business
-details under the ODbL (credit "© OpenStreetMap contributors"). The default
-query server allows commercial use; the main overpass-api.de server does not, so
-do not point ``LEAD_SEARCH_URL`` at it. One small query per city, one at a time.
+The search uses Google's Places API. Google allows an app to keep a place ID but
+not the shop's name, phone or address, so a found lead stores the ID and nothing
+else from Google. ``google_details`` reads the rest live when a person opens the
+lead, and its result must never be saved, logged or sent to the AI provider.
+Details a person types in themselves are theirs and are stored normally.
 
 Scoring is plain arithmetic, not a model opinion, and every point is explained
 in ``score_reasons``.
@@ -13,36 +14,47 @@ from __future__ import annotations
 import csv
 import io
 import re
-from decimal import Decimal
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 import httpx
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import settings
-from app.models import Company, SalesLead
+from app.models import PlatformSetting, SalesLead
 from app.services.contacts import normalize_email
 from app.verticals import COMPANY_VERTICALS
 
 LEAD_STATUSES = ("new", "contacted", "replied", "demo", "won", "lost", "do_not_contact")
 MAX_IMPORT_ROWS = 2000
 
-# south, west, north, east
+GOOGLE_KEY_SETTING = "google_places_api_key"
+GOOGLE_BASE = "https://places.googleapis.com/v1"
+GOOGLE_NAME_PREFIX = "Google Maps: "
+
+# south, west, north, east. Districts keep one city-wide search from returning
+# the same 60 famous places every time.
 AREAS: dict[str, dict[str, Any]] = {
-    "phnom_penh": {"label": "Phnom Penh", "bbox": (11.42, 104.72, 11.73, 105.05)},
-    "siem_reap": {"label": "Siem Reap", "bbox": (13.30, 103.78, 13.42, 103.93)},
-    "battambang": {"label": "Battambang", "bbox": (13.04, 103.14, 13.15, 103.26)},
-    "sihanoukville": {"label": "Sihanoukville", "bbox": (10.55, 103.47, 10.70, 103.62)},
+    "phnom_penh": {
+        "label": "Phnom Penh",
+        "bbox": (11.42, 104.72, 11.73, 105.05),
+        "districts": (
+            "Toul Kork", "Chamkarmon", "Boeng Keng Kang", "Daun Penh", "7 Makara", "Sen Sok", "Mean Chey",
+            "Chbar Ampov", "Pou Senchey", "Russey Keo", "Dangkao", "Chroy Changvar", "Prek Pnov", "Kamboul",
+        ),
+    },
+    "siem_reap": {"label": "Siem Reap", "bbox": (13.30, 103.78, 13.42, 103.93), "districts": ("Siem Reap",)},
+    "battambang": {"label": "Battambang", "bbox": (13.04, 103.14, 13.15, 103.26), "districts": ("Battambang",)},
+    "sihanoukville": {"label": "Sihanoukville", "bbox": (10.55, 103.47, 10.70, 103.62), "districts": ("Sihanoukville",)},
 }
 
-_OSM_TAGS: dict[str, tuple[tuple[str, str], ...]] = {
-    "electronics": (("shop", "mobile_phone|electronics|computer"),),
-    "coffee": (("amenity", "cafe"), ("shop", "coffee")),
-    "restaurant": (("amenity", "restaurant|fast_food"),),
-    "mart": (("shop", "convenience|supermarket|greengrocer"),),
-    "shop": (("shop", "clothes|shoes|cosmetics|gift|hardware|stationery|books|toys|furniture|jewelry|bicycle|beauty|variety_store"),),
+# (what to search for, how the lead is labelled)
+_GOOGLE_TERMS: dict[str, tuple[tuple[str, ...], str]] = {
+    "electronics": (("phone shop", "computer shop"), "Phone or electronics shop"),
+    "coffee": (("cafe",), "Café"),
+    "restaurant": (("restaurant",), "Restaurant"),
+    "mart": (("mini mart",), "Mart"),
+    "shop": (("clothing store", "cosmetics shop"), "Retail shop"),
 }
 
 # Provincial landline codes. A landline can be called but not messaged.
@@ -53,7 +65,7 @@ _LANDLINE_PREFIXES = {
 
 
 class LeadSearchError(RuntimeError):
-    """The public map service could not be searched."""
+    """Google Maps could not be searched."""
 
 
 class LeadImportError(ValueError):
@@ -115,7 +127,7 @@ def normalize_telegram(value: str | None) -> str | None:
     return match.group(1) if match else None
 
 
-def score_lead(lead: SalesLead, *, chain: bool = False) -> None:
+def score_lead(lead: SalesLead) -> None:
     """Set ``score`` (0-100) and the reasons a person can check."""
     points = [(30, "Matches a business type you serve" if lead.vertical != "general" else "Shop")]
     if lead.vertical == "electronics":
@@ -126,19 +138,25 @@ def score_lead(lead: SalesLead, *, chain: bool = False) -> None:
         points.append((15, "Landline to call"))
     if lead.telegram:
         points.append((10, "Public Telegram"))
+    if lead.telegram_chat_id:
+        points.append((25, "Wrote to your Telegram bot"))
+    if lead.email_clicked_at:
+        points.append((15, "Clicked a link in your email"))
     if lead.facebook:
         points.append((10, "Facebook page"))
     if lead.email:
         points.append((5, "Email address"))
-    if lead.address or lead.latitude is not None:
-        points.append((5, "Location known, so you can visit"))
-    if chain:
-        points.append((-40, "Part of a chain that likely has a system already"))
+    if lead.address:
+        points.append((5, "Address known, so you can visit"))
+    if google_place_id(lead):
+        points.append((10, "On Google Maps, where you can see its contact details"))
     lead.score = max(0, min(100, sum(value for value, _ in points)))
     lead.score_reasons = [f"{value:+d} {label}" for value, label in points]
 
 
 def best_channel(lead: SalesLead) -> str:
+    if lead.telegram_chat_id and lead.bot_state != "stopped":
+        return "telegram_bot"
     if lead.telegram or is_mobile(lead.phone):
         return "telegram"
     if lead.facebook:
@@ -147,125 +165,147 @@ def best_channel(lead: SalesLead) -> str:
         return "email"
     if lead.phone:
         return "phone"
-    return "visit"
+    return "google_maps" if google_place_id(lead) else "visit"
 
 
-def build_query(area: str, verticals: list[str]) -> str:
-    bbox = ",".join(str(value) for value in AREAS[area]["bbox"])
-    clauses = "".join(
-        f'nwr["{key}"~"^({values})$"]["name"]({bbox});'
-        for vertical in verticals
-        for key, values in _OSM_TAGS.get(vertical, ())
+def known_name(lead: SalesLead) -> str | None:
+    """The shop's name, or ``None`` while the lead is only a Google place ID."""
+    return None if lead.name.startswith(GOOGLE_NAME_PREFIX) else lead.name
+
+
+def google_place_id(lead: SalesLead) -> str | None:
+    ref = lead.source_ref or ""
+    return ref.removeprefix("google:") if ref.startswith("google:") else None
+
+
+async def google_key(db: AsyncSession) -> str | None:
+    row = await db.get(PlatformSetting, GOOGLE_KEY_SETTING)
+    return ((row.value if row else None) or "").strip() or None
+
+
+async def save_google_key(db: AsyncSession, value: str) -> None:
+    """Store or, with an empty value, remove the key. The caller commits."""
+    row = await db.get(PlatformSetting, GOOGLE_KEY_SETTING)
+    cleaned = value.strip()
+    if not cleaned:
+        if row is not None:
+            await db.delete(row)
+    elif row is None:
+        db.add(PlatformSetting(key=GOOGLE_KEY_SETTING, value=cleaned))
+    else:
+        row.value = cleaned
+
+
+async def _google(method: str, path: str, key: str, fields: str, body: dict | None = None) -> dict[str, Any]:
+    """One Places API call. Errors carry Google's reason but never the key."""
+    try:
+        async with httpx.AsyncClient(timeout=20) as client:
+            response = await client.request(
+                method, f"{GOOGLE_BASE}/{path}", json=body, headers={"X-Goog-Api-Key": key, "X-Goog-FieldMask": fields}
+            )
+        payload = response.json()
+    except (httpx.HTTPError, ValueError) as exc:
+        raise LeadSearchError(f"Google Maps did not answer ({type(exc).__name__}). Try again later.") from exc
+    if response.status_code != 200:
+        error = payload.get("error") if isinstance(payload, dict) else None
+        reason = str((error or {}).get("message") or f"HTTP {response.status_code}")[:300].replace(key, "[key]")
+        raise LeadSearchError(f"Google Maps refused the request: {reason}")
+    return payload
+
+
+async def search_google_ids(key: str, *, query: str, area: str) -> list[str]:
+    """Place IDs for one search, up to Google's maximum of 60.
+
+    Only IDs are requested. That is all we may keep, and Google does not charge
+    for an IDs-only search.
+    """
+    south, west, north, east = AREAS[area]["bbox"]
+    body: dict[str, Any] = {
+        "textQuery": query,
+        "pageSize": 20,
+        "regionCode": "KH",
+        "locationRestriction": {
+            "rectangle": {"low": {"latitude": south, "longitude": west}, "high": {"latitude": north, "longitude": east}}
+        },
+    }
+    ids: list[str] = []
+    for _ in range(3):
+        payload = await _google("POST", "places:searchText", key, "places.id,nextPageToken", body)
+        ids += [place["id"] for place in payload.get("places") or [] if place.get("id")]
+        if not payload.get("nextPageToken"):
+            break
+        body["pageToken"] = payload["nextPageToken"]
+    return ids
+
+
+async def google_details(key: str, place_id: str) -> dict[str, Any]:
+    """A shop's public details, read live for the person looking at it now."""
+    payload = await _google(
+        "GET",
+        f"places/{quote(place_id, safe='')}",
+        key,
+        "displayName,formattedAddress,internationalPhoneNumber,websiteUri,googleMapsUri,businessStatus",
     )
-    return f"[out:json][timeout:60];({clauses});out center tags 5000;"
+    phone = normalize_phone(payload.get("internationalPhoneNumber"))
+    website = _http_url(payload.get("websiteUri"))
+    return {
+        "name": (payload.get("displayName") or {}).get("text"),
+        "address": payload.get("formattedAddress"),
+        "phone": phone or payload.get("internationalPhoneNumber"),
+        "mobile": is_mobile(phone),
+        "website": website,
+        "facebook": normalize_facebook(website),
+        "maps_url": _http_url(payload.get("googleMapsUri")),
+        "closed": payload.get("businessStatus") in {"CLOSED_PERMANENTLY", "CLOSED_TEMPORARILY"},
+    }
 
 
-def _vertical_for(tags: dict[str, str]) -> str | None:
-    for vertical, rules in _OSM_TAGS.items():
-        for key, values in rules:
-            if tags.get(key) in values.split("|"):
-                return vertical
-    return None
+async def find_google_leads(db: AsyncSession, key: str, *, areas: list[str], verticals: list[str], limit: int) -> list[SalesLead]:
+    """Up to ``limit`` unsaved leads for places not on the list yet.
+
+    Business types take turns, and each run starts at a different district, so
+    the list spreads over the city instead of filling up from one street.
+    """
+    known = set((await db.execute(select(SalesLead.source_ref).where(SalesLead.source_ref.is_not(None)))).scalars())
+    searches: list[tuple[str, str, str, str]] = []
+    places = [(area, district) for area in areas for district in AREAS[area]["districts"]]
+    start = len(known) % len(places) if places else 0
+    for area, district in places[start:] + places[:start]:
+        for vertical in verticals:
+            searches += [(area, district, vertical, term) for term in _GOOGLE_TERMS.get(vertical, ((), ""))[0]]
+    share = max(1, -(-limit // max(1, len(verticals))))
+    counts: dict[str, int] = {}
+    leads: list[SalesLead] = []
+    for area, district, vertical, term in searches:
+        if len(leads) >= limit:
+            break
+        if counts.get(vertical, 0) >= share:
+            continue
+        label = AREAS[area]["label"]
+        where = label if district == label else f"{district}, {label}"
+        # A few from each search, so one district cannot use up the whole share.
+        taken = 0
+        for place_id in await search_google_ids(key, query=f"{term} in {where}, Cambodia", area=area):
+            ref = f"google:{place_id}"
+            if ref in known or len(ref) > 300:
+                continue
+            if len(leads) >= limit or counts.get(vertical, 0) >= share or taken >= 5:
+                break
+            known.add(ref)
+            lead = SalesLead(
+                name=f"{GOOGLE_NAME_PREFIX}{_GOOGLE_TERMS[vertical][1]}, {district}",
+                vertical=vertical, area=label, source="google", source_ref=ref, status="new", contact_count=0,
+            )
+            score_lead(lead)
+            leads.append(lead)
+            counts[vertical] = counts.get(vertical, 0) + 1
+            taken += 1
+    return leads
 
 
 def _clip(value: str | None, size: int) -> str | None:
     cleaned = " ".join((value or "").split())
     return cleaned[:size] or None
-
-
-def parse_elements(payload: dict[str, Any], *, area: str) -> list[SalesLead]:
-    """Turn a map response into unsaved, scored leads. Pure, so it is testable."""
-    leads: list[SalesLead] = []
-    for element in payload.get("elements") or []:
-        tags = element.get("tags") or {}
-        vertical = _vertical_for(tags)
-        # Khmer name first: it is what the owner calls the shop.
-        name = _clip(tags.get("name") or tags.get("name:km") or tags.get("name:en"), 160)
-        if not name or vertical is None or not element.get("id"):
-            continue
-        point = element.get("center") or element
-        address = _clip(
-            tags.get("addr:full")
-            or " ".join(filter(None, [tags.get("addr:housenumber"), tags.get("addr:street"), tags.get("addr:suburb")])),
-            300,
-        )
-        email = normalize_email((tags.get("contact:email") or tags.get("email") or "").split(";")[0])
-        lead = SalesLead(
-            name=name,
-            vertical=vertical,
-            area=AREAS[area]["label"],
-            address=address,
-            phone=normalize_phone(tags.get("contact:mobile") or tags.get("contact:phone") or tags.get("phone") or tags.get("mobile")),
-            telegram=normalize_telegram(tags.get("contact:telegram")),
-            facebook=normalize_facebook(tags.get("contact:facebook") or tags.get("facebook")),
-            website=_http_url(tags.get("contact:website") or tags.get("website")),
-            email=email,
-            latitude=Decimal(str(point["lat"])).quantize(Decimal("0.000001")) if point.get("lat") is not None else None,
-            longitude=Decimal(str(point["lon"])).quantize(Decimal("0.000001")) if point.get("lon") is not None else None,
-            source="openstreetmap",
-            source_ref=f"osm:{element.get('type', 'node')}/{element['id']}",
-            status="new",
-            contact_count=0,
-        )
-        if lead.website and lead.facebook is None:
-            lead.facebook = normalize_facebook(lead.website)
-        score_lead(lead, chain=bool(tags.get("brand") or tags.get("brand:wikidata")))
-        leads.append(lead)
-    return leads
-
-
-async def search_area(area: str, verticals: list[str]) -> list[SalesLead]:
-    contact = settings.mail_reply_to or "support@chmaba.com"
-    try:
-        async with httpx.AsyncClient(timeout=75) as client:
-            response = await client.post(
-                settings.lead_search_url,
-                data={"data": build_query(area, verticals)},
-                headers={"User-Agent": f"Chmaba-lead-finder/1.0 (https://chmaba.com; {contact})"},
-            )
-            response.raise_for_status()
-            payload = response.json()
-    except (httpx.HTTPError, ValueError) as exc:
-        raise LeadSearchError(f"The map search for {AREAS[area]['label']} failed ({type(exc).__name__}). Try again later or add shops by hand.") from exc
-    return parse_elements(payload, area=area)
-
-
-def _name_key(value: str | None) -> str:
-    return re.sub(r"[\W_]+", "", (value or "").casefold())
-
-
-async def drop_known(db: AsyncSession, leads: list[SalesLead]) -> list[SalesLead]:
-    """Remove shops already on the list or already on Chmaba, best first.
-
-    ``source_ref`` and phone are checked against every status, including
-    ``do_not_contact``, so a shop that said no is never added again.
-    """
-    refs = set((await db.execute(select(SalesLead.source_ref).where(SalesLead.source_ref.is_not(None)))).scalars())
-    phones = set((await db.execute(select(SalesLead.phone).where(SalesLead.phone.is_not(None)))).scalars())
-    merchants = {_name_key(name) for name in (await db.execute(select(Company.name))).scalars()}
-    merchants.discard("")
-    fresh: list[SalesLead] = []
-    for lead in sorted(leads, key=lambda item: (-item.score, item.name)):
-        if lead.source_ref in refs or (lead.phone and lead.phone in phones) or _name_key(lead.name) in merchants:
-            continue
-        refs.add(lead.source_ref)
-        if lead.phone:
-            phones.add(lead.phone)
-        fresh.append(lead)
-    return fresh
-
-
-def balance(leads: list[SalesLead], limit: int) -> list[SalesLead]:
-    """Take turns between business types so cafés do not crowd out the rest."""
-    queues: dict[str, list[SalesLead]] = {}
-    for lead in leads:
-        queues.setdefault(lead.vertical, []).append(lead)
-    picked: list[SalesLead] = []
-    while len(picked) < limit and any(queues.values()):
-        for queue in queues.values():
-            if queue and len(picked) < limit:
-                picked.append(queue.pop(0))
-    return picked
 
 
 def clean_values(values: dict[str, Any]) -> dict[str, Any]:

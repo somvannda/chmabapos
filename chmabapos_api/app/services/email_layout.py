@@ -231,6 +231,7 @@ def marketing_email(
     cta_label: str,
     cta_href: str,
     footnote: str | None = None,
+    why: str = "You are receiving this because you created a Chmaba account.",
 ) -> str:
     """Return a complete HTML marketing email for one message.
 
@@ -249,7 +250,7 @@ def marketing_email(
         heading=heading,
         body=body,
         badge="Run your store",
-        footer=_footer(notes=["You are receiving this because you created a Chmaba account."], unsubscribe=True),
+        footer=_footer(notes=[why], unsubscribe=True),
         cta=_cta(cta_label, cta_href),
         footnote=footnote_html,
     )

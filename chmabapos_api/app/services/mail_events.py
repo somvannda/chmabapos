@@ -16,6 +16,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import EmailClickEvent, EmailSend, EmailSuppression
+from app.services import lead_mailing
 
 # Svix rejects stale deliveries; mirror that so a replayed payload cannot be used.
 SIGNATURE_TOLERANCE_SECONDS = 300
@@ -220,6 +221,8 @@ async def apply_resend_event(db: AsyncSession, event_type: str, data: dict) -> d
             row.opened_at = row.opened_at or now
         elif event_type in CLICKED_EVENTS:
             row.clicked_at = row.clicked_at or now
+            if row.source == "lead_series":
+                await lead_mailing.record_click(db, row.recipient_email, now)
             link = _clicked_link(data)
             if link:
                 clicked_at, ip_address, user_agent = _click_meta(data, now)

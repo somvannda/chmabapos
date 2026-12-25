@@ -100,7 +100,6 @@ services:
       # AI agent team worker (docs/ai-agent-team.md). Agents stay off until an
       # admin enables them; this stops the worker altogether.
       AGENT_TEAM_WORKER_ENABLED: ${AGENT_TEAM_WORKER_ENABLED:-true}
-      LEAD_SEARCH_URL: ${LEAD_SEARCH_URL:-https://overpass.private.coffee/api/interpreter}
       MEDIA_ROOT: /data/media
     depends_on:
       db:
