@@ -308,12 +308,29 @@ struct PurchaseLineCostResult: Decodable, Sendable {
     let unitsSold: Int
 }
 
+/// Body for `PATCH /purchases/{id}` line replacement. The API keeps any received quantity on a
+/// line that already arrived and refuses changing that line's cost here.
+struct PurchaseOrderUpdateItemRequest: Encodable, Sendable {
+    let productId: String
+    let variantId: String?
+    let quantity: Int
+    let unitCost: String?
+}
+
+/// Body for `PATCH /purchases/{id}`: replaces supplier, note and lines on an open order.
+struct PurchaseOrderUpdateRequest: Encodable, Sendable {
+    let supplierId: String?
+    let note: String?
+    let items: [PurchaseOrderUpdateItemRequest]
+}
+
 /// Mirrors the dict built by `list_purchases` (v1.py:9149).
 struct PurchaseOrder: Codable, Sendable, Identifiable {
     let id: String
     let poNumber: String
     let status: String
     let supplier: String?
+    let supplierId: String?
     let note: String?
     let items: [PurchaseLine]
     let createdAt: String?

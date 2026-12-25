@@ -105,9 +105,6 @@ async def test_every_role_against_the_same_endpoints() -> None:
                     json={"quantity": 50, "reason": "qa_role_matrix"},
                 )
 
-            async def supplier_prices(role: str):
-                return await client.get(f"/api/v1/products/{product_id}/supplier-prices", headers=headers[role])
-
             async def margin(role: str):
                 return await client.get("/api/v1/reports/margin", headers=headers[role])
 
@@ -141,7 +138,6 @@ async def test_every_role_against_the_same_endpoints() -> None:
                 ("sale", sale, {"owner": 201, "manager": 201, "cashier": 201, "inventory_manager": 403, "custom": 403}),
                 ("create product", create_product, {"owner": 201, "manager": 201, "cashier": 403, "inventory_manager": 201, "custom": 403}),
                 ("adjust inventory", adjust_inventory, {"owner": 200, "manager": 200, "cashier": 403, "inventory_manager": 200, "custom": 403}),
-                ("supplier prices", supplier_prices, {"owner": 200, "manager": 200, "cashier": 403, "inventory_manager": 200, "custom": 403}),
                 ("margin report", margin, {"owner": 200, "manager": 200, "cashier": 403, "inventory_manager": 200, "custom": 403}),
                 ("summary", summary, {role: 200 for role in ROLES}),
                 ("consolidated", consolidated, {"owner": 200, "manager": 200, "cashier": 403, "inventory_manager": 403, "custom": 403}),

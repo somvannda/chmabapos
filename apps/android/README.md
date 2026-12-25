@@ -197,9 +197,11 @@ exports hand the file to the system share sheet.
   A raised order can also be cancelled from its row, which moves no stock and marks it Cancelled; the
   server also allows deleting one that was never received, which this app does not offer, and neither
   action offers a way back. Tapping an order opens its stored lines with ordered and received counts;
-  any line with received units offers **Correct cost**, which restates the line, the receipt movement
-  and every unit still on hand against `PATCH /purchases/{id}/lines/cost`, while units already sold
-  keep the cost their sale was posted with.
+  an ordered or partly received order also offers **Edit order**, which changes supplier, note,
+  ordered quantities and unreceived unit costs against `PATCH /purchases/{id}` while keeping
+  received units fixed. Any line with received units offers **Correct cost**, which restates the
+  line, the receipt movement and every unit still on hand against `PATCH /purchases/{id}/lines/cost`,
+  while units already sold keep the cost their sale was posted with.
 - **Inventory shows a product's variants, and Adjust can change one.** Each row lists its variants
   with their own on-hand and a reorder hint, because a product sold in variants carries its own
   balance *and* one per variant, and showing only the first was worse than showing nothing - the

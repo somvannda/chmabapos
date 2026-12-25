@@ -2,7 +2,6 @@ import { Fragment, useCallback, useState, useEffect } from "react";
 import { AlertTriangle, Check, Edit3, Eye, Package, Plus, Search, ShieldCheck, ToggleLeft, ToggleRight, Trash2, Truck, UserPlus, Users, X } from "lucide-react";
 import { api } from "../api";
 import { formatDateTime } from "../lib/dateFormat";
-import { suggestedUnitCost } from "../lib/purchaseCost";
 import { hasLineCost, purchaseOrderTotals, receivedLineCost } from "../lib/purchaseOrderDetail";
 import { Modal, Field, Button, Dropdown, Badge, IconButton, formatCurrencyAmount } from "../components/ui";
 import { SmallStat, ConfirmDialog } from "./widgets";
@@ -11,45 +10,208 @@ function SuppliersFormModal({ token, supplier, onClose, onSaved, notify }) {  co
 const [busy, setBusy] = useState(false);
 const [error, setError] = useState("");  const submit = async () => { if (!form.name.trim()) return; setBusy(true); setError(""); try { if (supplier) { await api.updateSupplier(token, supplier.id, { name: form.name.trim(), contact_name: form.contact_name.trim() || null, phone: form.phone.trim() || null, email: form.email.trim() || null, is_active: form.is_active }); notify("Supplier updated"); } else { await api.createSupplier(token, { name: form.name.trim(), contact_name: form.contact_name.trim() || null, phone: form.phone.trim() || null, email: form.email.trim() || null }); notify("Supplier added"); } onSaved(); } catch (requestError) { setError(requestError.message || "Could not save supplier"); } finally { setBusy(false); } };  return <Modal open onClose={onClose} title={supplier ? `Edit ${supplier.name}` : "Add supplier"} description={supplier ? "Update this supplier's details." : "Add someone you buy stock from."} width="max-w-[560px]" dismissOnBackdrop={false}><div className="space-y-3"><Field label="Name" required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /><div className="grid gap-3 sm:grid-cols-2"><Field label="Contact person" value={form.contact_name} onChange={(event) => setForm({ ...form, contact_name: event.target.value })} /><Field label="Phone" value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} /></div><Field label="Email" type="email" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} />{supplier && <label className="flex items-center gap-3 rounded-xl border border-[#e9e9ef] px-4 py-3"><input type="checkbox" checked={form.is_active} onChange={(event) => setForm({ ...form, is_active: event.target.checked })} className="h-4 w-4 accent-[#6957f5]" /><span className="text-xs font-semibold text-[#4f5059]">Active supplier</span></label>}{error && <p className="rounded-xl border border-[#ffd7d2] bg-[#fff5f3] px-3 py-2 text-xs text-[#c2564b]">{error}</p>}</div><div className="mt-5 flex gap-2"><Button variant="outline" className="flex-1" onClick={onClose}>Cancel</Button><Button className="flex-1" onClick={submit} disabled={busy || !form.name.trim()}>{busy ? "Saving..." : supplier ? "Save changes" : "Add supplier"} <Check size={15} /></Button></div></Modal>;}
 
-function PurchaseOrderCreateModal({ token, storeId, onClose, onSaved, notify }) {  const [products, setProducts] = useState([]);
-const [suppliers, setSuppliers] = useState([]);
-const [form, setForm] = useState({ product_id: "", variant_id: "", quantity: "1", supplier_id: "", unit_cost: "", note: "" });
-const [quotes, setQuotes] = useState([]);
-const [costSource, setCostSource] = useState("none");
-const [costEdited, setCostEdited] = useState(false);
-const [busy, setBusy] = useState(false);
-const [error, setError] = useState("");  useEffect(() => { (async () => { try { const [p, s] = await Promise.all([api.inventory(token, storeId), api.suppliers(token)]); setProducts(p); setSuppliers(s.filter((supplier) => supplier.is_active !== false)); } catch { /* ignore */ } })(); }, [token, storeId]);
-// Supplier quotes for the chosen product: one row per supplier per variant.
-useEffect(() => {
-  // Never offer one product's quotes for another while the fetch is in flight.
-  setQuotes([]);
-  if (!form.product_id) return;
-  let active = true;
-  (async () => {
+function PurchaseOrderCreateModal({ token, storeId, onClose, onSaved, notify }) {
+  const [products, setProducts] = useState([]);
+  const [suppliers, setSuppliers] = useState([]);
+  const [form, setForm] = useState({ product_id: "", variant_id: "", quantity: "1", supplier_id: "", unit_cost: "", note: "" });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    (async () => {
+      try {
+        const [p, s] = await Promise.all([api.inventory(token, storeId), api.suppliers(token)]);
+        setProducts(p);
+        setSuppliers(s.filter((supplier) => supplier.is_active !== false));
+      } catch { /* ignore */ }
+    })();
+  }, [token, storeId]);
+  const selectedProduct = products.find((product) => String(product.product_id) === form.product_id);
+  const tracksSerials = Boolean(selectedProduct?.track_serials);
+  const costMissing = tracksSerials && String(form.unit_cost).trim() === "";
+  const costHint = costMissing ? "Required for serialized stock - this becomes each received unit's cost" : "What you pay per unit; frozen onto the stock you receive";
+  const submit = async () => {
+    if (!form.product_id || !(Number(form.quantity) > 0)) return;
+    const selected = products.find((p) => String(p.product_id) === form.product_id);
+    if (selected?.variants?.length && !form.variant_id) { setError("Choose a variant"); return; }
+    if (tracksSerials && String(form.unit_cost).trim() === "") { setError("Enter the unit cost for serialized stock so each received unit has a cost basis"); return; }
+    setBusy(true);
+    setError("");
     try {
-      const rows = await api.productSupplierPrices(token, form.product_id);
-      if (active) setQuotes(rows);
-    } catch { if (active) setQuotes([]); }
-  })();
-  return () => { active = false; };
-}, [token, form.product_id]);
-// Prefill only an exact supplier/item quote. Keep manually entered cost edits.
-const variantId = form.variant_id || null;
-const supplierId = form.supplier_id || null;
-useEffect(() => {
-  if (costEdited) return;
-  const suggestion = suggestedUnitCost(quotes, { variantId, supplierId });
-  setCostSource(suggestion.source);
-  setForm((current) => (current.unit_cost === suggestion.unitCost ? current : { ...current, unit_cost: suggestion.unitCost }));
-}, [quotes, variantId, supplierId, costEdited]);
-const supplierName = suppliers.find((supplier) => String(supplier.id) === supplierId)?.name;
-const selectedProduct = products.find((product) => String(product.product_id) === form.product_id);
-const tracksSerials = Boolean(selectedProduct?.track_serials);
-const costMissing = tracksSerials && String(form.unit_cost).trim() === "";
-const costHint = costMissing ? "Required for serialized stock - this becomes each received unit's cost"
-  : costSource === "supplier" ? `From ${supplierName || "this supplier"}'s offer`
-  : costSource === "manual" ? "Frozen onto the stock you receive"
-  : "No supplier offer on file — enter what you pay per unit";  const submit = async () => { if (!form.product_id || !(Number(form.quantity) > 0)) return; const selected = products.find((p) => String(p.product_id) === form.product_id); if (selected?.variants?.length && !form.variant_id) { setError("Choose a variant"); return; } if (tracksSerials && String(form.unit_cost).trim() === "") { setError("Enter the unit cost for serialized stock so each received unit has a cost basis"); return; } setBusy(true); setError(""); try { await api.createPurchase(token, storeId, { supplier_id: form.supplier_id || null, note: form.note.trim() || null, items: [{ product_id: form.product_id, variant_id: form.variant_id || null, quantity: Number(form.quantity), unit_cost: form.unit_cost === "" ? null : Number(form.unit_cost) }] }); notify("Purchase order created"); onSaved(); } catch (requestError) { setError(requestError.message || "Could not create purchase order"); } finally { setBusy(false); } };  return <Modal open onClose={onClose} title="New purchase order" description="Order stock from a supplier. Stock updates only when you receive it." width="max-w-[560px]" dismissOnBackdrop={false}><div className="space-y-3"><label className="block"><span className="mb-1.5 block text-xs font-semibold text-[#4f5059]">Product</span><Dropdown value={form.product_id} onChange={(v) => { setCostEdited(false); setForm({ ...form, product_id: v, variant_id: "" }); }} placeholder="Select product" options={products.map((product) => ({ value: String(product.product_id), label: product.product_name + " (" + product.on_hand + " in stock)" }))} /></label>{(() => { const selected = products.find((p) => String(p.product_id) === form.product_id); const variants = selected?.variants || []; return variants.length ? <label className="block"><span className="mb-1.5 block text-xs font-semibold text-[#4f5059]">Variant</span><Dropdown value={form.variant_id} onChange={(v) => { setCostEdited(false); setForm({ ...form, variant_id: v }); }} placeholder="Select variant" options={variants.map((variant) => ({ value: String(variant.variant_id), label: variant.name + (variant.sku ? " · " + variant.sku : "") }))} /></label> : null; })()}<label className="block"><span className="mb-1.5 block text-xs font-semibold text-[#4f5059]">Supplier</span><Dropdown value={form.supplier_id} onChange={(v) => setForm({ ...form, supplier_id: v })} options={[{ value: "", label: "No supplier" }, ...suppliers.map((supplier) => ({ value: String(supplier.id), label: supplier.name }))]} /></label><div className="grid gap-3 sm:grid-cols-2"><Field label="Quantity" type="number" min="1" value={form.quantity} onChange={(event) => setForm({ ...form, quantity: event.target.value })} /><Field label="Unit cost" type="number" min="0" step="0.01" placeholder="What you pay per unit" value={form.unit_cost} onChange={(event) => { setCostEdited(true); setCostSource("manual"); setForm({ ...form, unit_cost: event.target.value }); }} hint={costHint} /></div><Field label="Note (optional)" value={form.note} onChange={(event) => setForm({ ...form, note: event.target.value })} />{error && <p className="rounded-xl border border-[#ffd7d2] bg-[#fff5f3] px-3 py-2 text-xs text-[#c2564b]">{error}</p>}</div><div className="mt-5 flex gap-2"><Button variant="outline" className="flex-1" onClick={onClose}>Cancel</Button><Button className="flex-1" onClick={submit} disabled={busy || !form.product_id || !(Number(form.quantity) > 0) || costMissing}>{busy ? "Creating..." : "Create purchase order"} <Plus size={15} /></Button></div></Modal>;}
+      await api.createPurchase(token, storeId, {
+        supplier_id: form.supplier_id || null,
+        note: form.note.trim() || null,
+        items: [{ product_id: form.product_id, variant_id: form.variant_id || null, quantity: Number(form.quantity), unit_cost: form.unit_cost === "" ? null : Number(form.unit_cost) }],
+      });
+      notify("Purchase order created");
+      onSaved();
+    } catch (requestError) {
+      setError(requestError.message || "Could not create purchase order");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return <Modal open onClose={onClose} title="New purchase order" description="Order stock from a supplier. Stock updates only when you receive it." width="max-w-[560px]" dismissOnBackdrop={false}>
+    <div className="space-y-3">
+      <label className="block"><span className="mb-1.5 block text-xs font-semibold text-[#4f5059]">Product</span><Dropdown value={form.product_id} onChange={(v) => setForm({ ...form, product_id: v, variant_id: "" })} placeholder="Select product" options={products.map((product) => ({ value: String(product.product_id), label: product.product_name + " (" + product.on_hand + " in stock)" }))} /></label>
+      {(() => {
+        const selected = products.find((p) => String(p.product_id) === form.product_id);
+        const variants = selected?.variants || [];
+        return variants.length ? <label className="block"><span className="mb-1.5 block text-xs font-semibold text-[#4f5059]">Variant</span><Dropdown value={form.variant_id} onChange={(v) => setForm({ ...form, variant_id: v })} placeholder="Select variant" options={variants.map((variant) => ({ value: String(variant.variant_id), label: variant.name + (variant.sku ? " \u00b7 " + variant.sku : "") }))} /></label> : null;
+      })()}
+      <label className="block"><span className="mb-1.5 block text-xs font-semibold text-[#4f5059]">Supplier</span><Dropdown value={form.supplier_id} onChange={(v) => setForm({ ...form, supplier_id: v })} options={[{ value: "", label: "No supplier" }, ...suppliers.map((supplier) => ({ value: String(supplier.id), label: supplier.name }))]} /></label>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Quantity" type="number" min="1" value={form.quantity} onChange={(event) => setForm({ ...form, quantity: event.target.value })} />
+        <Field label="Unit cost" type="number" min="0" step="0.01" placeholder="What you pay per unit" value={form.unit_cost} onChange={(event) => setForm({ ...form, unit_cost: event.target.value })} hint={costHint} />
+      </div>
+      <Field label="Note (optional)" value={form.note} onChange={(event) => setForm({ ...form, note: event.target.value })} />
+      {error && <p className="rounded-xl border border-[#ffd7d2] bg-[#fff5f3] px-3 py-2 text-xs text-[#c2564b]">{error}</p>}
+    </div>
+    <div className="mt-5 flex gap-2"><Button variant="outline" className="flex-1" onClick={onClose}>Cancel</Button><Button className="flex-1" onClick={submit} disabled={busy || !form.product_id || !(Number(form.quantity) > 0) || costMissing}>{busy ? "Creating..." : "Create purchase order"} <Plus size={15} /></Button></div>
+  </Modal>;
+}
+
+function PurchaseOrderEditModal({ token, storeId, order, onClose, onSaved, notify }) {
+  const [suppliers, setSuppliers] = useState([]);
+  const [products, setProducts] = useState([]);
+  const [form, setForm] = useState({ supplier_id: order.supplier_id || "", note: order.note || "" });
+  const [rows, setRows] = useState(() => (order.items || []).map((item) => ({
+    key: `${item.product_id}|${item.variant_id || ""}`,
+    product_id: item.product_id,
+    variant_id: item.variant_id || "",
+    product_name: item.product_name,
+    variant_name: item.variant_name || "",
+    sku: item.sku || "",
+    quantity: String(item.quantity),
+    unit_cost: item.unit_cost == null ? "" : String(item.unit_cost),
+    received_quantity: Number(item.received_quantity || 0),
+  })));
+  const [draft, setDraft] = useState({ product_id: "", variant_id: "", quantity: "1", unit_cost: "" });
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const [supplierRows, inventoryRows] = await Promise.all([api.suppliers(token), api.inventory(token, storeId)]);
+        if (!active) return;
+        setSuppliers(Array.isArray(supplierRows) ? supplierRows : []);
+        setProducts(Array.isArray(inventoryRows) ? inventoryRows : []);
+      } catch { /* details still edit without add-line options */ } finally { if (active) setLoading(false); }
+    })();
+    return () => { active = false; };
+  }, [token, storeId]);
+  const supplierOptions = [{ value: "", label: "No supplier" }, ...suppliers.map((supplier) => ({
+    value: String(supplier.id),
+    label: supplier.name + (supplier.is_active === false ? " (inactive)" : ""),
+  }))];
+  if (order.supplier_id && !suppliers.some((supplier) => String(supplier.id) === String(order.supplier_id))) {
+    supplierOptions.push({ value: String(order.supplier_id), label: order.supplier || "Current supplier" });
+  }
+  const draftProduct = products.find((product) => String(product.product_id) === draft.product_id);
+  const draftVariants = draftProduct?.variants || [];
+  const draftTracksSerials = Boolean(draftProduct?.track_serials);
+  const updateRow = (key, patch) => setRows((current) => current.map((row) => (row.key === key ? { ...row, ...patch } : row)));
+  const removeRow = (row) => {
+    if (row.received_quantity > 0) {
+      setError("Removing a received line is not allowed; received units stay on the order.");
+      return;
+    }
+    setRows((current) => current.filter((item) => item.key !== row.key));
+  };
+  const addLine = () => {
+    setError("");
+    if (!draft.product_id) { setError("Choose a product to add a line."); return; }
+    const product = products.find((item) => String(item.product_id) === draft.product_id);
+    if (product?.variants?.length && !draft.variant_id) { setError("Choose a variant."); return; }
+    const quantity = Number(draft.quantity);
+    if (!Number.isInteger(quantity) || quantity <= 0) { setError("Quantity must be a whole number greater than zero."); return; }
+    const rawCost = String(draft.unit_cost).trim();
+    if (draftTracksSerials && rawCost === "") { setError("Enter the unit cost for serialized stock."); return; }
+    if (rawCost !== "" && (!Number.isFinite(Number(rawCost)) || Number(rawCost) < 0)) { setError("Enter a valid unit cost."); return; }
+    const key = `${draft.product_id}|${draft.variant_id || ""}`;
+    if (rows.some((row) => row.key === key)) { setError("That product and variant is already on the order; change its quantity instead."); return; }
+    const variant = draftVariants.find((item) => String(item.variant_id) === String(draft.variant_id));
+    setRows((current) => [...current, {
+      key,
+      product_id: draft.product_id,
+      variant_id: draft.variant_id || "",
+      product_name: product?.product_name || "",
+      variant_name: variant?.name || "",
+      sku: variant?.sku || product?.sku || "",
+      quantity: String(quantity),
+      unit_cost: rawCost,
+      received_quantity: 0,
+    }]);
+    setDraft({ product_id: "", variant_id: "", quantity: "1", unit_cost: "" });
+  };
+  const submit = async () => {
+    setError("");
+    if (rows.length === 0) { setError("An order needs at least one line."); return; }
+    const items = [];
+    for (const row of rows) {
+      const quantity = Number(row.quantity);
+      if (!Number.isInteger(quantity) || quantity <= 0) { setError(`Enter a positive whole quantity for ${row.product_name}.`); return; }
+      if (quantity < row.received_quantity) { setError(`${row.product_name} cannot be less than the ${row.received_quantity} unit(s) already received.`); return; }
+      const rawCost = String(row.unit_cost).trim();
+      if (rawCost === "" || !Number.isFinite(Number(rawCost)) || Number(rawCost) < 0) { setError(`Enter a valid unit cost for ${row.product_name}.`); return; }
+      items.push({ product_id: row.product_id, variant_id: row.variant_id || null, quantity, unit_cost: Number(rawCost) });
+    }
+    setBusy(true);
+    try {
+      const updated = await api.updatePurchase(token, storeId, order.id, {
+        supplier_id: form.supplier_id || null,
+        note: form.note.trim() || null,
+        items,
+      });
+      notify("Purchase order updated");
+      onSaved(updated);
+    } catch (requestError) {
+      setError(requestError.message || "Could not update purchase order");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return <Modal open onClose={onClose} title={`Edit ${order.po_number}`} description="Change the supplier, note or lines before receiving. Received units keep their quantity and cost basis." width="max-w-[780px]" dismissOnBackdrop={false}>
+    <div className="max-h-[65vh] space-y-4 overflow-y-auto pr-1">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="block"><span className="mb-1.5 block text-xs font-semibold text-[#4f5059]">Supplier</span><Dropdown value={form.supplier_id} onChange={(v) => setForm({ ...form, supplier_id: v })} options={supplierOptions} /></label>
+        <Field label="Note (optional)" value={form.note} onChange={(event) => setForm({ ...form, note: event.target.value })} />
+      </div>
+      <section>
+        <div className="mb-2 flex items-center justify-between"><h3 className="text-xs font-extrabold">Order lines</h3><span className="text-[10px] text-[#92939d]">{rows.length} line{rows.length === 1 ? "" : "s"}</span></div>
+        <div className="space-y-2">
+          {rows.map((row) => <div key={row.key} className="rounded-xl border border-[#e9e9ef] p-3">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-xs font-extrabold text-[#34353d]">{row.product_name}{row.variant_name ? ` \u00b7 ${row.variant_name}` : ""}</p>
+                <p className="mt-0.5 text-[10px] text-[#92939d]">{row.sku || "No SKU"}{row.received_quantity > 0 ? ` \u00b7 ${row.received_quantity} already received` : ""}</p>
+                {row.received_quantity > 0 && <p className="mt-1 text-[10px] leading-4 text-[#9e7628]">Received units cannot be removed or reduced. Correct their cost from the order detail after saving.</p>}
+              </div>
+              <button type="button" aria-label={`Remove ${row.product_name}`} title={row.received_quantity > 0 ? "A line with received units cannot be removed" : "Remove line"} disabled={row.received_quantity > 0} onClick={() => removeRow(row)} className="rounded-lg p-2 text-[#92939d] transition hover:bg-[#fff4f2] hover:text-[#c2564b] disabled:cursor-not-allowed disabled:opacity-35"><Trash2 size={14} /></button>
+            </div>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <label className="block"><span className="mb-1 block text-[11px] font-semibold text-[#4f5059]">Ordered quantity</span><input type="number" min={Math.max(1, row.received_quantity)} step="1" value={row.quantity} onChange={(event) => updateRow(row.key, { quantity: event.target.value })} className="h-9 w-full rounded-lg border border-[#dfdfe8] px-2 text-xs outline-none focus:border-[#887bf3]" /></label>
+              <label className="block"><span className="mb-1 block text-[11px] font-semibold text-[#4f5059]">Unit cost</span><input type="number" min="0" step="0.01" value={row.unit_cost} disabled={row.received_quantity > 0} title={row.received_quantity > 0 ? "Use Correct cost on the received line" : undefined} onChange={(event) => updateRow(row.key, { unit_cost: event.target.value })} className="h-9 w-full rounded-lg border border-[#dfdfe8] px-2 text-xs outline-none focus:border-[#887bf3] disabled:bg-[#f5f5f8] disabled:text-[#92939d]" /></label>
+            </div>
+          </div>)}
+        </div>
+      </section>
+      <section className="rounded-xl border border-[#e9e9ef] bg-[#fafafd] p-3">
+        <h3 className="mb-3 text-xs font-extrabold">Add a line</h3>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="block"><span className="mb-1 block text-[11px] font-semibold text-[#4f5059]">Product</span><Dropdown value={draft.product_id} onChange={(v) => setDraft({ ...draft, product_id: v, variant_id: "" })} placeholder={loading ? "Loading products..." : "Select product"} options={products.map((product) => ({ value: String(product.product_id), label: product.product_name }))} /></label>
+          {draftVariants.length > 0 && <label className="block"><span className="mb-1 block text-[11px] font-semibold text-[#4f5059]">Variant</span><Dropdown value={draft.variant_id} onChange={(v) => setDraft({ ...draft, variant_id: v })} placeholder="Select variant" options={draftVariants.map((variant) => ({ value: String(variant.variant_id), label: variant.name }))} /></label>}
+          <label className="block"><span className="mb-1 block text-[11px] font-semibold text-[#4f5059]">Quantity</span><input type="number" min="1" step="1" value={draft.quantity} onChange={(event) => setDraft({ ...draft, quantity: event.target.value })} className="h-9 w-full rounded-lg border border-[#dfdfe8] bg-white px-2 text-xs outline-none focus:border-[#887bf3]" /></label>
+          <label className="block"><span className="mb-1 block text-[11px] font-semibold text-[#4f5059]">Unit cost</span><input type="number" min="0" step="0.01" placeholder={draftTracksSerials ? "Required" : "Optional"} value={draft.unit_cost} onChange={(event) => setDraft({ ...draft, unit_cost: event.target.value })} className="h-9 w-full rounded-lg border border-[#dfdfe8] bg-white px-2 text-xs outline-none focus:border-[#887bf3]" /></label>
+        </div>
+        <div className="mt-3 flex justify-end"><Button size="sm" variant="outline" onClick={addLine}><Plus size={14} /> Add line</Button></div>
+      </section>
+      {error && <p className="rounded-xl border border-[#ffd7d2] bg-[#fff5f3] px-3 py-2 text-xs text-[#c2564b]">{error}</p>}
+    </div>
+    <div className="mt-5 flex gap-2"><Button variant="outline" className="flex-1" onClick={onClose}>Cancel</Button><Button className="flex-1" onClick={submit} disabled={busy || loading || rows.length === 0}>{busy ? "Saving..." : "Save changes"} <Check size={15} /></Button></div>
+  </Modal>;
+}
 
 function LiveSuppliersView({ token, notify }) {  const [suppliers, setSuppliers] = useState([]);
 const [query, setQuery] = useState("");
@@ -250,7 +412,7 @@ function PurchaseOrderDetailModal({ order, onClose, baseCurrency = "USD", token,
                     <button type="button" onClick={() => setCostEdit(null)} className="rounded-md px-1.5 py-0.5 text-[10px] font-bold text-[#92939d] hover:bg-[#f4f4f7]">Cancel</button>
                   </span> : <span className="inline-flex items-center justify-end gap-1.5">
                     {costed ? amount(item.unit_cost) : <span className="font-semibold text-[#ad7d1c]">Not recorded</span>}
-                    {received > 0 && token && storeId && <button type="button" onClick={() => startCost(item)} title="Correct unit cost" className="rounded-md p-1 text-[#aaabb4] transition hover:bg-[#f0eefe] hover:text-[#6957f5]"><Edit3 size={11} /></button>}
+                    {received > 0 && token && storeId && <button type="button" onClick={() => startCost(item)} title="Correct unit cost (stock quantity unchanged)" className="rounded-md p-1 text-[#aaabb4] transition hover:bg-[#f0eefe] hover:text-[#6957f5]"><Edit3 size={11} /></button>}
                   </span>}
                 </td>
                 <td className="px-3 py-3 text-right text-xs font-extrabold text-[#34353d]">{receivedLineCost(item) != null && received > 0 ? amount(receivedLineCost(item)) : "—"}</td>
@@ -276,6 +438,7 @@ function PurchaseOrderDetailModal({ order, onClose, baseCurrency = "USD", token,
         </tbody>
       </table>
     </div>
+    {items.some((item) => Number(item.received_quantity) > 0) && <p className="mt-3 text-[11px] leading-5 text-[#92939d]">Correcting a received line's cost restates units still on hand and future margin. Stock quantity does not change, and sold units keep the cost their sale was posted with.</p>}
     {costError && <p className="mt-3 flex items-start gap-2 rounded-xl border border-[#ffd7d2] bg-[#fff5f3] px-3 py-2.5 text-[11px] leading-5 text-[#c2564b]"><AlertTriangle size={14} className="mt-0.5 shrink-0" /><span>{costError}</span></p>}
     {serialsLoading && <p className="mt-2 text-[11px] text-[#92939d]">Loading received units…</p>}
     {missingCost && <p className="mt-3 flex items-start gap-2 rounded-xl border border-[#ffe9bd] bg-[#fff9ea] px-3 py-2.5 text-[11px] leading-5 text-[#96691b]"><AlertTriangle size={14} className="mt-0.5 shrink-0" /><span>A line has no recorded unit cost. Sales of that unit fall back to the product or variant cost when margin is calculated.</span></p>}
@@ -287,7 +450,7 @@ function PurchaseOrderDetailModal({ order, onClose, baseCurrency = "USD", token,
 function LivePurchasingView({ token, storeId, notify, baseCurrency = "USD" }) {  const [orders, setOrders] = useState([]);
 const [detailOrder, setDetailOrder] = useState(null);
 const [createOpen, setCreateOpen] = useState(false);
-const [confirmAction, setConfirmAction] = useState(null);  const [receiveOrder, setReceiveOrder] = useState(null);  const load = async () => { try { setOrders(await api.purchases(token, storeId)); } catch { /* ignore */ } };  useEffect(() => { load(); }, [token, storeId]);  const performCancel = async () => { const order = confirmAction?.order; if (!order) return; setConfirmAction(null); try { await api.cancelPurchase(token, storeId, order.id); notify(`${order.po_number} cancelled`); await load(); } catch (error) { notify(error.message || "Could not cancel order"); } };const performDelete = async () => { const order = confirmAction?.order; if (!order) return; setConfirmAction(null); try { await api.deletePurchase(token, storeId, order.id); notify(`${order.po_number} deleted`); await load(); } catch (error) { notify(error.message || "Could not delete order"); } };  return <div className="mx-auto max-w-[1460px] p-5 lg:p-8"><div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end"><div><h2 className="text-2xl font-extrabold tracking-[-.05em]">Purchase orders</h2><p className="mt-1 text-sm text-[#898a95]">Order from suppliers and receive stock. Receiving adds the items to inventory.</p></div><Button onClick={() => setCreateOpen(true)}><Plus size={16} /> New purchase order</Button></div><div className="mt-7 grid gap-3 sm:grid-cols-3"><SmallStat label="Open orders" value={orders.filter((order) => order.status === "ordered" || order.status === "partially_received").length} detail="Waiting to be received" icon={Truck} tone="violet" /><SmallStat label="Received" value={orders.filter((order) => order.status === "received").length} detail="Stock added" icon={Package} tone="green" /><SmallStat label="Cancelled" value={orders.filter((order) => order.status === "cancelled").length} detail="Voided orders" icon={X} tone="yellow" /></div><div className="mt-5 rounded-2xl border border-[#e9e9ef] bg-white p-4 sm:p-6"><div className="app-scrollbar overflow-x-auto"><table className="mobile-table w-full border-collapse text-left"><thead><tr className="border-y border-[#f0f0f3] text-[10px] font-bold uppercase tracking-wide text-[#a1a2ab]"><th className="py-3 pl-2 font-bold">Order</th><th className="px-4 py-3 font-bold">Status</th><th className="px-4 py-3 font-bold">Supplier</th><th className="px-4 py-3 font-bold">Items</th><th className="px-4 py-3 font-bold">Created</th><th className="w-28 px-2 py-3 text-right font-bold">Actions</th></tr></thead><tbody>{orders.length === 0 ? <tr><td colSpan="6" className="py-14 text-center text-sm text-[#92939d]">No purchase orders yet. Create your first above.</td></tr> : orders.map((order) => <tr key={order.id} onClick={() => setDetailOrder(order)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setDetailOrder(order); } }} tabIndex={0} title="View purchase order details" className="cursor-pointer border-b border-[#f2f2f5] transition last:border-0 hover:bg-[#fafafd] focus:bg-[#fafafd] focus:outline-none"><td className="py-3.5 pl-2 text-xs font-extrabold text-[#34353d]">{order.po_number}</td><td className="px-4 py-3.5"><Badge tone={order.status === "received" ? "green" : order.status === "cancelled" ? "neutral" : order.status === "partially_received" ? "violet" : "yellow"}>{order.status === "partially_received" ? "part received" : order.status}</Badge></td><td className="px-4 py-3.5 text-xs text-[#777883]">{order.supplier || "—"}</td><td className="px-4 py-3.5 text-xs text-[#777883]">{(order.items || []).map((item, index) => <span key={index} className="mr-1 inline-block rounded-md bg-[#f5f5f8] px-2 py-1 text-[10px]">{item.received_quantity ? `${item.received_quantity}/${item.quantity}` : item.quantity}× {item.product_name}</span>)}</td><td className="px-4 py-3.5 text-xs text-[#92939d]">{formatDateTime(order.created_at)}</td><td className="px-2 py-3.5"><div className="flex items-center justify-end gap-1"><IconButton label="View details" onClick={(event) => { event.stopPropagation(); setDetailOrder(order); }}><Eye size={15} /></IconButton>{order.status === "ordered" || order.status === "partially_received" ? <IconButton label="Receive stock" onClick={(event) => { event.stopPropagation(); setReceiveOrder(order); }}><Truck size={15} /></IconButton> : null}{(order.status === "ordered" || order.status === "partially_received") && <IconButton label="Cancel order" onClick={(event) => { event.stopPropagation(); setConfirmAction({ type: "cancel", order }); }}><X size={15} /></IconButton>}{order.status !== "received" && order.status !== "partially_received" && <IconButton label="Delete order" onClick={(event) => { event.stopPropagation(); setConfirmAction({ type: "delete", order }); }}><Trash2 size={15} /></IconButton>}</div></td></tr>)}</tbody></table></div></div>{receiveOrder && <ReceivePurchaseModal token={token} storeId={storeId} order={receiveOrder} notify={notify} onClose={() => setReceiveOrder(null)} onReceived={async () => { setReceiveOrder(null); await load(); }} />}{createOpen && <PurchaseOrderCreateModal token={token} storeId={storeId} notify={notify} onClose={() => setCreateOpen(false)} onSaved={async () => { setCreateOpen(false); await load(); }} />}{confirmAction && <ConfirmDialog open title={confirmAction.type === "delete" ? `Delete ${confirmAction.order.po_number}?` : `Cancel ${confirmAction.order.po_number}?`} message={confirmAction.type === "delete" ? "This permanently deletes the purchase order." : confirmAction.order.status === "partially_received" ? "Units already received stay in stock; the rest of the order will not be received." : "The order will be marked cancelled and will not receive stock."} confirmLabel={confirmAction.type === "delete" ? "Delete order" : "Cancel order"} onConfirm={confirmAction.type === "delete" ? performDelete : performCancel} onCancel={() => setConfirmAction(null)} />}{detailOrder && <PurchaseOrderDetailModal order={detailOrder} onClose={() => setDetailOrder(null)} baseCurrency={baseCurrency} token={token} storeId={storeId} notify={notify} onChanged={async (updated) => { if (updated?.id && updated.items) setDetailOrder((current) => (current && current.id === updated.id ? { ...current, status: updated.status, items: updated.items } : current)); await load(); }} />}</div>;}
+const [confirmAction, setConfirmAction] = useState(null);  const [receiveOrder, setReceiveOrder] = useState(null);  const [editOrder, setEditOrder] = useState(null);  const load = async () => { try { setOrders(await api.purchases(token, storeId)); } catch { /* ignore */ } };  useEffect(() => { load(); }, [token, storeId]);  const performCancel = async () => { const order = confirmAction?.order; if (!order) return; setConfirmAction(null); try { await api.cancelPurchase(token, storeId, order.id); notify(`${order.po_number} cancelled`); await load(); } catch (error) { notify(error.message || "Could not cancel order"); } };const performDelete = async () => { const order = confirmAction?.order; if (!order) return; setConfirmAction(null); try { await api.deletePurchase(token, storeId, order.id); notify(`${order.po_number} deleted`); await load(); } catch (error) { notify(error.message || "Could not delete order"); } };  return <div className="mx-auto max-w-[1460px] p-5 lg:p-8"><div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end"><div><h2 className="text-2xl font-extrabold tracking-[-.05em]">Purchase orders</h2><p className="mt-1 text-sm text-[#898a95]">Order from suppliers and receive stock. Receiving adds the items to inventory.</p></div><Button onClick={() => setCreateOpen(true)}><Plus size={16} /> New purchase order</Button></div><div className="mt-7 grid gap-3 sm:grid-cols-3"><SmallStat label="Open orders" value={orders.filter((order) => order.status === "ordered" || order.status === "partially_received").length} detail="Waiting to be received" icon={Truck} tone="violet" /><SmallStat label="Received" value={orders.filter((order) => order.status === "received").length} detail="Stock added" icon={Package} tone="green" /><SmallStat label="Cancelled" value={orders.filter((order) => order.status === "cancelled").length} detail="Voided orders" icon={X} tone="yellow" /></div><div className="mt-5 rounded-2xl border border-[#e9e9ef] bg-white p-4 sm:p-6"><div className="app-scrollbar overflow-x-auto"><table className="mobile-table w-full border-collapse text-left"><thead><tr className="border-y border-[#f0f0f3] text-[10px] font-bold uppercase tracking-wide text-[#a1a2ab]"><th className="py-3 pl-2 font-bold">Order</th><th className="px-4 py-3 font-bold">Status</th><th className="px-4 py-3 font-bold">Supplier</th><th className="px-4 py-3 font-bold">Items</th><th className="px-4 py-3 font-bold">Created</th><th className="w-28 px-2 py-3 text-right font-bold">Actions</th></tr></thead><tbody>{orders.length === 0 ? <tr><td colSpan="6" className="py-14 text-center text-sm text-[#92939d]">No purchase orders yet. Create your first above.</td></tr> : orders.map((order) => <tr key={order.id} onClick={() => setDetailOrder(order)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setDetailOrder(order); } }} tabIndex={0} title="View purchase order details" className="cursor-pointer border-b border-[#f2f2f5] transition last:border-0 hover:bg-[#fafafd] focus:bg-[#fafafd] focus:outline-none"><td className="py-3.5 pl-2 text-xs font-extrabold text-[#34353d]">{order.po_number}</td><td className="px-4 py-3.5"><Badge tone={order.status === "received" ? "green" : order.status === "cancelled" ? "neutral" : order.status === "partially_received" ? "violet" : "yellow"}>{order.status === "partially_received" ? "part received" : order.status}</Badge></td><td className="px-4 py-3.5 text-xs text-[#777883]">{order.supplier || "—"}</td><td className="px-4 py-3.5 text-xs text-[#777883]">{(order.items || []).map((item, index) => <span key={index} className="mr-1 inline-block rounded-md bg-[#f5f5f8] px-2 py-1 text-[10px]">{item.received_quantity ? `${item.received_quantity}/${item.quantity}` : item.quantity}× {item.product_name}</span>)}</td><td className="px-4 py-3.5 text-xs text-[#92939d]">{formatDateTime(order.created_at)}</td><td className="px-2 py-3.5"><div className="flex items-center justify-end gap-1"><IconButton label="View details" onClick={(event) => { event.stopPropagation(); setDetailOrder(order); }}><Eye size={15} /></IconButton>{(order.status === "ordered" || order.status === "partially_received") && <IconButton label="Edit order" onClick={(event) => { event.stopPropagation(); setEditOrder(order); }}><Edit3 size={15} /></IconButton>}{order.status === "ordered" || order.status === "partially_received" ? <IconButton label="Receive stock" onClick={(event) => { event.stopPropagation(); setReceiveOrder(order); }}><Truck size={15} /></IconButton> : null}{(order.status === "ordered" || order.status === "partially_received") && <IconButton label="Cancel order" onClick={(event) => { event.stopPropagation(); setConfirmAction({ type: "cancel", order }); }}><X size={15} /></IconButton>}{order.status !== "received" && order.status !== "partially_received" && <IconButton label="Delete order" onClick={(event) => { event.stopPropagation(); setConfirmAction({ type: "delete", order }); }}><Trash2 size={15} /></IconButton>}</div></td></tr>)}</tbody></table></div></div>{editOrder && <PurchaseOrderEditModal token={token} storeId={storeId} order={editOrder} notify={notify} onClose={() => setEditOrder(null)} onSaved={async (updated) => { setEditOrder(null); if (updated?.id && updated.items) setDetailOrder((current) => (current && current.id === updated.id ? { ...current, ...updated } : current)); await load(); }} />}{receiveOrder && <ReceivePurchaseModal token={token} storeId={storeId} order={receiveOrder} notify={notify} onClose={() => setReceiveOrder(null)} onReceived={async () => { setReceiveOrder(null); await load(); }} />}{createOpen && <PurchaseOrderCreateModal token={token} storeId={storeId} notify={notify} onClose={() => setCreateOpen(false)} onSaved={async () => { setCreateOpen(false); await load(); }} />}{confirmAction && <ConfirmDialog open title={confirmAction.type === "delete" ? `Delete ${confirmAction.order.po_number}?` : `Cancel ${confirmAction.order.po_number}?`} message={confirmAction.type === "delete" ? "This permanently deletes the purchase order." : confirmAction.order.status === "partially_received" ? "Units already received stay in stock; the rest of the order will not be received." : "The order will be marked cancelled and will not receive stock."} confirmLabel={confirmAction.type === "delete" ? "Delete order" : "Cancel order"} onConfirm={confirmAction.type === "delete" ? performDelete : performCancel} onCancel={() => setConfirmAction(null)} />}{detailOrder && <PurchaseOrderDetailModal order={detailOrder} onClose={() => setDetailOrder(null)} baseCurrency={baseCurrency} token={token} storeId={storeId} notify={notify} onChanged={async (updated) => { if (updated?.id && updated.items) setDetailOrder((current) => (current && current.id === updated.id ? { ...current, status: updated.status, items: updated.items } : current)); await load(); }} />}</div>;}
 
 function SuppliersModal({ onClose, token, notify }) {  const [rows, setRows] = useState([]);
 const [loading, setLoading] = useState(true);
@@ -305,6 +468,7 @@ const [supplierId, setSupplierId] = useState("");  const [receiving, setReceivin
 export {
   SuppliersFormModal,
   PurchaseOrderCreateModal,
+  PurchaseOrderEditModal,
   LiveSuppliersView,
   LivePurchasingView,
   SuppliersModal,
