@@ -212,18 +212,14 @@ fun SignupScreen(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
         )
 
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.weight(1f)) {
-                PasswordField(password, { password = it }, label = "Password")
-            }
-            Box(Modifier.weight(1f)) {
-                PasswordField(
-                    value = confirm,
-                    onValueChange = { confirm = it },
-                    label = "Confirm",
-                    hint = if (mismatch) "Passwords do not match" else null,
-                )
-            }
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            PasswordField(password, { password = it }, label = "Password")
+            PasswordField(
+                value = confirm,
+                onValueChange = { confirm = it },
+                label = "Confirm",
+                hint = if (mismatch) "Passwords do not match" else null,
+            )
         }
 
         Row(

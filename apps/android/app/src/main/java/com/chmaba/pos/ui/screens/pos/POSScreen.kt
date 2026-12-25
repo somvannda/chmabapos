@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -351,7 +352,7 @@ fun POSScreen(
                         EmptyProducts()
                     } else {
                         LazyVerticalGrid(
-                            columns = GridCells.Fixed(2),
+                            columns = GridCells.Adaptive(minSize = 140.dp),
                             modifier = Modifier.weight(1f),
                             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 20.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -372,7 +373,7 @@ fun POSScreen(
     // ---- sheets -------------------------------------------------------
 
     modifierFor?.let { product ->
-        ModalBottomSheet(onDismissRequest = { modifierFor = null }, sheetState = sheetState, containerColor = ChmabaSurface) {
+        ModalBottomSheet(modifier = Modifier.imePadding(), onDismissRequest = { modifierFor = null }, sheetState = sheetState, containerColor = ChmabaSurface) {
             ModifierSheet(
                 product = product,
                 onAdd = { modifiers ->
@@ -384,7 +385,7 @@ fun POSScreen(
     }
 
     if (cartOpen) {
-        ModalBottomSheet(onDismissRequest = { cartOpen = false }, sheetState = sheetState, containerColor = ChmabaSurface) {
+        ModalBottomSheet(modifier = Modifier.imePadding(), onDismissRequest = { cartOpen = false }, sheetState = sheetState, containerColor = ChmabaSurface) {
             CartSheet(
                 cart = cart,
                 customer = customer,
@@ -419,7 +420,7 @@ fun POSScreen(
     }
 
     if (discountOpen) {
-        ModalBottomSheet(onDismissRequest = { discountOpen = false }, sheetState = sheetState, containerColor = ChmabaSurface) {
+        ModalBottomSheet(modifier = Modifier.imePadding(), onDismissRequest = { discountOpen = false }, sheetState = sheetState, containerColor = ChmabaSurface) {
             DiscountSheet(
                 mode = discountMode,
                 value = discountValue,
@@ -439,7 +440,7 @@ fun POSScreen(
     }
 
     if (customerOpen) {
-        ModalBottomSheet(onDismissRequest = { customerOpen = false }, sheetState = sheetState, containerColor = ChmabaSurface) {
+        ModalBottomSheet(modifier = Modifier.imePadding(), onDismissRequest = { customerOpen = false }, sheetState = sheetState, containerColor = ChmabaSurface) {
             CustomerSheet(
                 selected = customer,
                 customers = customers,
@@ -453,7 +454,7 @@ fun POSScreen(
     }
 
     if (heldOpen) {
-        ModalBottomSheet(onDismissRequest = { heldOpen = false }, sheetState = sheetState, containerColor = ChmabaSurface) {
+        ModalBottomSheet(modifier = Modifier.imePadding(), onDismissRequest = { heldOpen = false }, sheetState = sheetState, containerColor = ChmabaSurface) {
             HeldOrdersSheet(
                 held = heldOrders,
                 onResume = { held ->
@@ -499,7 +500,7 @@ fun POSScreen(
     }
 
     if (scanOpen) {
-        ModalBottomSheet(onDismissRequest = { scanOpen = false }, sheetState = sheetState, containerColor = ChmabaSurface) {
+        ModalBottomSheet(modifier = Modifier.imePadding(), onDismissRequest = { scanOpen = false }, sheetState = sheetState, containerColor = ChmabaSurface) {
             ScanSheet(
                 onScanned = { code ->
                     // The store's real catalogue. A scanned code arrives as a barcode,
@@ -524,7 +525,7 @@ fun POSScreen(
     }
 
     if (paymentOpen) {
-        ModalBottomSheet(onDismissRequest = { paymentOpen = false }, sheetState = sheetState, containerColor = ChmabaSurface) {
+        ModalBottomSheet(modifier = Modifier.imePadding(), onDismissRequest = { paymentOpen = false }, sheetState = sheetState, containerColor = ChmabaSurface) {
             PaymentSheet(
                 total = total,
                 onComplete = { tender, received ->
@@ -552,6 +553,7 @@ fun POSScreen(
 
     if (viewModel.submitting) {
         ModalBottomSheet(
+            modifier = Modifier.imePadding(),
             onDismissRequest = { },
             sheetState = sheetState,
             containerColor = ChmabaSurface,
@@ -562,6 +564,7 @@ fun POSScreen(
 
     viewModel.error?.let { message ->
         ModalBottomSheet(
+            modifier = Modifier.imePadding(),
             onDismissRequest = { viewModel.clear() },
             sheetState = sheetState,
             containerColor = ChmabaSurface,
@@ -594,6 +597,7 @@ fun POSScreen(
 
     viewModel.outcome?.let { sale ->
         ModalBottomSheet(
+            modifier = Modifier.imePadding(),
             onDismissRequest = { viewModel.clear(); resetOrder() },
             sheetState = sheetState,
             containerColor = ChmabaSurface,
@@ -1878,6 +1882,7 @@ private fun SerialPickerSheet(
     val complete = tracked.all { line -> (picked[line.key]?.size ?: 0) == line.quantity }
 
     ModalBottomSheet(
+        modifier = Modifier.imePadding(),
         onDismissRequest = { },
         sheetState = sheetState,
         containerColor = ChmabaSurface,

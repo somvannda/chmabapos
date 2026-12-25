@@ -64,7 +64,7 @@ function NewRepairModal({ token, storeId, customers, onCreated, onClose, notify 
       {error && <p className="rounded-xl border border-[#ffd7d2] bg-[#fff5f3] px-3 py-2 text-xs text-[#c2564b]">{error}</p>}
       <Field label="Device" value={form.device_description} onChange={(event) => set({ device_description: event.target.value })} placeholder='e.g. MacBook Pro 14"' />
       <Field label="Reported issue" value={form.issue} onChange={(event) => set({ issue: event.target.value })} placeholder="e.g. No power, not charging" />
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         <Field label="Serial number (optional)" value={form.serial_number} onChange={(event) => set({ serial_number: event.target.value })} placeholder="If printed on the unit" />
         <Field label="IMEI (optional)" value={form.imei} onChange={(event) => set({ imei: event.target.value })} />
       </div>
@@ -372,7 +372,7 @@ export function LiveRepairsView({ token, storeId, workspace, notify }) {
 
     <div className="mt-5 overflow-hidden rounded-2xl border border-[#e9e9ef] bg-white">
       {loading ? <p className="py-14 text-center text-sm text-[#92939d]">Loading...</p> : visible.length === 0 ? <p className="py-14 text-center text-sm text-[#92939d]">No repair orders {filter ? `in ${STATUS_META[filter].label.toLowerCase()}` : "yet"}.</p> : <div className="app-scrollbar overflow-x-auto">
-        <table className="w-full border-collapse text-left">
+        <table className="mobile-table w-full border-collapse text-left">
           <thead><tr className="border-b border-[#f0f0f3] text-[10px] font-bold uppercase tracking-wide text-[#a1a2ab]"><th className="py-3 pl-5">Job</th><th className="px-4 py-3">Device</th><th className="px-4 py-3">Customer</th><th className="px-4 py-3">Status</th><th className="px-4 py-3 text-right">Quote</th><th className="px-4 py-3">Received</th></tr></thead>
           <tbody>
             {visible.map((row) => <tr key={row.id} onClick={() => openJob(row.id)} className="cursor-pointer border-b border-[#f2f2f5] last:border-0 hover:bg-[#fafafd]">

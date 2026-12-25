@@ -187,8 +187,8 @@ function Onboarding({ step, setStep, data, setData, selectedPlan, setSelectedPla
     : "mx-auto flex w-full max-w-[570px] flex-1 flex-col px-6 pb-10 sm:px-10";
 
   return (
-    <div className="min-h-screen bg-[#f7f7fa] p-4 sm:p-6">
-      <div className="mx-auto flex min-h-[calc(100vh-2rem)] max-w-[1180px] overflow-hidden rounded-[28px] border border-[#e7e6ef] bg-white shadow-panel sm:min-h-[calc(100vh-3rem)]">
+    <div className="min-h-[100dvh] bg-[#f7f7fa] p-4 sm:p-6">
+      <div className="mx-auto flex min-h-[calc(100dvh-2rem)] max-w-[1180px] overflow-hidden rounded-[28px] border border-[#e7e6ef] bg-white shadow-panel sm:min-h-[calc(100dvh-3rem)]">
         <aside className="mesh-bg hidden w-[310px] flex-col p-8 text-white md:flex">
           <button onClick={onBack} className="w-fit"><Logo light /></button>
           <div className="mt-auto">

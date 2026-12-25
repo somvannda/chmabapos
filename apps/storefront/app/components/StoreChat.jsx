@@ -14,7 +14,8 @@ import {
   uploadChatFile,
 } from "../lib/api";
 import { CHAT_OPEN_EVENT, clearChatRecord, readChatRecord, streamChatEvents, writeChatRecord } from "../lib/chat";
-import { MOBILE_QUERY, launcherBottom, visibleViewportBox } from "../lib/viewport";
+import { launcherBottom } from "../lib/viewport";
+import { useVisibleViewport } from "../lib/useVisibleViewport";
 import ChatThread from "./ChatThread";
 import { ChatBubbleIcon, CloseIcon } from "./ChatIcons";
 
@@ -68,49 +69,14 @@ function requestNotificationPermission() {
   }
 }
 
-// Phones are treated as a full-screen sheet, and their visible area is smaller
-// than the layout viewport: a floating browser toolbar sits over the bottom, and
-// the keyboard covers more. Measuring the visual viewport is the only way to
-// keep the composer on screen in every one of those states.
-function useVisibleViewport() {
-  const [state, setState] = useState({ mobile: false, box: null });
-  useEffect(() => {
-    const query = window.matchMedia?.(MOBILE_QUERY);
-    const viewport = window.visualViewport;
-    const update = () => {
-      const nextMobile = query ? query.matches : window.innerWidth < 640;
-      const nextBox = visibleViewportBox(viewport, window.innerHeight);
-      // Scroll and keyboard events arrive in bursts; keep the previous state
-      // unless something a shopper can see actually moved.
-      setState((previous) => (
-        previous.mobile === nextMobile &&
-        previous.box?.top === nextBox?.top &&
-        previous.box?.height === nextBox?.height
-          ? previous
-          : { mobile: nextMobile, box: nextBox }
-      ));
-    };
-    update();
-    query?.addEventListener?.("change", update);
-    viewport?.addEventListener?.("resize", update);
-    viewport?.addEventListener?.("scroll", update);
-    window.addEventListener("resize", update);
-    return () => {
-      query?.removeEventListener?.("change", update);
-      viewport?.removeEventListener?.("resize", update);
-      viewport?.removeEventListener?.("scroll", update);
-      window.removeEventListener("resize", update);
-    };
-  }, []);
-  return state;
-}
-
 // The floating storefront chat: one thread between this visitor and the store,
 // resumable across reloads with the visitor token the server hands back.
 //
-// `hidden` is set while the cart sheet is expanded: the launcher sits above the
-// cart bar, and on a phone it would otherwise float over the checkout fields.
-export default function StoreChat({ companySlug, storeSlug, storeName, isOpen, hidden = false }) {
+// `hidden` is set while the cart sheet is expanded: both the launcher and an
+// open panel step aside so the cart's checkout fields are never covered.
+// `cartBar` lifts the tablet/desktop launcher and panel above the collapsed
+// cart bar shown on the store page.
+export default function StoreChat({ companySlug, storeSlug, storeName, isOpen, hidden = false, cartBar = false }) {
   const [open, setOpen] = useState(false);
   const [hasConversation, setHasConversation] = useState(false);
   const [messages, setMessages] = useState([]);
@@ -514,8 +480,9 @@ export default function StoreChat({ companySlug, storeSlug, storeName, isOpen, h
   const launcherStyle = mobile && box ? { bottom: `${launcherBottom(box.bottomGap)}px` } : undefined;
   const panelStyle = mobile && box ? { top: `${box.top}px`, height: `${box.height}px` } : undefined;
 
+  if (hidden) return null;
+
   if (!open) {
-    if (hidden) return null;
     return (
       <button
         type="button"
@@ -523,7 +490,7 @@ export default function StoreChat({ companySlug, storeSlug, storeName, isOpen, h
         aria-label={launcherLabel}
         data-testid="store-chat-launcher"
         style={launcherStyle}
-        className="fixed bottom-20 right-4 z-40 flex h-12 max-w-[calc(100vw-2rem)] items-center gap-2 rounded-full bg-brand px-4 text-sm font-bold text-white shadow-[0_10px_30px_rgba(28,31,42,.28)] transition hover:opacity-95 sm:bottom-6 sm:right-4"
+        className={`fixed bottom-20 right-4 z-40 flex h-12 max-w-[calc(100vw-2rem)] items-center gap-2 rounded-full bg-brand px-4 text-sm font-bold text-white shadow-[0_10px_30px_rgba(28,31,42,.28)] transition hover:opacity-95 sm:right-4 ${cartBar ? "sm:bottom-[calc(6rem+env(safe-area-inset-bottom))]" : "sm:bottom-6"}`}
       >
         <ChatBubbleIcon />
         <span className="truncate">{launcherLabel}</span>
@@ -539,7 +506,7 @@ export default function StoreChat({ companySlug, storeSlug, storeName, isOpen, h
   return (
     <div
       style={panelStyle}
-      className="fixed inset-x-0 top-0 z-50 flex h-[100dvh] flex-col overflow-hidden border-t border-line bg-page shadow-[0_-12px_36px_rgba(28,31,42,.18)] sm:inset-auto sm:bottom-6 sm:right-4 sm:h-[560px] sm:max-h-[calc(100dvh-3rem)] sm:w-[390px] sm:rounded-2xl sm:border"
+      className={`fixed inset-x-0 top-0 z-50 flex h-[100dvh] flex-col overflow-hidden border-t border-line bg-page pb-[env(safe-area-inset-bottom)] shadow-[0_-12px_36px_rgba(28,31,42,.18)] sm:inset-auto sm:right-4 sm:h-[560px] sm:w-[390px] sm:rounded-2xl sm:border sm:pb-0 ${cartBar ? "sm:bottom-[calc(6.5rem+env(safe-area-inset-bottom))] sm:max-h-[calc(100dvh-9.5rem)]" : "sm:bottom-6 sm:max-h-[calc(100dvh-3rem)]"}`}
     >
       <header className="flex shrink-0 items-center gap-3 border-b border-line bg-surface px-4 py-3 sm:rounded-t-2xl">
         <span className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-soft text-brand">
@@ -555,12 +522,12 @@ export default function StoreChat({ companySlug, storeSlug, storeName, isOpen, h
           <a
             href="/account?mode=signin"
             title="Sign in to keep this conversation on any device"
-            className="shrink-0 rounded-lg px-2 py-1 text-[11px] font-bold text-brand transition hover:bg-brand-soft"
+            className="inline-flex min-h-9 shrink-0 items-center rounded-lg px-2 py-1 text-[11px] font-bold text-brand transition hover:bg-brand-soft"
           >
             Sign in
           </a>
         ) : null}
-        <button type="button" onClick={() => setOpen(false)} aria-label="Close chat" className="p-1 text-muted transition hover:text-ink">
+        <button type="button" onClick={() => setOpen(false)} aria-label="Close chat" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-muted transition hover:bg-brand-soft hover:text-ink">
           <CloseIcon />
         </button>
       </header>
@@ -572,7 +539,7 @@ export default function StoreChat({ companySlug, storeSlug, storeName, isOpen, h
       ) : null}
 
       {!hasConversation && !signedIn && !checkingSession ? (
-        <div className="max-h-[38dvh] shrink-0 overflow-y-auto overscroll-contain border-b border-line bg-surface px-4 py-2.5">
+        <div className="max-h-[32dvh] shrink-0 overflow-y-auto overscroll-contain border-b border-line bg-surface px-4 py-2.5 sm:max-h-[38dvh]">
           <label htmlFor="store-chat-name" className="block text-[11px] font-semibold text-muted">
             Your name — so the store knows who you are
           </label>

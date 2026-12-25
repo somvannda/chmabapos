@@ -437,7 +437,7 @@ private struct RepairJobSheet: View {
             ChmabaField(label: "Description") {
                 TextField("Description", text: $descriptionText)
             }
-            HStack(spacing: 8) {
+            VStack(spacing: 8) {
                 ChmabaField(label: "Qty") {
                     TextField("1", text: $quantity).keyboardType(.decimalPad).disabled(needsSerial)
                 }
@@ -458,7 +458,7 @@ private struct RepairJobSheet: View {
 
     @ViewBuilder
     private var actionButtons: some View {
-        HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: 8) {
             switch job.status {
             case "intake":
                 ChmabaButton(text: "Submit quote", variant: .primary, size: .small, enabled: !busy && !job.lines.isEmpty) {
@@ -560,14 +560,16 @@ private struct RepairJobSheet: View {
                     }
                 }
             }
-            HStack(spacing: 6) {
-                ForEach(["cash", "card", "bank", "khqr"], id: \.self) { method in
-                    ChmabaButton(
-                        text: method == "khqr" ? "KHQR" : method.capitalized,
-                        variant: paymentMethod == method ? .primary : .outline,
-                        size: .small
-                    ) {
-                        paymentMethod = method
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(["cash", "card", "bank", "khqr"], id: \.self) { method in
+                        ChmabaButton(
+                            text: method == "khqr" ? "KHQR" : method.capitalized,
+                            variant: paymentMethod == method ? .primary : .outline,
+                            size: .small
+                        ) {
+                            paymentMethod = method
+                        }
                     }
                 }
             }

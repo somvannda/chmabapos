@@ -42,7 +42,7 @@ function SupportLauncher({ token, storeId, onNavigate, onOpenGuide, onContactSup
   return (
     <>
       {open && (
-        <div className="fixed bottom-[84px] right-5 z-50 w-[390px] max-w-[calc(100vw-40px)]">
+        <div className="fixed bottom-[calc(84px+env(safe-area-inset-bottom))] right-3 z-50 max-h-[calc(100dvh-104px)] w-[390px] max-w-[calc(100vw-24px)] overflow-y-auto overscroll-y-contain sm:right-5 sm:max-w-[calc(100vw-40px)]">
           <SupportChat
             token={token}
             storeId={storeId}

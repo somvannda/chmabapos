@@ -80,15 +80,15 @@ struct ProductEditorView: View {
 
     @ViewBuilder
     private var form: some View {
-        HStack(spacing: 10) {
+        VStack(spacing: 10) {
             textField("Name", $name)
             textField("SKU", $sku)
         }
-        HStack(spacing: 10) {
+        VStack(spacing: 10) {
             textField("Price", $price, keyboard: .decimalPad)
             textField("Cost price", $costPrice, keyboard: .decimalPad)
         }
-        HStack(spacing: 10) {
+        VStack(spacing: 10) {
             // Blank means "use the store's own rate", which is what the API's null means.
             textField("Tax %", $taxRate, placeholder: "Store default", keyboard: .decimalPad)
             menuField("Unit", selection: $unit, options: Self.units.map { ($0, $0) })
@@ -121,7 +121,7 @@ struct ProductEditorView: View {
         .padding(.bottom, 12)
 
         if !isEditing {
-            HStack(spacing: 10) {
+            VStack(spacing: 10) {
                 textField("In stock", $openingStock, keyboard: .decimalPad)
                 textField("Reorder point", $reorderPoint, keyboard: .numberPad)
             }

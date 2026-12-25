@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // The shared screen vocabulary, ported from apps/android/prototype/mobile-ui.html.
 //
@@ -15,6 +16,7 @@ import SwiftUI
 /// The scrolling body of a screen: `#f7f7fa`, 16pt padding.
 struct PageBody<Content: View>: View {
     var topPadding: CGFloat = 16
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @ViewBuilder var content: () -> Content
 
     var body: some View {
@@ -22,10 +24,20 @@ struct PageBody<Content: View>: View {
             VStack(alignment: .leading, spacing: 0) {
                 content()
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: horizontalSizeClass == .regular ? 760 : .infinity, alignment: .leading)
             .padding(.horizontal, 16)
             .padding(.top, topPadding)
             .padding(.bottom, 20)
+            .frame(maxWidth: .infinity, alignment: .center)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Done") {
+                    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                }
+            }
         }
         .background(ChmabaColor.background)
     }
@@ -108,7 +120,8 @@ struct IconButton: View {
     var body: some View {
         Button(action: action) {
             ChmabaIconView(icon: icon, size: 17, color: ChmabaColor.textSecondary)
-                .frame(width: 34, height: 34)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(ChmabaPressStyle(scale: 0.9))
         .background(plain ? .clear : ChmabaColor.surface, in: RoundedRectangle(cornerRadius: 10))
@@ -295,12 +308,14 @@ struct StatTile: View {
 /// Inventory and Purchasing.
 struct StatGrid<Content: View>: View {
     var columns: Int = 2
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @ViewBuilder var content: () -> Content
 
     var body: some View {
         let gap: CGFloat = columns >= 3 ? 9 : 10
+        let count = horizontalSizeClass == .regular ? max(columns, 4) : columns
         LazyVGrid(
-            columns: Array(repeating: GridItem(.flexible(), spacing: gap), count: columns),
+            columns: Array(repeating: GridItem(.flexible(), spacing: gap), count: count),
             spacing: gap
         ) {
             content()
@@ -344,7 +359,8 @@ struct ChipRow<T: Hashable>: View {
                             .font(.system(size: 12, weight: .bold))
                             .foregroundStyle(isOn ? .white : ChmabaColor.textSecondary)
                             .padding(.horizontal, 13)
-                            .frame(height: 32)
+                            .frame(minHeight: 40)
+                            .contentShape(Rectangle())
                             .background(
                                 isOn ? ChmabaColor.purple : ChmabaColor.surface,
                                 in: RoundedRectangle(cornerRadius: segmented ? 9 : 99)
@@ -415,7 +431,7 @@ struct BottomNav: View {
             }
         }
         .frame(height: 64)
-        .background(ChmabaColor.surface)
+        .background(ChmabaColor.surface.ignoresSafeArea(edges: .bottom))
         .overlay(alignment: .top) {
             Rectangle().fill(ChmabaColor.border).frame(height: 1)
         }
@@ -459,7 +475,8 @@ struct SquareIconButton: View {
     var body: some View {
         Button(action: action) {
             ChmabaIconView(icon: icon, size: 19, color: ChmabaColor.grey700)
-                .frame(width: 42, height: 42)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
                 .background(ChmabaColor.surface, in: RoundedRectangle(cornerRadius: 13))
                 .overlay {
                     RoundedRectangle(cornerRadius: 13)

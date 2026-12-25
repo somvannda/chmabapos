@@ -631,7 +631,7 @@ private struct ExpenseFormSheet: View {
             Text("Receipt")
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(ChmabaColor.grey700)
-            HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(receiptUrl == nil ? "No photo attached" : "Photo attached")
                         .font(.system(size: 12, weight: .bold))
@@ -643,20 +643,22 @@ private struct ExpenseFormSheet: View {
                         .foregroundStyle(ChmabaColor.faint)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                Spacer(minLength: 6)
-                if let url = APIConfig.mediaURL(receiptUrl) {
-                    Link("View", destination: url)
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(ChmabaColor.purple)
-                }
-                ChmabaButton(
-                    text: uploadingReceipt ? "Uploading…" : (receiptUrl == nil ? "Upload" : "Replace"),
-                    variant: .outline,
-                    size: .small,
-                    enabled: !uploadingReceipt && !saving
-                ) {
-                    receiptError = nil
-                    receiptPickerShown = true
+                HStack(spacing: 8) {
+                    Spacer(minLength: 6)
+                    if let url = APIConfig.mediaURL(receiptUrl) {
+                        Link("View", destination: url)
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(ChmabaColor.purple)
+                    }
+                    ChmabaButton(
+                        text: uploadingReceipt ? "Uploading…" : (receiptUrl == nil ? "Upload" : "Replace"),
+                        variant: .outline,
+                        size: .small,
+                        enabled: !uploadingReceipt && !saving
+                    ) {
+                        receiptError = nil
+                        receiptPickerShown = true
+                    }
                 }
             }
             if let receiptError {

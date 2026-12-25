@@ -411,7 +411,7 @@ function SupportChat({ token, storeId, language = "en", onLanguageChange, starte
         This conversation is closed. Send a message to reopen it.
       </p>}
 
-      <div ref={scrollRef} className="mt-3 min-h-[380px] max-h-[60vh] space-y-2 overflow-y-auto app-scrollbar">
+      <div ref={scrollRef} className="mt-3 min-h-[160px] max-h-[46dvh] space-y-2 overflow-y-auto app-scrollbar sm:min-h-[260px] sm:max-h-[60vh]">
         {loading && messages.length === 0 && <p className="text-[11px] text-[#92939d]">Loading...</p>}
         {!loading && messages.length === 0 && !sending && starterPrompts.length > 0 && (
           <div className="space-y-2.5">

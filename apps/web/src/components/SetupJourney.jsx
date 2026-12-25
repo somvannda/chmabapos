@@ -52,7 +52,7 @@ function SetupJourney({ checklist, dismissed, onDismiss, onNavigate, vertical = 
 
   if (complete) {
     return (
-      <div className="fixed bottom-24 left-4 z-40 w-[300px] rounded-2xl border border-[#c4f27c] bg-white p-4 shadow-panel dark:border-[#3a4a2a] dark:bg-[#1a1b20]">
+      <div className="fixed bottom-24 left-3 right-3 z-40 w-auto rounded-2xl border border-[#c4f27c] bg-white p-4 shadow-panel dark:border-[#3a4a2a] dark:bg-[#1a1b20] sm:left-4 sm:right-auto sm:w-[300px]">
         <div className="flex items-center gap-2">
           <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#eff9e5] text-[#5b9a37]"><PartyPopper size={15} /></span>
           <p className="text-xs font-extrabold text-[#3e562b] dark:text-[#c4f27c]">{translate("coach.doneTitle", lang)}</p>
@@ -64,7 +64,7 @@ function SetupJourney({ checklist, dismissed, onDismiss, onNavigate, vertical = 
   }
 
   return (
-    <div className="fixed bottom-24 left-4 z-40 w-[300px] rounded-2xl border border-[#e6e5f3] bg-white p-4 shadow-panel dark:border-[#33343a] dark:bg-[#1a1b20]">
+    <div className="fixed bottom-24 left-3 right-3 z-40 w-auto rounded-2xl border border-[#e6e5f3] bg-white p-4 shadow-panel dark:border-[#33343a] dark:bg-[#1a1b20] sm:left-4 sm:right-auto sm:w-[300px]">
       <div className="flex items-center justify-between">
         <p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#92939d]">{translate("coach.progress", lang)} · {completed}/{total}</p>
         <button type="button" onClick={onDismiss} aria-label={translate("coach.dismiss", lang)} className="text-base leading-none text-[#b0b1ba] hover:text-[#303139] dark:hover:text-[#e4e4e8]">×</button>
