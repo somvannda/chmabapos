@@ -289,7 +289,7 @@ function ReceivePurchaseModal({ token, storeId, order, onClose, onReceived, noti
   return <Modal open onClose={onClose} title={`Receive ${order.po_number}`} description="Enter what actually arrived. Only the units you enter are added to stock." width="max-w-[720px]" dismissOnBackdrop={false}>
     <div className="space-y-3">
       {outstanding.length === 0 ? <p className="py-8 text-center text-xs text-[#92939d]">Everything on this order has been received.</p> : outstanding.map((row) => <div key={row.key} className="rounded-xl border border-[#e9e9ef] p-3">
-        <div className="flex items-end gap-3">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:gap-3">
           <div className="min-w-0 flex-1">
             <p className="truncate text-xs font-extrabold text-[#34353d]" title={row.name}>{row.name}</p>
             <p className="mt-0.5 text-[11px] text-[#92939d]">{row.remaining} still outstanding{row.trackSerials ? " · one serial per unit" : ""}</p>
@@ -390,7 +390,7 @@ function PurchaseOrderDetailModal({ order, onClose, baseCurrency = "USD", token,
       <div className="rounded-xl border border-[#e9e9ef] bg-[#fcfcfd] px-3 py-2.5"><p className="text-[10px] font-bold uppercase tracking-wide text-[#a1a2ab]">Received value</p><p className="mt-1 text-sm font-extrabold text-[#34353d]">{anyCost ? amount(receivedValue) : "—"}</p></div>
     </div>
     <div className="app-scrollbar mt-4 overflow-x-auto rounded-xl border border-[#e9e9ef]">
-      <table className="w-full border-collapse text-left">
+      <table className="mobile-table w-full border-collapse text-left">
         <thead><tr className="border-b border-[#f0f0f3] bg-[#fcfcfd] text-[10px] font-bold uppercase tracking-wide text-[#a1a2ab]"><th className="px-3 py-2.5 font-bold">Product</th><th className="px-3 py-2.5 font-bold">SKU</th><th className="px-3 py-2.5 text-right font-bold">Ordered</th><th className="px-3 py-2.5 text-right font-bold">Received</th><th className="px-3 py-2.5 text-right font-bold">Unit cost</th><th className="px-3 py-2.5 text-right font-bold">Received cost</th></tr></thead>
         <tbody>
           {items.length === 0 ? <tr><td colSpan="6" className="px-3 py-10 text-center text-xs text-[#92939d]">This order has no lines.</td></tr> : items.map((item, index) => {

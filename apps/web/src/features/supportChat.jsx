@@ -581,8 +581,8 @@ function SupportChatView({ token, workspace, notify, initialConversationId, user
   const isClosed = thread?.status === "closed";
 
   return <div className="h-full overflow-hidden rounded-2xl border border-[#e9e9ef] bg-white dark:border-[#2a2b30] dark:bg-[#1f2025]">
-    <div className="grid h-full min-h-[580px] lg:grid-cols-[300px_minmax(0,1fr)] lg:min-h-0">
-      <aside className="flex min-h-0 flex-col border-b border-[#f0f0f3] dark:border-[#2a2b30] lg:border-b-0 lg:border-r">
+    <div className="grid h-full min-h-[420px] lg:grid-cols-[300px_minmax(0,1fr)] lg:min-h-0">
+      <aside className={`${selectedId ? "hidden lg:flex" : "flex"} min-h-0 flex-col border-b border-[#f0f0f3] dark:border-[#2a2b30] lg:border-b-0 lg:border-r`}>
         <div className="flex items-center justify-between border-b border-[#f0f0f3] px-4 py-3 dark:border-[#2a2b30]">
           <div>
             <p className="text-sm font-extrabold text-[#202128] dark:text-[#e4e4e8]">Conversations</p>
@@ -592,7 +592,7 @@ function SupportChatView({ token, workspace, notify, initialConversationId, user
             {creating ? <Loader2 size={12} className="animate-spin" /> : <Plus size={12} />} New
           </Button>
         </div>
-        <div className="min-h-0 max-h-[520px] flex-1 overflow-y-auto app-scrollbar lg:max-h-none">
+        <div className="min-h-0 max-h-[60dvh] flex-1 overflow-y-auto app-scrollbar lg:max-h-none">
           {listing ? <p className="p-4 text-xs text-[#92939d]">Loading...</p>
             : conversations.length === 0
               ? <p className="p-4 text-xs text-[#92939d]">No conversations yet.</p>
@@ -617,12 +617,14 @@ function SupportChatView({ token, workspace, notify, initialConversationId, user
         </div>
       </aside>
 
-      <section className="flex min-h-0 min-w-0 flex-col">
+      <section className={`${selectedId ? "flex" : "hidden lg:flex"} min-h-0 min-w-0 flex-col`}>
         {!selectedId ? (
           <EmptyConversation onStart={createConversation} busy={creating} disabled={!token} />
         ) : (
           <>
-            <header className="flex flex-wrap items-start justify-between gap-2 border-b border-[#f0f0f3] px-4 py-3 dark:border-[#2a2b30]">
+            <header className="border-b border-[#f0f0f3] px-4 py-3 dark:border-[#2a2b30]">
+              <button type="button" onClick={() => setSelectedId(null)} className="mb-2 inline-flex min-h-9 items-center gap-1 rounded-lg border border-[#e4e4eb] px-2.5 text-[11px] font-bold text-[#62636d] lg:hidden dark:border-[#363740] dark:text-[#b6b7c0]">← All conversations</button>
+              <div className="flex flex-wrap items-start justify-between gap-2">
               <div className="min-w-0">
                 <p className="flex items-center gap-2 text-sm font-extrabold text-[#202128] dark:text-[#e4e4e8]">
                   <span className="truncate">{conversationTitle(thread)}</span>
@@ -645,6 +647,7 @@ function SupportChatView({ token, workspace, notify, initialConversationId, user
                   <UserRound size={12} /> Talk to a human
                 </Button>}
                 {!isClosed && <Button size="xs" variant="ghost" onClick={closeConversation} disabled={busy}>Close</Button>}
+              </div>
               </div>
             </header>
 
