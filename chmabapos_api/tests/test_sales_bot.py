@@ -16,7 +16,7 @@ from sqlalchemy import func, select, text
 
 from app.db import SessionLocal
 from app.main import app
-from app.models import AgentAction, Contact, EmailSend, EmailSuppression, LeadMessage, SalesLead, User, utcnow
+from app.models import AgentAction, Contact, EmailSend, EmailSuppression, LeadMessage, SalesLead, ShopperAccount, User, utcnow
 from app.services import agent_team, lead_mailing, mail_events, mailing, sales_bot, sales_leads
 from app.services import ai as ai_service
 from app.services import support as support_service
@@ -52,11 +52,14 @@ class Telegram:
     def __init__(self) -> None:
         self.calls: list[tuple[str, dict]] = []
         self.fail: Exception | None = None
+        self.webhook = ""
 
     async def __call__(self, token, method, payload=None):
         if self.fail and method == "sendMessage":
             raise self.fail
         self.calls.append((method, payload or {}))
+        if method == "getWebhookInfo":
+            return {"url": self.webhook}
         return {"username": "chmaba_test_bot"} if method == "getMe" else True
 
     def sent(self, chat: int | None = None) -> list[str]:
@@ -409,13 +412,46 @@ async def test_connect_checks_the_token_and_registers_the_webhook(telegram, monk
         with pytest.raises(sales_bot.BotError, match="https"):
             await sales_bot.connect(db, TOKEN)
         monkeypatch.setattr(sales_bot.settings, "api_public_url", "https://chmaba.com")
-        monkeypatch.setattr(sales_bot.settings, "telegram_bot_token", TOKEN)
-        with pytest.raises(sales_bot.BotError, match="alerts bot"):
-            await sales_bot.connect(db, TOKEN)
         monkeypatch.setattr(sales_bot.settings, "telegram_bot_token", None)
         assert await sales_bot.connect(db, TOKEN) == "chmaba_test_bot"
     method, payload = telegram.calls[-1]
     assert method == "setWebhook" and payload["url"] == f"https://chmaba.com{HOOK}" and len(payload["secret_token"]) > 30
+
+
+async def test_platform_bot_can_be_reused_but_never_taken_from_another_service(telegram, monkeypatch) -> None:
+    other = "987654321:" + "B" * 35
+    monkeypatch.setattr(sales_bot.settings, "api_public_url", "https://chmaba.com")
+    monkeypatch.setattr(sales_bot.settings, "telegram_bot_token", TOKEN)
+    async with SessionLocal() as db:
+        telegram.webhook = "https://pay.example.com/hook/secret-path"
+        with pytest.raises(sales_bot.BotError, match="pay.example.com") as refused:
+            await sales_bot.connect(db)
+        assert "secret-path" not in str(refused.value) and "setWebhook" not in [method for method, _ in telegram.calls]
+        telegram.webhook = f"https://chmaba.com{HOOK}"
+        await sales_bot.connect(db)
+        stored = await db.scalar(text("SELECT value FROM platform_settings WHERE key = 'sales_bot_token'"))
+        assert stored == "shared", "the token is not copied into the database"
+        monkeypatch.setattr(sales_bot.settings, "telegram_bot_token", other)
+        assert (await sales_bot.load_bot(db))[sales_bot.TOKEN_KEY] == other, "follows the server's setting"
+        monkeypatch.setattr(sales_bot.settings, "telegram_bot_token", "")
+        assert not sales_bot.is_on(await sales_bot.load_bot(db))
+        with pytest.raises(sales_bot.BotError, match="not set"):
+            await sales_bot.connect(db)
+
+
+async def test_shopper_is_not_saved_as_a_lead(telegram) -> None:
+    async with SessionLocal() as db:
+        db.add(ShopperAccount(telegram_id="515", full_name="Shopper"))
+        await db.commit()
+    try:
+        await write(515, "Where is my order?")
+        assert await lead_for(515) is None and "contact the shop" in telegram.sent(515)[0]
+        await write(515, "/start website")
+        assert await lead_for(515) is not None, "an owner can still start"
+    finally:
+        async with SessionLocal() as db:
+            await db.execute(text("DELETE FROM shopper_accounts WHERE telegram_id = '515'"))
+            await db.commit()
 
 
 def test_lead_template_and_names() -> None:

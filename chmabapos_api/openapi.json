@@ -55732,6 +55732,11 @@
               }
             ],
             "title": "Username"
+          },
+          "platform_bot_available": {
+            "type": "boolean",
+            "title": "Platform Bot Available",
+            "default": false
           }
         },
         "type": "object",
@@ -55754,6 +55759,11 @@
               }
             ],
             "title": "Token"
+          },
+          "use_platform_bot": {
+            "type": "boolean",
+            "title": "Use Platform Bot",
+            "default": false
           },
           "enabled": {
             "anyOf": [

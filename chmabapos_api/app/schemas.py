@@ -6539,11 +6539,14 @@ class SalesBotRead(APIModel):
     connected: bool
     enabled: bool
     username: str | None = None
+    platform_bot_available: bool = False
 
 
 class SalesBotUpdate(APIModel):
     # A new token connects the bot; an empty one removes it. Never returned.
     token: str | None = Field(default=None, max_length=200)
+    # Reuse the server's own bot (TELEGRAM_BOT_TOKEN) instead of a new token.
+    use_platform_bot: bool = False
     enabled: bool | None = None
 
 

@@ -91,13 +91,20 @@ QR code, and from then on the bot can answer and follow up.
 
 Set it up:
 
-1. In @BotFather, create a **new** bot. Do not reuse the alerts bot.
-2. On the live server, open **AI team → Agents and settings → Telegram sales
-   bot**, paste the token and press **Connect**. Only a super admin can do this.
+1. On the live server, open **AI team → Agents and settings → Telegram sales
+   bot**. Press **Use this bot** to reuse the bot in `TELEGRAM_BOT_TOKEN`, or
+   paste the token of another bot. Only a super admin can do this.
    Telegram needs a public https address, so this does not work locally.
-3. Switch it on, then use the links and QR codes on your website, Facebook and
+2. Switch it on, then use the links and QR codes on your website, Facebook and
    printed cards. Each has its own code, so **Bot chats** shows where a shop came
    from. The contact page shows a Telegram button by itself.
+
+Reusing the platform bot is safe for the operations alerts and shopper sign-in:
+they only send or verify, and the sales bot ignores groups. If the bot already
+sends its messages to another service, connecting is refused. While connected,
+`getUpdates` (used in `docs/deploy.md` to find the group's chat id) does not
+work. Shoppers who write to it are pointed to the shop, not saved as leads.
+The downside is shared fate: if Telegram limits the bot, alerts stop as well.
 
 What it does:
 

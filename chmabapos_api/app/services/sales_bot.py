@@ -28,6 +28,7 @@ import struct
 import time
 from datetime import timedelta
 from typing import Any
+from urllib.parse import urlparse
 from uuid import UUID
 
 import httpx
@@ -38,7 +39,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.db import SessionLocal
 from app.features import derive_plan_marketing_features
-from app.models import LeadMessage, Plan, PlatformSetting, SalesLead, TelegramUpdate, User, utcnow
+from app.models import LeadMessage, Plan, PlatformSetting, SalesLead, ShopperAccount, TelegramUpdate, User, utcnow
 from app.services import ai as ai_service
 from app.services import lead_mailing, sales_leads
 from app.services import support as support_service
@@ -52,6 +53,9 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 TOKEN_KEY, USERNAME_KEY, SECRET_KEY, ENABLED_KEY = (
     "sales_bot_token", "sales_bot_username", "sales_bot_secret", "sales_bot_enabled",
 )
+# Stored in place of a token when the platform's own bot (TELEGRAM_BOT_TOKEN) is
+# reused, so changing that variable on the server needs no second change here.
+SHARED = "shared"
 WEBHOOK_PATH = "/api/v1/webhooks/telegram/sales-bot"
 API = "https://api.telegram.org"
 MAX_TEXT = 4000
@@ -93,7 +97,10 @@ async def load_bot(db: AsyncSession) -> dict[str, str]:
     rows = (
         await db.execute(select(PlatformSetting).where(PlatformSetting.key.in_([TOKEN_KEY, USERNAME_KEY, SECRET_KEY, ENABLED_KEY])))
     ).scalars().all()
-    return {row.key: row.value or "" for row in rows}
+    bot = {row.key: row.value or "" for row in rows}
+    if bot.get(TOKEN_KEY) == SHARED:
+        bot[TOKEN_KEY] = (settings.telegram_bot_token or "").strip()
+    return bot
 
 
 async def _save(db: AsyncSession, values: dict[str, str]) -> None:
@@ -132,24 +139,34 @@ async def call(token: str, method: str, payload: dict[str, Any] | None = None) -
     return data.get("result")
 
 
-async def connect(db: AsyncSession, token: str) -> str:
-    """Check a new token, point Telegram at this server, and store it. Commits."""
-    token = token.strip()
+async def connect(db: AsyncSession, token: str | None = None) -> str:
+    """Check a bot, point Telegram at this server, and store it. Commits.
+
+    Without a token, the bot that already posts to the operations group and signs
+    shoppers in is reused. Both of those keep working: they never receive
+    updates, and this module ignores groups.
+    """
+    platform = (settings.telegram_bot_token or "").strip()
+    if token is None and not platform:
+        raise BotError("TELEGRAM_BOT_TOKEN is not set on this server.")
+    token = (token or platform).strip()
     if not re.fullmatch(r"\d{5,20}:[A-Za-z0-9_-]{30,80}", token):
         raise BotError("That does not look like a bot token. Copy it again from @BotFather.")
-    if token == (settings.telegram_bot_token or "").strip():
-        raise BotError("That is your alerts bot. Create a separate bot for customers in @BotFather.")
     base = settings.api_public_url.rstrip("/")
     if not base.startswith("https://"):
         raise BotError("Telegram needs a public https address. This works on the live server, not on a local one.")
     me = await call(token, "getMe")
+    # A bot has one webhook. Taking it over would silently break whatever uses it.
+    current = str((await call(token, "getWebhookInfo") or {}).get("url") or "")
+    if current and current != f"{base}{WEBHOOK_PATH}":
+        raise BotError(f"@{me.get('username')} already receives messages for {urlparse(current).netloc or 'another service'}. Disconnect it there first, or use another bot.")
     secret = secrets.token_urlsafe(32)
     await call(
         token,
         "setWebhook",
         {"url": f"{base}{WEBHOOK_PATH}", "secret_token": secret, "allowed_updates": ["message", "callback_query", "my_chat_member"], "max_connections": 10},
     )
-    await _save(db, {TOKEN_KEY: token, SECRET_KEY: secret, USERNAME_KEY: str(me.get("username") or "")})
+    await _save(db, {TOKEN_KEY: SHARED if token == platform else token, SECRET_KEY: secret, USERNAME_KEY: str(me.get("username") or "")})
     await db.commit()
     return str(me.get("username") or "")
 
@@ -471,6 +488,15 @@ async def _message(db: AsyncSession, bot: dict[str, str], message: dict[str, Any
             reply = f"សូមសួរក្នុង Chmaba ត្រង់ Support ដើម្បីឱ្យយើងឃើញហាងរបស់លោកអ្នក។\nPlease ask in Chmaba, under Support, so we can see your shop: {settings.frontend_url.rstrip('/')}"
         await call(bot[TOKEN_KEY], "sendMessage", {"chat_id": chat_id, "text": reply})
         return
+
+    if not starting and await db.scalar(select(SalesLead.id).where(SalesLead.telegram_chat_id == chat_id)) is None:
+        # Shoppers can know this bot from signing in at a store. They are not leads.
+        if await db.scalar(select(ShopperAccount.id).where(ShopperAccount.telegram_id == str(chat_id))) is not None:
+            await call(bot[TOKEN_KEY], "sendMessage", {"chat_id": chat_id, "text": (
+                "សម្រាប់ការបញ្ជាទិញ សូមទាក់ទងហាងដោយផ្ទាល់។ បើលោកអ្នកមានហាង ហើយចង់ប្រើ Chmaba សូមចុច /start\n\n"
+                "For an order, please contact the shop directly. If you own a shop and want to use Chmaba, press /start"
+            )})
+            return
 
     lead = await _attach(db, chat_id, sender, parameter.strip() if starting else "")
     now = utcnow()

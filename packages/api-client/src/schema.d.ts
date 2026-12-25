@@ -18492,11 +18492,21 @@ export interface components {
             enabled: boolean;
             /** Username */
             username?: string | null;
+            /**
+             * Platform Bot Available
+             * @default false
+             */
+            platform_bot_available: boolean;
         };
         /** SalesBotUpdate */
         SalesBotUpdate: {
             /** Token */
             token?: string | null;
+            /**
+             * Use Platform Bot
+             * @default false
+             */
+            use_platform_bot: boolean;
             /** Enabled */
             enabled?: boolean | null;
         };

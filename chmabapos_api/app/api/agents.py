@@ -98,7 +98,8 @@ async def _action_reads(db: AsyncSession, actions: list[AgentAction]) -> list[Ag
 async def _bot_read(db: AsyncSession) -> SalesBotRead:
     bot = await sales_bot.load_bot(db)
     return SalesBotRead(
-        connected=bool(bot.get(sales_bot.TOKEN_KEY)), enabled=sales_bot.is_on(bot), username=bot.get(sales_bot.USERNAME_KEY) or None
+        connected=bool(bot.get(sales_bot.TOKEN_KEY)), enabled=sales_bot.is_on(bot), username=bot.get(sales_bot.USERNAME_KEY) or None,
+        platform_bot_available=bool((settings.telegram_bot_token or "").strip()),
     )
 
 
@@ -378,7 +379,9 @@ async def update_bot(
 ) -> SalesBotRead:
     """Connect, remove, or switch the sales bot. The token is never returned."""
     try:
-        if payload.token is not None:
+        if payload.use_platform_bot:
+            await sales_bot.connect(db)
+        elif payload.token is not None:
             if payload.token.strip():
                 await sales_bot.connect(db, payload.token)
             else:
@@ -389,7 +392,7 @@ async def update_bot(
             await sales_bot.set_enabled(db, payload.enabled)
     except sales_bot.BotError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
-    await audit(db, actor, "admin.sales_bot_updated", "agent_team", None, {"token_changed": payload.token is not None, "enabled": payload.enabled})
+    await audit(db, actor, "admin.sales_bot_updated", "agent_team", None, {"token_changed": payload.token is not None or payload.use_platform_bot, "enabled": payload.enabled})
     await db.commit()
     return await _bot_read(db)
 

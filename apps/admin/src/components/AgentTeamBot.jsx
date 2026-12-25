@@ -175,7 +175,7 @@ export function BotSettings({ token, notify, ui, team, refreshTeam }) {
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const { connected, enabled, username } = team.bot;
+  const { connected, enabled, username, platform_bot_available: canReuse } = team.bot;
   const save = async (body, message) => {
     setBusy(true);
     setError("");
@@ -199,8 +199,14 @@ export function BotSettings({ token, notify, ui, team, refreshTeam }) {
         </div>
         <Switch on={enabled} disabled={busy || !connected} label="Telegram sales bot" onChange={() => save({ enabled: !enabled }, enabled ? "Bot switched off" : "Bot switched on")} />
       </div>
+      {!connected && canReuse && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#f8f7ff] p-4">
+          <p className="min-w-0 flex-1 basis-[240px] text-xs leading-5 text-[#4d4e57]"><span className="font-bold">Use the bot you already have.</span> Your team alerts and shopper sign-in keep working.</p>
+          <Button size="sm" disabled={busy} onClick={() => save({ use_platform_bot: true }, "Bot connected. Now switch it on.")}>{busy ? "Working..." : "Use this bot"}</Button>
+        </div>
+      )}
       <form onSubmit={(event) => { event.preventDefault(); save({ token: value.trim() }, "Bot connected"); }} className="mt-4 flex flex-wrap items-end gap-3">
-        <label className="w-full min-w-0 text-xs font-bold sm:w-auto sm:flex-1">Bot token
+        <label className="w-full min-w-0 text-xs font-bold sm:w-auto sm:flex-1">{!connected && canReuse ? "Or use another bot" : "Bot token"}
           <input type="password" autoComplete="off" value={value} onChange={(event) => setValue(event.target.value)} placeholder={connected ? "Paste a new token to change the bot" : "Paste the token from @BotFather"} className={`${INPUT} mt-2 h-11 font-normal sm:h-10`} />
         </label>
         <Button type="submit" disabled={busy || !value.trim()}>{busy ? "Working..." : "Connect"}</Button>
