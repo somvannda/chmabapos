@@ -143,6 +143,15 @@ function SupportChatView({ token, workspace, notify, initialConversationId, user
   const [error, setError] = useState("");
   const [typing, setTyping] = useState(false);
   const [availability, setAvailability] = useState({ online: false, agents_online: 0 });
+  const [telegram, setTelegram] = useState(null);
+  useEffect(() => { api.supportTelegramLink(token).then(setTelegram).catch(() => {}); }, [token]);
+  // The link expires after 30 minutes, so ask for a fresh one on each click.
+  const connectTelegram = () => {
+    const tab = window.open("", "_blank");
+    api.supportTelegramLink(token)
+      .then((link) => { if (link.url && tab) { tab.opener = null; tab.location.href = link.url; } else tab?.close(); })
+      .catch(() => tab?.close());
+  };
   const [confirmHuman, setConfirmHuman] = useState(false);
   const [handoffDetail, setHandoffDetail] = useState("");
 
@@ -293,7 +302,7 @@ function SupportChatView({ token, workspace, notify, initialConversationId, user
                 : (payload.message.body || payload.message.attachment?.name || current.last_message_preview),
               last_message_author: payload.message.author_type,
             } : current);
-            if (payload.message.author_type === "agent") {
+            if (["agent", "assistant"].includes(payload.message.author_type)) {
               // A hidden tab still receives the stream, so it can honestly report
               // delivery. Read is stamped only when the tab is actually visible.
               if (document.visibilityState === "visible") {
@@ -634,7 +643,8 @@ function SupportChatView({ token, workspace, notify, initialConversationId, user
                   {thread?.created_at ? ` · opened ${formatDateTime(thread.created_at)}` : ""}
                 </p>
               </div>
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {telegram?.url && !telegram.connected && <Button size="xs" variant="ghost" onClick={connectTelegram}>Get replies on Telegram</Button>}
                 {canAskAssistant && (
                   <span className={`flex items-center gap-1 text-[9px] font-bold ${availability.online ? "text-[#4f8b32]" : "text-[#92939d]"}`}>
                     <span className={`h-1.5 w-1.5 rounded-full ${availability.online ? "bg-[#7cc551]" : "bg-[#b0b1ba]"}`} />

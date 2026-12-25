@@ -138,6 +138,8 @@ export const api = {
   supportAiDraftTicket: (token, id, body) => request(`/support/tickets/${id}/ai-draft`, { ...json("POST", body), token }),
   uploadSupportAttachment: (token, file) => { const form = new FormData(); form.append("file", file); return request("/support/attachments", { method: "POST", body: form, token }); },
   supportFeedback: (token, body) => request("/support/feedback", { ...json("POST", body), token }),
+  publicSalesBot: () => request("/public/sales-bot"),
+  supportTelegramLink: (token) => request("/support/telegram-link", { method: "POST", token }),
   publicStats: () => request("/public/stats"),
   publicGuides: () => request("/public/guides"),
   publicGuideCategory: (categorySlug) => request(`/public/guides/${encodeURIComponent(categorySlug)}`),

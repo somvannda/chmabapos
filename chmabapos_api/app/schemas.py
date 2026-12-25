@@ -6450,10 +6450,12 @@ LeadStatus = Literal["new", "contacted", "replied", "demo", "won", "lost", "do_n
 class AgentSettings(APIModel):
     enabled: bool
     limit: int
+    always: bool = False
 
 
 class AgentTeamConfigRead(APIModel):
     agents: dict[str, AgentSettings]
+    auto_reply: bool = False
     language: str
     areas: list[str]
     verticals: list[str]
@@ -6462,10 +6464,12 @@ class AgentTeamConfigRead(APIModel):
 class AgentSettingsUpdate(APIModel):
     enabled: bool | None = None
     limit: int | None = Field(default=None, ge=1, le=100)
+    always: bool | None = None
 
 
 class AgentTeamConfigUpdate(APIModel):
     agents: dict[AgentKey, AgentSettingsUpdate] | None = None
+    auto_reply: bool | None = None
     language: Literal["km", "en", "both"] | None = None
     areas: list[str] | None = None
     verticals: list[str] | None = None
@@ -6491,6 +6495,9 @@ class AgentTeamRead(APIModel):
     config: AgentTeamConfigRead
     areas: list[AgentAreaRead]
     ai_ready: bool
+    google_ready: bool
+    bot: SalesBotRead
+    bot_waiting: int = 0
     worker_enabled: bool
     pending: dict[str, int]
     ready: int
@@ -6509,9 +6516,15 @@ class SalesLeadRead(APIModel):
     facebook: str | None = None
     website: str | None = None
     email: str | None = None
-    latitude: float | None = None
-    longitude: float | None = None
     source: str
+    on_google: bool = False
+    in_bot: bool = False
+    bot_state: str | None = None
+    needs_person: bool = False
+    came_from: str | None = None
+    last_shop_message_at: datetime | None = None
+    email_consent_at: datetime | None = None
+    email_clicked_at: datetime | None = None
     score: int
     score_reasons: list[str] = Field(default_factory=list)
     status: str
@@ -6520,6 +6533,82 @@ class SalesLeadRead(APIModel):
     last_contacted_at: datetime | None = None
     next_follow_up_at: datetime | None = None
     created_at: datetime
+
+
+class SalesBotRead(APIModel):
+    connected: bool
+    enabled: bool
+    username: str | None = None
+
+
+class SalesBotUpdate(APIModel):
+    # A new token connects the bot; an empty one removes it. Never returned.
+    token: str | None = Field(default=None, max_length=200)
+    enabled: bool | None = None
+
+
+class PublicSalesBotRead(APIModel):
+    username: str | None = None
+
+
+class TelegramLinkRead(APIModel):
+    url: str | None = None
+    connected: bool = False
+
+
+class LeadMessageRead(APIModel):
+    id: UUID
+    author: str
+    body: str
+    created_at: datetime
+
+
+class LeadMessageRequest(APIModel):
+    body: str = Field(min_length=1, max_length=4000)
+
+
+class LeadBotStateRequest(APIModel):
+    state: Literal["active", "person"]
+
+
+class LeadSeriesStep(APIModel):
+    id: str = Field(max_length=20)
+    day: int = Field(ge=0, le=60)
+    subject: str = Field(min_length=1, max_length=200)
+    body: str = Field(min_length=1, max_length=4000)
+
+
+class LeadSeries(APIModel):
+    enabled: bool
+    steps: list[LeadSeriesStep]
+
+
+class LeadSeriesRead(LeadSeries):
+    agreed: int = 0
+    sent: int = 0
+    clicked: int = 0
+
+
+class LeadSeriesPreviewRead(APIModel):
+    subject: str
+    html: str
+
+
+class GoogleKeyUpdate(APIModel):
+    key: str = Field(max_length=200)
+
+
+class GooglePlaceRead(APIModel):
+    """Live Google Maps details. Shown to a person, never stored."""
+
+    name: str | None = None
+    address: str | None = None
+    phone: str | None = None
+    mobile: bool = False
+    website: str | None = None
+    facebook: str | None = None
+    maps_url: str | None = None
+    closed: bool = False
 
 
 class SalesLeadPageRead(APIModel):
@@ -6554,6 +6643,8 @@ class SalesLeadUpdateRequest(APIModel):
     email: str | None = Field(default=None, max_length=320)
     notes: str | None = Field(default=None, max_length=4000)
     status: LeadStatus | None = None
+    # True only when the shop itself said yes to getting emails.
+    email_consent: bool | None = None
 
 
 class SalesLeadImportRequest(APIModel):

@@ -26,6 +26,8 @@ class User(Base):
     is_email_verified: Mapped[bool] = mapped_column(Boolean, default=False)
     platform_role: Mapped[str | None] = mapped_column(String(30), nullable=True, index=True)
     google_sub: Mapped[str | None] = mapped_column(String(255), nullable=True, unique=True)
+    # Private chat with the Chmaba Telegram bot, set when the merchant connects it.
+    telegram_chat_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True, unique=True)
     preferences: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
@@ -2731,13 +2733,14 @@ class SalesLead(Base):
 
     Separate from ``Contact`` on purpose: a contact is keyed by email, and most
     Cambodian shops publish a phone number, a Telegram name or a Facebook page
-    instead. ``source_ref`` identifies the row in its source (for example an
-    OpenStreetMap element) so a repeated search never duplicates a shop.
+    instead. ``source_ref`` identifies the row in its source (a Google
+    place ID) so a repeated search never duplicates a shop.
     """
 
     __tablename__ = "sales_leads"
     __table_args__ = (
         UniqueConstraint("source_ref", name="uq_sales_lead_source_ref"),
+        UniqueConstraint("telegram_chat_id", name="uq_sales_lead_telegram_chat"),
         Index("ix_sales_leads_status_score", "status", "score"),
         Index("ix_sales_leads_phone", "phone"),
         Index("ix_sales_leads_follow_up", "next_follow_up_at"),
@@ -2753,10 +2756,8 @@ class SalesLead(Base):
     facebook: Mapped[str | None] = mapped_column(String(300), nullable=True)
     website: Mapped[str | None] = mapped_column(String(300), nullable=True)
     email: Mapped[str | None] = mapped_column(String(320), nullable=True)
-    latitude: Mapped[Decimal | None] = mapped_column(Numeric(9, 6), nullable=True)
-    longitude: Mapped[Decimal | None] = mapped_column(Numeric(9, 6), nullable=True)
     source: Mapped[str] = mapped_column(String(40), default="manual")
-    source_ref: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    source_ref: Mapped[str | None] = mapped_column(String(300), nullable=True)
     score: Mapped[int] = mapped_column(Integer, default=0)
     score_reasons: Mapped[list] = mapped_column(JSONB, default=list)
     # new -> contacted -> replied -> demo -> won / lost, or do_not_contact.
@@ -2765,8 +2766,45 @@ class SalesLead(Base):
     contact_count: Mapped[int] = mapped_column(Integer, default=0)
     last_contacted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     next_follow_up_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # --- Telegram bot. Set only after the shop pressed Start itself.
+    telegram_chat_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    # active (the bot answers) | person (a teammate answers) | stopped
+    bot_state: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    bot_language: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    bot_awaiting_email: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    needs_person: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    came_from: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    last_shop_message_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # --- Mailing. No lead is emailed without a recorded yes.
+    email_consent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    email_consent_source: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    email_clicked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    contact_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("contacts.id", ondelete="SET NULL"), nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class LeadMessage(Base):
+    """One message between a shop and Chmaba in the Telegram bot."""
+
+    __tablename__ = "lead_messages"
+    __table_args__ = (Index("ix_lead_messages_lead_created", "lead_id", "created_at"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    lead_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("sales_leads.id", ondelete="CASCADE"))
+    author: Mapped[str] = mapped_column(String(10))  # shop | bot | team
+    body: Mapped[str] = mapped_column(Text)
+    author_user_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class TelegramUpdate(Base):
+    """Update ids already handled, because Telegram retries a slow delivery."""
+
+    __tablename__ = "telegram_updates"
+
+    update_id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
 
 
 class AgentAction(Base):

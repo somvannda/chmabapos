@@ -7784,6 +7784,26 @@ export interface paths {
         patch: operations["update_config_api_v1_admin_agents_config_patch"];
         trace?: never;
     };
+    "/api/v1/admin/agents/google-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update Google Key
+         * @description Store the Places API key, or remove it with an empty value. It is never returned.
+         */
+        put: operations["update_google_key_api_v1_admin_agents_google_key_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/agents/{agent}/run": {
         parameters: {
             query?: never;
@@ -7916,6 +7936,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/agents/leads/{lead_id}/google": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Google Details
+         * @description Ask Google for this shop's details now. Google does not allow storing them.
+         */
+        get: operations["read_google_details_api_v1_admin_agents_leads__lead_id__google_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/agents/leads/{lead_id}": {
         parameters: {
             query?: never;
@@ -7935,6 +7975,185 @@ export interface paths {
         head?: never;
         /** Update Lead */
         patch: operations["update_lead_api_v1_admin_agents_leads__lead_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/admin/agents/bot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Bot
+         * @description Connect, remove, or switch the sales bot. The token is never returned.
+         */
+        patch: operations["update_bot_api_v1_admin_agents_bot_patch"];
+        trace?: never;
+    };
+    "/api/v1/admin/agents/bot/chats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Bot Chats
+         * @description Shops that wrote to the bot. Those waiting for a person come first.
+         */
+        get: operations["list_bot_chats_api_v1_admin_agents_bot_chats_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/agents/leads/{lead_id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Lead Messages */
+        get: operations["list_lead_messages_api_v1_admin_agents_leads__lead_id__messages_get"];
+        put?: never;
+        /**
+         * Reply To Lead
+         * @description Answer a shop in the bot chat. The bot then leaves the chat to people.
+         */
+        post: operations["reply_to_lead_api_v1_admin_agents_leads__lead_id__messages_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/agents/leads/{lead_id}/bot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set Lead Bot State
+         * @description Give a chat back to the bot, or take it over.
+         */
+        post: operations["set_lead_bot_state_api_v1_admin_agents_leads__lead_id__bot_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/agents/email-series": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Series */
+        get: operations["read_series_api_v1_admin_agents_email_series_get"];
+        /**
+         * Update Series
+         * @description Save the series. Switching it on approves its emails for shops that said yes.
+         */
+        put: operations["update_series_api_v1_admin_agents_email_series_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/agents/email-series/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Series Step */
+        post: operations["preview_series_step_api_v1_admin_agents_email_series_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/webhooks/telegram/sales-bot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sales Bot Webhook
+         * @description Telegram updates for the sales bot, checked with the shared secret.
+         */
+        post: operations["sales_bot_webhook_api_v1_webhooks_telegram_sales_bot_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/sales-bot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Public Sales Bot
+         * @description The bot's public username for the website, or null while it is off.
+         */
+        get: operations["public_sales_bot_api_v1_public_sales_bot_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/support/telegram-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Merchant Telegram Link
+         * @description A short-lived link that connects this merchant's Telegram to support replies.
+         */
+        post: operations["merchant_telegram_link_api_v1_support_telegram_link_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/printing/qz/certificate": {
@@ -10682,6 +10901,11 @@ export interface components {
             enabled: boolean;
             /** Limit */
             limit: number;
+            /**
+             * Always
+             * @default false
+             */
+            always: boolean;
         };
         /** AgentSettingsUpdate */
         AgentSettingsUpdate: {
@@ -10689,6 +10913,8 @@ export interface components {
             enabled?: boolean | null;
             /** Limit */
             limit?: number | null;
+            /** Always */
+            always?: boolean | null;
         };
         /** AgentTeamConfigRead */
         AgentTeamConfigRead: {
@@ -10696,6 +10922,11 @@ export interface components {
             agents: {
                 [key: string]: components["schemas"]["AgentSettings"];
             };
+            /**
+             * Auto Reply
+             * @default false
+             */
+            auto_reply: boolean;
             /** Language */
             language: string;
             /** Areas */
@@ -10709,6 +10940,8 @@ export interface components {
             agents?: {
                 [key: string]: components["schemas"]["AgentSettingsUpdate"];
             } | null;
+            /** Auto Reply */
+            auto_reply?: boolean | null;
             /** Language */
             language?: ("km" | "en" | "both") | null;
             /** Areas */
@@ -10723,6 +10956,14 @@ export interface components {
             areas: components["schemas"]["AgentAreaRead"][];
             /** Ai Ready */
             ai_ready: boolean;
+            /** Google Ready */
+            google_ready: boolean;
+            bot: components["schemas"]["SalesBotRead"];
+            /**
+             * Bot Waiting
+             * @default 0
+             */
+            bot_waiting: number;
             /** Worker Enabled */
             worker_enabled: boolean;
             /** Pending */
@@ -13654,6 +13895,39 @@ export interface components {
              */
             is_new_user: boolean;
         };
+        /** GoogleKeyUpdate */
+        GoogleKeyUpdate: {
+            /** Key */
+            key: string;
+        };
+        /**
+         * GooglePlaceRead
+         * @description Live Google Maps details. Shown to a person, never stored.
+         */
+        GooglePlaceRead: {
+            /** Name */
+            name?: string | null;
+            /** Address */
+            address?: string | null;
+            /** Phone */
+            phone?: string | null;
+            /**
+             * Mobile
+             * @default false
+             */
+            mobile: boolean;
+            /** Website */
+            website?: string | null;
+            /** Facebook */
+            facebook?: string | null;
+            /** Maps Url */
+            maps_url?: string | null;
+            /**
+             * Closed
+             * @default false
+             */
+            closed: boolean;
+        };
         /** GoogleSignInRequest */
         GoogleSignInRequest: {
             /** Id Token */
@@ -14538,6 +14812,83 @@ export interface components {
             created_at: string;
             /** Dev Invitation Token */
             dev_invitation_token?: string | null;
+        };
+        /** LeadBotStateRequest */
+        LeadBotStateRequest: {
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "active" | "person";
+        };
+        /** LeadMessageRead */
+        LeadMessageRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Author */
+            author: string;
+            /** Body */
+            body: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** LeadMessageRequest */
+        LeadMessageRequest: {
+            /** Body */
+            body: string;
+        };
+        /** LeadSeries */
+        LeadSeries: {
+            /** Enabled */
+            enabled: boolean;
+            /** Steps */
+            steps: components["schemas"]["LeadSeriesStep"][];
+        };
+        /** LeadSeriesPreviewRead */
+        LeadSeriesPreviewRead: {
+            /** Subject */
+            subject: string;
+            /** Html */
+            html: string;
+        };
+        /** LeadSeriesRead */
+        LeadSeriesRead: {
+            /** Enabled */
+            enabled: boolean;
+            /** Steps */
+            steps: components["schemas"]["LeadSeriesStep"][];
+            /**
+             * Agreed
+             * @default 0
+             */
+            agreed: number;
+            /**
+             * Sent
+             * @default 0
+             */
+            sent: number;
+            /**
+             * Clicked
+             * @default 0
+             */
+            clicked: number;
+        };
+        /** LeadSeriesStep */
+        LeadSeriesStep: {
+            /** Id */
+            id: string;
+            /** Day */
+            day: number;
+            /** Subject */
+            subject: string;
+            /** Body */
+            body: string;
         };
         /** LoginRequest */
         LoginRequest: {
@@ -17232,6 +17583,11 @@ export interface components {
             /** Table Token */
             table_token?: string | null;
         };
+        /** PublicSalesBotRead */
+        PublicSalesBotRead: {
+            /** Username */
+            username?: string | null;
+        };
         /**
          * PublicStatsRead
          * @description Aggregate platform figures shown on the public marketing site.
@@ -18128,6 +18484,22 @@ export interface components {
             /** Permissions */
             permissions?: string[] | null;
         };
+        /** SalesBotRead */
+        SalesBotRead: {
+            /** Connected */
+            connected: boolean;
+            /** Enabled */
+            enabled: boolean;
+            /** Username */
+            username?: string | null;
+        };
+        /** SalesBotUpdate */
+        SalesBotUpdate: {
+            /** Token */
+            token?: string | null;
+            /** Enabled */
+            enabled?: boolean | null;
+        };
         /** SalesLeadCreateRequest */
         SalesLeadCreateRequest: {
             /** Name */
@@ -18204,12 +18576,33 @@ export interface components {
             website?: string | null;
             /** Email */
             email?: string | null;
-            /** Latitude */
-            latitude?: number | null;
-            /** Longitude */
-            longitude?: number | null;
             /** Source */
             source: string;
+            /**
+             * On Google
+             * @default false
+             */
+            on_google: boolean;
+            /**
+             * In Bot
+             * @default false
+             */
+            in_bot: boolean;
+            /** Bot State */
+            bot_state?: string | null;
+            /**
+             * Needs Person
+             * @default false
+             */
+            needs_person: boolean;
+            /** Came From */
+            came_from?: string | null;
+            /** Last Shop Message At */
+            last_shop_message_at?: string | null;
+            /** Email Consent At */
+            email_consent_at?: string | null;
+            /** Email Clicked At */
+            email_clicked_at?: string | null;
             /** Score */
             score: number;
             /** Score Reasons */
@@ -18254,6 +18647,8 @@ export interface components {
             notes?: string | null;
             /** Status */
             status?: ("new" | "contacted" | "replied" | "demo" | "won" | "lost" | "do_not_contact") | null;
+            /** Email Consent */
+            email_consent?: boolean | null;
         };
         /**
          * SampleProductsClearRead
@@ -20677,6 +21072,16 @@ export interface components {
             status: "open" | "pending" | "resolved" | "closed";
             /** Resolution Note */
             resolution_note?: string | null;
+        };
+        /** TelegramLinkRead */
+        TelegramLinkRead: {
+            /** Url */
+            url?: string | null;
+            /**
+             * Connected
+             * @default false
+             */
+            connected: boolean;
         };
         /** TelemetryBatchIn */
         TelemetryBatchIn: {
@@ -36491,6 +36896,37 @@ export interface operations {
             };
         };
     };
+    update_google_key_api_v1_admin_agents_google_key_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GoogleKeyUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     run_agent_api_v1_admin_agents__agent__run_post: {
         parameters: {
             query?: never;
@@ -36752,6 +37188,37 @@ export interface operations {
             };
         };
     };
+    read_google_details_api_v1_admin_agents_leads__lead_id__google_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lead_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GooglePlaceRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     delete_lead_api_v1_admin_agents_leads__lead_id__delete: {
         parameters: {
             query?: never;
@@ -36812,6 +37279,321 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_bot_api_v1_admin_agents_bot_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SalesBotUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesBotRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_bot_chats_api_v1_admin_agents_bot_chats_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesLeadRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_lead_messages_api_v1_admin_agents_leads__lead_id__messages_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lead_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadMessageRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reply_to_lead_api_v1_admin_agents_leads__lead_id__messages_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lead_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LeadMessageRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesLeadRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_lead_bot_state_api_v1_admin_agents_leads__lead_id__bot_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lead_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LeadBotStateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesLeadRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_series_api_v1_admin_agents_email_series_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadSeriesRead"];
+                };
+            };
+        };
+    };
+    update_series_api_v1_admin_agents_email_series_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LeadSeries"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadSeriesRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_series_step_api_v1_admin_agents_email_series_preview_post: {
+        parameters: {
+            query?: {
+                vertical?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LeadSeriesStep"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadSeriesPreviewRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sales_bot_webhook_api_v1_webhooks_telegram_sales_bot_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    public_sales_bot_api_v1_public_sales_bot_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicSalesBotRead"];
+                };
+            };
+        };
+    };
+    merchant_telegram_link_api_v1_support_telegram_link_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TelegramLinkRead"];
                 };
             };
         };

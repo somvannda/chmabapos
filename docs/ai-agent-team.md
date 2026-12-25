@@ -1,14 +1,15 @@
 # AI agent team
 
 Five agents that prepare growth and support work in **Admin → AI team**. They
-find and draft. A person approves. No agent can send a message to a merchant or
-a lead.
+find and draft. A person approves. Two things can answer by themselves, both off by
+default: support, for guide questions (see "Work 24/7"), and the Telegram bot,
+for shops that write to it. The approved email series also sends on its own.
 
 | Agent | What it does | Schedule when on |
 |---|---|---|
 | Activation | Drafts a message to merchants with no paid sale, or none for 14 days | Daily from 08:00 |
 | Support | Drafts a reply to chats waiting for a person | Every 15 minutes |
-| Lead finder | Finds shops on OpenStreetMap and scores them | Weekly |
+| Lead finder | Finds shops on Google Maps | Weekly |
 | Sales | Drafts first messages and follow-ups for the best leads | Daily from 08:00 |
 | Manager | Posts a daily summary to the internal Telegram group | Daily from 08:00 |
 
@@ -20,7 +21,30 @@ Times use `TELEGRAM_DIGEST_TIMEZONE`.
    sales use fixed Khmer and English templates, and support drafts are off.
 2. Open **AI team → Agents and settings**. Every agent starts off.
 3. Press **Run now** on Activation and read the drafts before switching it on.
-4. Run the lead finder, or use **Leads → Paste a list** for shops you know.
+4. Paste a Google Maps key, then run the lead finder. Or use **Leads → Paste a list** for shops you know.
+
+## Work 24/7
+
+Each agent except the manager has a **Work 24/7** switch.
+
+- **Support** then checks for new messages every few seconds, day and night.
+- **The others** work every hour instead of once a day or week. Their daily
+  limits stay the same.
+
+Without the next setting, support still only drafts. Turn on **Answer by itself
+when a help guide covers the question** to let it send. It answers as "Chmaba
+assistant", never as a teammate, and the chat stays in the waiting list. These
+always wait for a person:
+
+- no help guide matches, or the assistant says it is not sure
+- their plan, a charge, their account, passwords, security or a complaint
+- a photo or file
+- they asked for a person straight after an assistant answer
+- three automatic answers in a row, or a teammate already took the chat
+
+If a teammate is online, the agent gives them two minutes first. The cap is 200
+automatic answers a day. **History** marks each one "Answered by itself". The
+word filter cannot catch every sensitive question, so read History daily at first.
 
 ## What approval does
 
@@ -47,17 +71,75 @@ Times use `TELEGRAM_DIGEST_TIMEZONE`.
 
 ## Lead data
 
-Leads come from OpenStreetMap: shops' own public business details, under the
-ODbL. The page shows the required credit. `LEAD_SEARCH_URL` defaults to the
-Private.coffee Overpass server, which allows commercial use. Do not point it at
-`overpass-api.de`, which does not. Map coverage of phone numbers varies, so expect
-to add shops from visits and Facebook too.
+Leads come from Google's Places API (New). Google lets an app keep a place ID,
+but not copy the shop's name, phone or address. So:
+
+- The lead finder asks for IDs only. Google lists that search as free.
+- **Show shop details** reads the name, phone and links live. They are never
+  saved or sent to the AI, so sales drafts for these shops have no name in them.
+  Each press is one Place Details call, which has a monthly free allowance.
+- After talking to a shop, type in the name and number the owner gave you.
+
+Do not collect listings by opening Google Maps in a script. That breaks Google's
+terms. Set a daily quota on the key in Google Cloud to cap the cost. Only a super
+admin can change the key.
+
+## Telegram sales bot
+
+Telegram does not let a bot write first. A shop presses **Start** on your link or
+QR code, and from then on the bot can answer and follow up.
+
+Set it up:
+
+1. In @BotFather, create a **new** bot. Do not reuse the alerts bot.
+2. On the live server, open **AI team → Agents and settings → Telegram sales
+   bot**, paste the token and press **Connect**. Only a super admin can do this.
+   Telegram needs a public https address, so this does not work locally.
+3. Switch it on, then use the links and QR codes on your website, Facebook and
+   printed cards. Each has its own code, so **Bot chats** shows where a shop came
+   from. The contact page shows a Telegram button by itself.
+
+What it does:
+
+- Answers in Khmer or English from plan data and fixed product facts. A reply
+  with a price that is not on the plans, a percentage or a foreign link is
+  dropped, and a person takes over.
+- Hands over when a shop asks for a person, a demo, a visit or a discount, when
+  it complains, sends a photo or voice message, or when the AI is not available.
+  The operations group gets one alert. The bot then stays quiet until you press
+  **Give back to the bot**, or the shop writes again after a day of silence.
+- Joins a chat to a shop you already have, by invite link or shared phone number.
+- **Stop** ends messages and emails. Only **Start** brings the bot back.
+
+Follow-ups are still drafts. Approving one for a shop in the bot sends it at
+once. If the shop wrote again in the meantime, the draft expires.
+
+Merchants can press **Get replies on Telegram** in their support chat. They then
+also receive support replies and approved activation messages there.
+
+## Emails to shops that agreed
+
+A lead enters Mailing only after a recorded yes: it typed its email in the bot
+after being asked, or you ticked **The shop agreed to get emails** after talking
+to it. It becomes a contact in a "Leads: …" category.
+
+The three-email series is off until you switch it on in **Agents and settings**,
+and it uses the Mailing send window. It stops when the shop signs up with that
+email, talks to your team, reaches Demo booked, Won or Lost, or opts out. A click
+raises the lead's score and lets the sales agent follow up. Clicks need Resend's
+webhook. Email replies are not read, so set the lead's status yourself.
+
+An unsubscribe ends bot follow-ups too, and the bot cannot undo it. Activation
+messages wait three days after an onboarding email.
 
 ## Where the code lives
 
 - `app/services/agent_team.py`: agents, schedule, limits, approval
-- `app/services/sales_leads.py`: map search, scoring, import
+- `app/services/sales_leads.py`: Google search, scoring, import
+- `app/services/sales_bot.py`: Telegram bot
+- `app/services/lead_mailing.py`: consent, email series, clicks
 - `app/api/agents.py`: endpoints under `/admin/agents`
-- `apps/admin/src/components/AgentTeam.jsx`: the page
-- Tables: `agent_actions`, `agent_runs`, `sales_leads`
+- `apps/admin/src/components/AgentTeam.jsx`, `AgentTeamBot.jsx`: the page
+- Tables: `agent_actions`, `agent_runs`, `sales_leads`, `lead_messages`,
+  `telegram_updates`
 - `AGENT_TEAM_WORKER_ENABLED=false` stops all schedules

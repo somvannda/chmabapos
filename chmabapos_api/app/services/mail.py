@@ -116,6 +116,7 @@ SOURCE_PURPOSES: dict[str, str] = {
     "shopper_signin": "security",
     "manual": "marketing",
     "drip": "onboarding",
+    "lead_series": "marketing",
 }
 
 

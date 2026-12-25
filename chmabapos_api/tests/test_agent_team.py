@@ -31,7 +31,7 @@ async def _clean_agent_tables():
             await db.execute(text("DELETE FROM agent_actions"))
             await db.execute(text("DELETE FROM agent_runs"))
             await db.execute(text("DELETE FROM sales_leads"))
-            await db.execute(text("DELETE FROM platform_settings WHERE key = 'agent_team_config'"))
+            await db.execute(text("DELETE FROM platform_settings WHERE key IN ('agent_team_config', 'google_places_api_key')"))
             await db.commit()
 
     await wipe()
@@ -322,52 +322,236 @@ async def test_daily_limit_and_unread_pile_pause_the_agent(monkeypatch) -> None:
     assert len(calls) == 2, "a paused agent must not spend AI calls"
 
 
-OSM = {
-    "elements": [
-        {"type": "node", "id": 1, "lat": 11.55, "lon": 104.92, "tags": {"shop": "mobile_phone", "name": "Dara Phone", "phone": "+855 12 999 111; 023 111 222", "contact:facebook": "daraphone"}},
-        {"type": "way", "id": 2, "center": {"lat": 11.56, "lon": 104.9}, "tags": {"amenity": "cafe", "name": "Big Chain", "brand": "Big Chain", "phone": "012999112"}},
-        {"type": "node", "id": 3, "lat": 11.5, "lon": 104.9, "tags": {"amenity": "cafe", "name": "No Contact Cafe"}},
-        {"type": "node", "id": 4, "lat": 11.5, "lon": 104.9, "tags": {"amenity": "bank", "name": "A Bank", "phone": "012999113"}},
-        {"type": "node", "id": 5, "lat": 11.5, "lon": 104.9, "tags": {"shop": "convenience", "name": "Bad Link", "website": "javascript:alert(1)", "phone": "023 888 999"}},
-    ]
-}
+class FakeGoogle:
+    """Stands in for places.googleapis.com and records what was asked."""
+
+    def __init__(self, monkeypatch, per_search: int = 8) -> None:
+        self.calls: list[tuple] = []
+
+        async def google(method, path, key, fields, body=None):
+            self.calls.append((method, path, fields, dict(body or {})))
+            if method == "GET":
+                return {
+                    "displayName": {"text": "Secret Listing Name"}, "formattedAddress": "Street 1",
+                    "internationalPhoneNumber": "+855 12 999 111", "websiteUri": "https://www.facebook.com/dara",
+                    "googleMapsUri": "https://maps.google.com/?cid=1", "businessStatus": "OPERATIONAL",
+                }
+            query = body["textQuery"]
+            if body.get("pageToken"):
+                return {"places": [{"id": f"{query}-page2"}]}
+            return {"places": [{"id": f"{query}-{index}"} for index in range(per_search)], "nextPageToken": "more"}
+
+        monkeypatch.setattr(sales_leads, "_google", google)
 
 
-def test_map_results_become_scored_leads() -> None:
-    leads = {lead.name: lead for lead in sales_leads.parse_elements(OSM, area="phnom_penh")}
-    assert set(leads) == {"Dara Phone", "Big Chain", "No Contact Cafe", "Bad Link"}
-    assert leads["Dara Phone"].phone == "+85512999111"
-    assert leads["Dara Phone"].facebook == "https://www.facebook.com/daraphone"
-    assert leads["Dara Phone"].score > leads["Big Chain"].score
-    assert leads["Bad Link"].website is None
-    assert sales_leads.best_channel(leads["Bad Link"]) == "phone"
-    assert sales_leads.best_channel(leads["No Contact Cafe"]) == "visit"
+async def set_google_key() -> None:
+    async with SessionLocal() as db:
+        await sales_leads.save_google_key(db, "test-key")
+        await db.commit()
 
 
 @pytest.mark.asyncio
-async def test_lead_finder_adds_each_shop_once_and_never_a_refused_one(monkeypatch) -> None:
-    async def search_area(area, verticals):
-        return sales_leads.parse_elements(OSM, area=area)
-
-    monkeypatch.setattr(sales_leads, "search_area", search_area)
+async def test_lead_finder_keeps_only_place_ids_and_adds_each_once(monkeypatch) -> None:
+    google = FakeGoogle(monkeypatch)
+    missing = await run("leads")
+    assert missing.status == "failed" and "Google Maps key" in missing.summary
+    await set_google_key()
+    assert (await run("leads")).stats["added"] == 40
+    assert all(fields == "places.id,nextPageToken" for _, _, fields, _ in google.calls), "asking for more costs money and cannot be stored"
     async with SessionLocal() as db:
-        refused = await sales_leads.create_lead(db, {"name": "Dara (said no)", "phone": "012 999 111"})
-        refused.status = "do_not_contact"
+        rows = (await db.execute(select(SalesLead))).scalars().all()
+        assert {row.vertical for row in rows} == {"electronics", "coffee", "restaurant", "mart", "shop"}
+        assert all(row.phone is None and row.address is None and sales_leads.known_name(row) is None for row in rows)
+        assert len({row.source_ref for row in rows}) == 40
+    assert "limit" in (await run("leads")).summary, "one day's limit holds however often it runs"
+    async with SessionLocal() as db:
+        await db.execute(text("UPDATE sales_leads SET created_at = now() - interval '2 days'"))
         await db.commit()
-    first = await run("leads")
-    assert first.status == "ok" and first.stats["added"] == 2
-    assert (await run("leads")).stats["added"] == 0
+    await run("leads")
     async with SessionLocal() as db:
-        names = set((await db.execute(select(SalesLead.name))).scalars())
-    assert names == {"Dara (said no)", "Big Chain", "Bad Link"}
+        refs = list((await db.execute(select(SalesLead.source_ref))).scalars())
+    assert len(refs) == len(set(refs)) == 80
+
+
+@pytest.mark.asyncio
+async def test_google_details_are_shown_live_and_never_saved_or_sent_to_ai(client, monkeypatch) -> None:
+    FakeGoogle(monkeypatch)
+    calls = fake_ai(monkeypatch, "Hello from Chmaba.")
+    await set_google_key()
+    async with SessionLocal() as db:
+        await agent_team.save_config(db, {"agents": {"leads": {"limit": 1}}})
+        await db.commit()
+    await run("leads")
+    async with client:
+        admin, headers, workspace = await create_workspace(client, "AgentGoogle")
+        try:
+            await promote_to_admin(admin)
+            assert (await client.put(f"{BASE}/google-key", headers=headers, json={"key": "x"})).status_code == 403, "super admin only"
+            [lead] = (await client.get(f"{BASE}/leads", headers=headers)).json()["items"]
+            assert lead["on_google"] is True
+            details = await client.get(f"{BASE}/leads/{lead['id']}/google", headers=headers)
+            assert details.json()["name"] == "Secret Listing Name" and details.json()["phone"] == "+85512999111"
+            assert details.headers["cache-control"] == "no-store"
+            await run("sales")
+            assert "Secret Listing" not in json.dumps(calls)
+            async with SessionLocal() as db:
+                stored = await db.scalar(text("SELECT string_agg(l::text, ' ') FROM sales_leads l"))
+                stored += await db.scalar(text("SELECT string_agg(a::text, ' ') FROM agent_actions a"))
+            assert "Secret Listing" not in stored and "999111" not in stored
+            assert "test-key" not in (await client.get(BASE, headers=headers)).text
+        finally:
+            await cleanup(admin, workspace["company"]["id"])
+
+
+async def open_waiting_chat(client, headers, question: str) -> str:
+    chat = (await client.post("/api/v1/support/chat/conversations", headers=headers, json={"body": "Hello"})).json()["id"]
+    await client.post(f"/api/v1/support/chat/conversations/{chat}/handoff", headers=headers, json={})
+    await say(client, headers, chat, question)
+    return chat
+
+
+async def say(client, headers, chat: str, message: str) -> None:
+    sent = await client.post(f"/api/v1/support/chat/conversations/{chat}/messages", headers=headers, json={"body": message})
+    assert sent.status_code == 201, sent.text
+
+
+async def set_support(**values) -> None:
+    async with SessionLocal() as db:
+        await agent_team.save_config(db, {"auto_reply": values.pop("auto_reply", False), "agents": {"support": {"enabled": True, **values}}})
+        await db.commit()
+
+
+def fake_answer(monkeypatch, *, matched: bool = True, body: str = "Open Orders, choose the order, then Refund.") -> list:
+    calls = []
+
+    async def suggest_reply(db, conversation):
+        calls.append(conversation.id)
+        return {"body": body, "matched": matched, "guide_ids": ["refund"], "provider": "fake", "model": "fake"}
+
+    monkeypatch.setattr(agent_team.support_chat_service, "suggest_reply", suggest_reply)
+    return calls
+
+
+async def assistant_messages(chat: str) -> int:
+    async with SessionLocal() as db:
+        return await db.scalar(
+            select(func.count(SupportChatMessage.id)).where(SupportChatMessage.conversation_id == uuid.UUID(chat), SupportChatMessage.author_type == "assistant")
+        )
+
+
+@pytest.mark.asyncio
+async def test_always_on_support_answers_at_night_then_hands_over(client, monkeypatch) -> None:
+    calls = fake_answer(monkeypatch)
+    async with client:
+        email, headers, workspace = await create_workspace(client, "AgentNight")
+        try:
+            await set_support(always=True, auto_reply=True)
+            assert "support" not in await agent_team.run_due_agents(), "idle when nobody is waiting"
+            chat = await open_waiting_chat(client, headers, "How do I refund an order?")
+            for count in range(1, agent_team.MAX_AUTO_REPLIES_IN_A_ROW + 1):
+                assert "support" in await agent_team.run_due_agents()
+                assert await assistant_messages(chat) == count
+                assert "support" not in await agent_team.run_due_agents(), "one answer per message"
+                await say(client, headers, chat, f"And how about step {count}?")
+            assert len(calls) == agent_team.MAX_AUTO_REPLIES_IN_A_ROW
+            await agent_team.run_due_agents()
+            assert await assistant_messages(chat) == agent_team.MAX_AUTO_REPLIES_IN_A_ROW
+            [draft] = await drafts(conversation_id=uuid.UUID(chat), status="pending")
+            assert draft.reason.startswith("Needs you")
+            assert await agent_messages(workspace["company"]["id"]) == 0, "never poses as a teammate"
+        finally:
+            await cleanup(email, workspace["company"]["id"])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("question", "matched", "body"),
+    [
+        ("I was charged twice for my plan", True, "Open Billing."),
+        ("ខ្ញុំភ្លេចពាក្យសម្ងាត់", True, "Open Settings."),
+        ("Can it fly a drone?", False, "Something"),
+        ("How do I refund?", True, "I am not sure, please contact support."),
+    ],
+)
+async def test_risky_or_unclear_questions_wait_for_a_person(client, monkeypatch, question, matched, body) -> None:
+    fake_answer(monkeypatch, matched=matched, body=body)
+    async with client:
+        email, headers, workspace = await create_workspace(client, "AgentRisk")
+        try:
+            await set_support(always=True, auto_reply=True)
+            chat = await open_waiting_chat(client, headers, question)
+            await agent_team.run_due_agents()
+            assert await assistant_messages(chat) == 0
+            assert len(await drafts(conversation_id=uuid.UUID(chat), status="pending")) == 1
+        finally:
+            await cleanup(email, workspace["company"]["id"])
+
+
+@pytest.mark.asyncio
+async def test_auto_answer_is_dropped_when_the_merchant_writes_again_meanwhile(client, monkeypatch) -> None:
+    async with client:
+        email, headers, workspace = await create_workspace(client, "AgentRace")
+        try:
+            chat = await open_waiting_chat(client, headers, "How do I refund?")
+
+            async def slow_reply(db, conversation):
+                await say(client, headers, chat, "Wait, I mean an exchange")
+                return {"body": "Open Orders.", "matched": True, "guide_ids": []}
+
+            monkeypatch.setattr(agent_team.support_chat_service, "suggest_reply", slow_reply)
+            await set_support(auto_reply=True)
+            await run("support")
+            assert await assistant_messages(chat) == 0
+        finally:
+            await cleanup(email, workspace["company"]["id"])
+
+
+@pytest.mark.asyncio
+async def test_online_teammate_gets_the_first_chance(client, monkeypatch) -> None:
+    fake_answer(monkeypatch)
+    async with client:
+        email, headers, workspace = await create_workspace(client, "AgentOnline")
+        try:
+            await set_support(always=True, auto_reply=True)
+            chat = await open_waiting_chat(client, headers, "How do I refund?")
+            agent_team.support_chat_service.mark_admin_present(uuid.uuid4())
+            assert "support" not in await agent_team.run_due_agents()
+            agent_team.support_chat_service.reset_presence()
+            assert "support" in await agent_team.run_due_agents()
+            assert await assistant_messages(chat) == 1
+        finally:
+            agent_team.support_chat_service.reset_presence()
+            await cleanup(email, workspace["company"]["id"])
+
+
+@pytest.mark.asyncio
+async def test_broken_ai_does_not_loop(client, monkeypatch) -> None:
+    calls = []
+
+    async def broken(db, conversation):
+        calls.append(1)
+        raise ai_service.AIError("down")
+
+    monkeypatch.setattr(agent_team.support_chat_service, "suggest_reply", broken)
+    async with client:
+        email, headers, workspace = await create_workspace(client, "AgentDown")
+        try:
+            await set_support(always=True, auto_reply=True)
+            await open_waiting_chat(client, headers, "How do I refund?")
+            for _ in range(5):
+                await agent_team.run_due_agents()
+            assert len(calls) == 1
+        finally:
+            await cleanup(email, workspace["company"]["id"])
 
 
 @pytest.mark.asyncio
 async def test_failed_search_is_reported_not_hidden(monkeypatch) -> None:
-    async def search_area(area, verticals):
+    async def google(*args, **kwargs):
         raise sales_leads.LeadSearchError("The map search failed")
 
-    monkeypatch.setattr(sales_leads, "search_area", search_area)
+    monkeypatch.setattr(sales_leads, "_google", google)
+    await set_google_key()
     result = await run("leads")
     assert result.status == "failed" and "map search failed" in result.summary
 
@@ -394,9 +578,9 @@ async def test_config_run_and_brief_through_the_api(client) -> None:
         admin, headers, workspace = await create_workspace(client, "AgentConfig")
         try:
             await promote_to_admin(admin)
-            config = await client.patch(f"{BASE}/config", headers=headers, json={"agents": {"manager": {"enabled": True}}, "language": "km", "areas": ["siem_reap", "nowhere"]})
+            config = await client.patch(f"{BASE}/config", headers=headers, json={"agents": {"manager": {"enabled": True, "always": True}}, "language": "km", "areas": ["siem_reap", "nowhere"]})
             assert config.status_code == 200, config.text
-            assert config.json()["agents"]["manager"] == {"enabled": True, "limit": 1}
+            assert config.json()["agents"]["manager"] == {"enabled": True, "limit": 1, "always": False}
             assert config.json()["areas"] == ["siem_reap"] and config.json()["agents"]["sales"]["enabled"] is False
             assert (await client.post(f"{BASE}/manager/run", headers=headers)).status_code == 202
             team = (await client.get(BASE, headers=headers)).json()
@@ -409,6 +593,8 @@ async def test_config_run_and_brief_through_the_api(client) -> None:
 def test_schedule() -> None:
     morning = datetime(2026, 12, 25, 1, 30, tzinfo=timezone.utc)  # 08:30 in Phnom Penh
     night = datetime(2026, 12, 24, 20, tzinfo=timezone.utc)  # 03:00
+    assert agent_team.is_due("sales", None, night, always=True)
+    assert not agent_team.is_due("sales", night - timedelta(minutes=30), night, always=True)
     assert agent_team.is_due("support", None, night) and not agent_team.is_due("manager", None, night)
     assert agent_team.is_due("manager", morning - timedelta(days=1), morning)
     assert not agent_team.is_due("manager", morning - timedelta(minutes=20), morning)

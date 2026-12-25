@@ -8,11 +8,15 @@ sales         Drafts a first message or a follow-up for the best leads.
 manager       Counts what happened and what is waiting, once a day.
 ============  ==============================================================
 
-The rule that shapes everything here: **agents never send anything.** They
+The rule that shapes everything here: **agents do not send.** They
 insert ``AgentAction`` rows with status ``pending``. A platform admin approves
 each one. A merchant message is then sent through the normal support chat. A
 lead message becomes ``ready`` and the admin sends it by hand, because neither
 Telegram nor Facebook lets a bot write first to someone who never wrote to it.
+
+There is one exception, off by default: with ``auto_reply`` on, the support agent
+answers a waiting merchant itself, as the labelled assistant, when a help guide
+covers the question (see ``why_not_automatic``). Everything else stays a draft.
 
 Before a merchant message goes out, the facts it was written from are read
 again (``guard``). If the merchant has moved on, the draft expires instead.
@@ -26,7 +30,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import and_, func, or_, select, text
+from sqlalchemy import and_, delete, func, or_, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -36,6 +40,7 @@ from app.models import (
     AgentAction,
     AgentRun,
     Company,
+    EmailSuppression,
     Plan,
     PlatformActivity,
     PlatformSetting,
@@ -47,6 +52,7 @@ from app.models import (
 )
 from app.services import ai as ai_service
 from app.services import sales_leads as leads_service
+from app.services import lead_mailing, sales_bot
 from app.services import support as support_service
 from app.services import support_chat as support_chat_service
 from app.services import support_outreach as outreach_service
@@ -68,20 +74,29 @@ DRAFT_LIFETIME = timedelta(days=7)
 MERCHANT_COOLDOWN = timedelta(days=14)
 MAX_MERCHANT_MESSAGES = 3
 QUIET_AFTER_CHAT = timedelta(days=7)
+QUIET_AFTER_EMAIL = timedelta(days=3)
 DORMANT_AFTER = timedelta(days=14)
 FOLLOW_UP_AFTER = timedelta(days=4)
 MAX_LEAD_MESSAGES = 3
 STUCK_RUN_AFTER = timedelta(minutes=30)
+KEEP_RUNS = timedelta(days=30)
+
+# Automatic support answers.
+MAX_AUTO_REPLIES_A_DAY = 200
+MAX_AUTO_REPLIES_IN_A_ROW = 3
+TEAM_HEAD_START = timedelta(minutes=2)
+IDLE_RETRY = timedelta(minutes=5)
 
 DEFAULT_CONFIG: dict[str, Any] = {
     # Everything starts off, so a deploy alone never spends money or searches.
     "agents": {
-        "support": {"enabled": False, "limit": 20},
-        "activation": {"enabled": False, "limit": 10},
-        "leads": {"enabled": False, "limit": 40},
-        "sales": {"enabled": False, "limit": 10},
-        "manager": {"enabled": False, "limit": 1},
+        "support": {"enabled": False, "limit": 20, "always": False},
+        "activation": {"enabled": False, "limit": 10, "always": False},
+        "leads": {"enabled": False, "limit": 40, "always": False},
+        "sales": {"enabled": False, "limit": 10, "always": False},
+        "manager": {"enabled": False, "limit": 1, "always": False},
     },
+    "auto_reply": False,
     "language": "both",
     "areas": ["phnom_penh"],
     "verticals": ["electronics", "coffee", "restaurant", "mart", "shop"],
@@ -113,6 +128,8 @@ def normalize_config(raw: Any) -> dict[str, Any]:
         agents[agent] = {
             "enabled": bool(row.get("enabled", defaults["enabled"])),
             "limit": max(1, min(limit, LIMIT_MAX[agent])),
+            # The manager's summary is daily by nature; hourly would be noise.
+            "always": bool(row.get("always", False)) and agent != "manager",
         }
     language = raw.get("language")
 
@@ -124,6 +141,7 @@ def normalize_config(raw: Any) -> dict[str, Any]:
 
     return {
         "agents": agents,
+        "auto_reply": bool(raw.get("auto_reply", False)),
         "language": language if language in LANGUAGES else DEFAULT_CONFIG["language"],
         "areas": known("areas", leads_service.AREAS),
         "verticals": known("verticals", DEFAULT_CONFIG["verticals"]),
@@ -145,7 +163,7 @@ async def save_config(db: AsyncSession, changes: dict[str, Any]) -> dict[str, An
     for agent, values in (changes.get("agents") or {}).items():
         if agent in current["agents"]:
             current["agents"][agent].update({key: value for key, value in values.items() if value is not None})
-    for key in ("language", "areas", "verticals"):
+    for key in ("auto_reply", "language", "areas", "verticals"):
         if changes.get(key) is not None:
             current[key] = changes[key]
     config = normalize_config(current)
@@ -179,12 +197,18 @@ async def _room(db: AsyncSession, agent: str, limit: int) -> int:
     looks at stops growing (and stops costing AI calls).
     """
     start, _ = day_window()
-    today = await db.scalar(select(func.count(AgentAction.id)).where(AgentAction.agent == agent, AgentAction.created_at >= start)) or 0
+    today = await db.scalar(
+        select(func.count(AgentAction.id)).where(
+            AgentAction.agent == agent, AgentAction.created_at >= start, AgentAction.kind != "support_auto_reply"
+        )
+    ) or 0
     waiting = await db.scalar(select(func.count(AgentAction.id)).where(AgentAction.agent == agent, AgentAction.status == "pending")) or 0
     return max(0, limit - max(today, waiting))
 
 
 async def expire_old_drafts(db: AsyncSession) -> int:
+    """Close week-old drafts and drop month-old run history."""
+    await db.execute(delete(AgentRun).where(AgentRun.started_at < utcnow() - KEEP_RUNS))
     rows = (
         await db.execute(
             select(AgentAction).where(AgentAction.status == "pending", AgentAction.created_at < utcnow() - DRAFT_LIFETIME)
@@ -248,25 +272,29 @@ BENEFITS["general"] = BENEFITS["shop"]
 
 def lead_template(lead: SalesLead, language: str, *, follow_up: bool) -> str:
     """The message used when the AI is off or its draft breaks a rule."""
+    # A Google Maps lead has no stored name until a person adds it.
+    name = leads_service.known_name(lead)
+    greet_km = f"សួស្តី {name}!" if name else "សួស្តី!"
+    greet_en = f"Hello {name}," if name else "Hello,"
     benefit_en, benefit_km = BENEFITS.get(lead.vertical, BENEFITS["general"])
     if follow_up:
         khmer = (
-            f"សួស្តី {lead.name}! ខ្ញុំមកពី Chmaba។ ខ្ញុំសូមសួរតាមដានសារមុនរបស់ខ្ញុំ។ "
+            f"{greet_km} ខ្ញុំមកពី Chmaba។ ខ្ញុំសូមសួរតាមដានសារមុនរបស់ខ្ញុំ។ "
             "បើលោកអ្នកចង់សាកល្បង ខ្ញុំអាចជួយបញ្ចូលទំនិញដំបូងជូនដោយឥតគិតថ្លៃ។ "
             "តើថ្ងៃណាងាយស្រួលសម្រាប់លោកអ្នក? បើមិនចាប់អារម្មណ៍ទេ សូមប្រាប់មក យើងនឹងមិនផ្ញើសារទៀតទេ។"
         )
         english = (
-            f"Hello {lead.name}, this is Chmaba again, following up on my last message. If you would like to try it, I can help you add "
+            f"{greet_en} this is Chmaba again, following up on my last message. If you would like to try it, I can help you add "
             "your first products for free. Which day suits you? If you are not interested, just tell me and we will not message again."
         )
     else:
         khmer = (
-            f"សួស្តី {lead.name}! ខ្ញុំមកពី Chmaba ដែលជាប្រព័ន្ធលក់ (POS) សម្រាប់ហាងនៅកម្ពុជា។ {benefit_km} "
+            f"{greet_km} ខ្ញុំមកពី Chmaba ដែលជាប្រព័ន្ធលក់ (POS) សម្រាប់ហាងនៅកម្ពុជា។ {benefit_km} "
             "លោកអ្នកអាចចាប់ផ្តើមដោយឥតគិតថ្លៃ ហើយខ្ញុំអាចជួយរៀបចំជូនក្នុងរយៈពេលប្រហែល ១៥ នាទី។ "
             "តើលោកអ្នកចង់សាកល្បងទេ? https://chmaba.com\n\nបើមិនចាប់អារម្មណ៍ទេ សូមប្រាប់មក យើងនឹងមិនផ្ញើសារទៀតទេ។"
         )
         english = (
-            f"Hello {lead.name}, I am from Chmaba, a point-of-sale system for shops in Cambodia. {benefit_en} You can start for free, and "
+            f"{greet_en} I am from Chmaba, a point-of-sale system for shops in Cambodia. {benefit_en} You can start for free, and "
             "I can help you set it up in about 15 minutes. Would you like to try it? https://chmaba.com\n\n"
             "If you are not interested, just tell me and we will not message again."
         )
@@ -373,6 +401,16 @@ async def _recently_messaged(db: AsyncSession, company_id: UUID) -> bool:
         return True
     if sum(row.status == "sent" for row in actions) >= MAX_MERCHANT_MESSAGES:
         return True
+    # The onboarding emails cover the same ground; do not send both at once.
+    emailed = await db.scalar(
+        text(
+            "SELECT 1 FROM email_sends e JOIN memberships m ON m.user_id = e.user_id "
+            "WHERE m.company_id = :company AND m.role = 'owner' AND e.source = 'drip' AND e.created_at > :since LIMIT 1"
+        ),
+        {"company": company_id, "since": now - QUIET_AFTER_EMAIL},
+    )
+    if emailed:
+        return True
     last_chat = await db.scalar(
         select(func.max(SupportChatConversation.last_message_at)).where(SupportChatConversation.company_id == company_id)
     )
@@ -449,8 +487,26 @@ async def _last_seq(db: AsyncSession, conversation_id: UUID) -> int:
     )
 
 
-async def run_support(db: AsyncSession, config: dict[str, Any]) -> dict[str, Any]:
-    waiting = (
+# Questions a person should answer even when a guide seems to match: money paid
+# to Chmaba, account removal, security, and complaints.
+_NEEDS_PERSON = re.compile(
+    r"\b(my (plan|subscription|account)|charged|overcharged|money back|cancel|delete my|password|hack\w*|stolen|scam|lawyer|legal|police|angry|terrible)\b"
+    r"|ពាក្យសម្ងាត់|លុបគណនី|បោក|ប្តឹង|សងលុយ|សងប្រាក់|ខឹង|លួច",
+    re.IGNORECASE,
+)
+
+
+# The model saying it does not know. That is not an answer to send unseen.
+_UNSURE = re.compile(r"not sure|contact(ing)? support|don't know|do not know|cannot find|មិនប្រាកដ|ទាក់ទងផ្នែកជំនួយ", re.IGNORECASE)
+
+
+async def support_queue(db: AsyncSession, config: dict[str, Any]) -> list[tuple[SupportChatConversation, int]]:
+    """Chats that need work now, with the message number each was read at.
+
+    A chat whose latest message was already drafted, answered or dismissed is
+    left out, so an always-on agent does nothing until someone writes.
+    """
+    rows = (
         await db.execute(
             select(SupportChatConversation)
             .where(
@@ -471,24 +527,117 @@ async def run_support(db: AsyncSession, config: dict[str, Any]) -> dict[str, Any
             .limit(100)
         )
     ).scalars().all()
-    drafted = gaps = 0
-    problem = None
-    limit = config["agents"]["support"]["limit"]
-    for conversation in waiting:
+    team_online = config["auto_reply"] and support_chat_service.support_online()
+    queue = []
+    for conversation in rows:
+        if team_online and conversation.last_message_at and conversation.last_message_at > utcnow() - TEAM_HEAD_START:
+            continue  # a teammate is there; give them the first chance
         seq = await _last_seq(db, conversation.id)
+        handled = await db.scalar(
+            select(AgentAction.id)
+            .where(AgentAction.conversation_id == conversation.id, AgentAction.agent == "support", AgentAction.guard["last_seq"].as_integer() == seq)
+            .limit(1)
+        )
+        if handled is None:
+            queue.append((conversation, seq))
+    return queue
+
+
+async def why_not_automatic(db: AsyncSession, conversation: SupportChatConversation, *, matched: bool) -> str | None:
+    """The reason a person must answer, or ``None`` when the assistant may."""
+    if conversation.status != "waiting":
+        return "A teammate is handling this chat."
+    recent = (
+        await db.execute(
+            select(SupportChatMessage).where(SupportChatMessage.conversation_id == conversation.id).order_by(SupportChatMessage.seq.desc()).limit(20)
+        )
+    ).scalars().all()
+    if not recent or recent[0].author_type != "merchant":
+        return "They asked for a person after the assistant answered."
+    if recent[0].kind != "text" or not recent[0].body or recent[0].deleted_at is not None:
+        return "They sent a file or photo."
+    if _NEEDS_PERSON.search(recent[0].body):
+        return "This is about their account, money, security or a complaint."
+    if not matched:
+        return "No help guide covers this question. Check the answer carefully, and consider adding a guide."
+    in_a_row = 0
+    for message in recent:
+        if message.author_type == "agent":
+            break
+        in_a_row += message.author_type == "assistant" and conversation.handoff_requested_at is not None and message.created_at >= conversation.handoff_requested_at
+    if in_a_row >= MAX_AUTO_REPLIES_IN_A_ROW:
+        return f"The assistant already answered {in_a_row} times in a row."
+    start, _ = day_window()
+    today = await db.scalar(
+        select(func.count(AgentAction.id)).where(AgentAction.kind == "support_auto_reply", AgentAction.created_at >= start)
+    ) or 0
+    if today >= MAX_AUTO_REPLIES_A_DAY:
+        return "Today's limit for automatic answers is used."
+    return None
+
+
+async def _answer_automatically(db: AsyncSession, conversation_id: UUID, seq: int, result: dict[str, Any], company_name: str) -> bool:
+    """Post the answer as the assistant, unless the chat moved while it was written."""
+    conversation = (
+        await db.execute(
+            select(SupportChatConversation)
+            .where(SupportChatConversation.id == conversation_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one_or_none()
+    if conversation is None or conversation.status != "waiting" or await _last_seq(db, conversation_id) != seq:
+        await db.rollback()
+        return False
+    preview = conversation.last_message_preview
+    # Posted as the assistant, never as a teammate. The chat stays in the
+    # waiting list, so a person still sees it.
+    await support_chat_service.append_message(
+        db, conversation, author_type="assistant", body=result["body"], guide_ids=result.get("guide_ids")
+    )
+    conversation.merchant_unread_count = (conversation.merchant_unread_count or 0) + 1
+    await support_chat_service.notify_merchant_of_agent_reply(db, conversation, result["body"])
+    await support_chat_service.email_merchant_of_reply(db, conversation, result["body"])
+    now = utcnow()
+    db.add(
+        AgentAction(
+            agent="support",
+            kind="support_auto_reply",
+            status="sent",
+            channel="support_chat",
+            title=f"{conversation.reference} · {conversation.subject or 'Support chat'}"[:200],
+            body=result["body"],
+            reason="A help guide covers this question, so the assistant answered by itself.",
+            evidence=[f"{company_name} · last message: {preview or '(no text)'}"],
+            # The answer is now the newest message, so the chat rests until
+            # the merchant writes again.
+            guard={"last_seq": await _last_seq(db, conversation_id)},
+            dedupe_key=f"support:{conversation_id}",
+            company_id=conversation.company_id,
+            user_id=conversation.user_id,
+            conversation_id=conversation_id,
+            decided_at=now,
+            sent_at=now,
+        )
+    )
+    await db.commit()
+    return True
+
+
+async def run_support(db: AsyncSession, config: dict[str, Any]) -> dict[str, Any]:
+    queue = await support_queue(db, config)
+    drafted = answered = gaps = 0
+    problem = None
+    for conversation, seq in queue:
         key = f"support:{conversation.id}"
         previous = (
-            await db.execute(
-                select(AgentAction).where(AgentAction.dedupe_key == key).order_by(AgentAction.created_at.desc()).limit(1)
-            )
+            await db.execute(select(AgentAction).where(AgentAction.dedupe_key == key, AgentAction.status == "pending"))
         ).scalar_one_or_none()
-        if previous is not None and previous.guard.get("last_seq") == seq:
-            continue  # already drafted, or already dismissed, for this message
-        if previous is not None and previous.status == "pending":
+        if previous is not None:
             previous.status = "expired"  # the merchant wrote again
             previous.decided_at = utcnow()
-            await db.flush()
-        if await _room(db, "support", limit) == 0:
+            await db.commit()
+        if not config["auto_reply"] and await _room(db, "support", config["agents"]["support"]["limit"]) == 0:
             break
         try:
             result = await support_chat_service.suggest_reply(db, conversation)
@@ -501,54 +650,57 @@ async def run_support(db: AsyncSession, config: dict[str, Any]) -> dict[str, Any
         if not result["body"]:
             continue
         company = await db.get(Company, conversation.company_id)
+        company_name = company.name if company else "Merchant"
         gaps += not result["matched"]
-        added = await _queue(
+        reason = "A help guide covers this question." if result["matched"] else "No help guide covers this question. Check the answer carefully, and consider adding a guide."
+        if config["auto_reply"]:
+            blocked = await why_not_automatic(db, conversation, matched=result["matched"])
+            if blocked is None and _UNSURE.search(result["body"]):
+                blocked = "The assistant was not sure of the answer."
+            if blocked is None:
+                answered += await _answer_automatically(db, conversation.id, seq, result, company_name)
+                continue
+            reason = f"Needs you: {blocked}"
+        if await _room(db, "support", config["agents"]["support"]["limit"]) == 0:
+            continue
+        drafted += await _queue(
             db,
             agent="support",
             kind="support_reply",
             channel="support_chat",
             title=f"{conversation.reference} · {conversation.subject or 'Support chat'}",
             body=result["body"],
-            reason=(
-                "A help guide covers this question."
-                if result["matched"]
-                else "No help guide covers this question. Check the answer carefully, and consider adding a guide."
-            ),
-            evidence=[f"{company.name if company else 'Merchant'} · last message: {conversation.last_message_preview or '(no text)'}"],
+            reason=reason,
+            evidence=[f"{company_name} · last message: {conversation.last_message_preview or '(no text)'}"],
             guard={"last_seq": seq, "matched": result["matched"]},
             dedupe_key=key,
             company_id=conversation.company_id,
             user_id=conversation.user_id,
             conversation_id=conversation.id,
         )
-        drafted += added
         await db.commit()
-    summary = f"Drafted {drafted} repl{'y' if drafted == 1 else 'ies'}. {len(waiting)} chat{'' if len(waiting) == 1 else 's'} waiting for a person."
+    summary = f"Answered {answered} and drafted {drafted} for you. {len(queue)} chat{'' if len(queue) == 1 else 's'} needed a reply."
     if problem:
         summary += f" AI problem: {problem}"
-    return {"summary": summary, "drafted": drafted, "waiting": len(waiting), "guide_gaps": gaps, "problem": problem}
+    return {"summary": summary, "drafted": drafted, "answered": answered, "waiting": len(queue), "guide_gaps": gaps, "problem": problem}
 
 
 async def run_leads(db: AsyncSession, config: dict[str, Any]) -> dict[str, Any]:
-    found: list[SalesLead] = []
-    problems: list[str] = []
-    for area in config["areas"]:
-        try:
-            found.extend(await leads_service.search_area(area, config["verticals"]))
-        except leads_service.LeadSearchError as exc:
-            problems.append(str(exc))
-    if problems and not found:
-        raise leads_service.LeadSearchError(" ".join(problems))
-    fresh = await leads_service.drop_known(db, found)
-    # A shop nobody can reach is not a lead worth a person's time.
-    reachable = [lead for lead in fresh if leads_service.best_channel(lead) != "visit"]
-    picked = leads_service.balance(reachable, config["agents"]["leads"]["limit"])
-    db.add_all(picked)
+    key = await leads_service.google_key(db)
+    if key is None:
+        raise leads_service.LeadSearchError("Add a Google Maps key in Agents and settings first.")
+    start, _ = day_window()
+    today = await db.scalar(select(func.count(SalesLead.id)).where(SalesLead.source == "google", SalesLead.created_at >= start)) or 0
+    room = max(0, config["agents"]["leads"]["limit"] - today)
+    if room == 0:
+        return {"summary": "Today's limit for new shops is reached.", "added": 0}
+    found = await leads_service.find_google_leads(db, key, areas=config["areas"], verticals=config["verticals"], limit=room)
+    db.add_all(found)
     await db.flush()
-    summary = f"Added {len(picked)} new shops from {len(found)} on the map. {len(reachable) - len(picked)} more with contact details are left for next time."
-    if problems:
-        summary += " " + " ".join(problems)
-    return {"summary": summary, "added": len(picked), "found": len(found), "reachable": len(reachable)}
+    summary = f"Added {len(found)} new shops from Google Maps. Open a shop to see its name and phone."
+    if not found:
+        summary = "Google Maps returned no shops that are not on your list already. Try another city or shop type."
+    return {"summary": summary, "added": len(found)}
 
 
 async def _plan_prices(db: AsyncSession) -> dict[str, str]:
@@ -563,11 +715,20 @@ async def run_sales(db: AsyncSession, config: dict[str, Any]) -> dict[str, Any]:
     dismissed = select(AgentAction.lead_id).where(
         AgentAction.lead_id.is_not(None), AgentAction.status == "dismissed", AgentAction.decided_at > now - MERCHANT_COOLDOWN
     )
-    base = select(SalesLead).where(SalesLead.id.not_in(open_leads), SalesLead.id.not_in(dismissed))
+    await lead_mailing.mark_signed_up(db)
+    # Someone who unsubscribed or pressed Stop is not chased on another channel.
+    opted_out = select(func.lower(EmailSuppression.email))
+    base = select(SalesLead).where(
+        SalesLead.id.not_in(open_leads),
+        SalesLead.id.not_in(dismissed),
+        or_(SalesLead.email.is_(None), func.lower(SalesLead.email).not_in(opted_out)),
+        SalesLead.bot_state.is_distinct_from("stopped"),
+        SalesLead.needs_person.is_(False),
+    )
     due = (
         await db.execute(
             base.where(
-                SalesLead.status == "contacted",
+                or_(SalesLead.status == "contacted", and_(SalesLead.status == "replied", SalesLead.telegram_chat_id.is_not(None))),
                 SalesLead.contact_count < MAX_LEAD_MESSAGES,
                 SalesLead.next_follow_up_at <= now,
             )
@@ -580,12 +741,13 @@ async def run_sales(db: AsyncSession, config: dict[str, Any]) -> dict[str, Any]:
             base.where(SalesLead.status == "new").order_by(SalesLead.score.desc(), SalesLead.created_at).limit(room - len(due))
         )
     ).scalars().all() if room > len(due) else []
+    bot_name = await sales_bot.username(db)
     prices = await _plan_prices(db)
     plan_text = ", ".join(f"{name} ${price} a month" for name, price in prices.items())
     drafted = {"first": 0, "follow_up": 0}
     templates = 0
     for lead in [*due, *new]:
-        follow_up = lead.status == "contacted"
+        follow_up = lead.status != "new"
         channel = leads_service.best_channel(lead)
         benefit = BENEFITS.get(lead.vertical, BENEFITS["general"])[0]
         facts = [
@@ -595,12 +757,18 @@ async def run_sales(db: AsyncSession, config: dict[str, Any]) -> dict[str, Any]:
             "It works in a web browser.",
         ]
         shop = [
-            f"Name: {lead.name}",
+            f"Name: {leads_service.known_name(lead) or 'not known, so greet them politely without a name'}",
             f"Business type: {VERTICAL_LABELS.get(lead.vertical, 'Shop')}",
             f"Area: {lead.area or 'Cambodia'}",
             f"Channel: {channel}",
-            "This is a follow-up. They have not replied to an earlier message." if follow_up else "This is the first message.",
+            "They talked to our Telegram bot and then went quiet. This is a follow-up."
+            if lead.telegram_chat_id
+            else "This is a follow-up. They have not replied to an earlier message."
+            if follow_up
+            else "This is the first message.",
         ]
+        if lead.email_clicked_at:
+            shop.append("They clicked a link in our email, so they are interested. Do not say that we saw the click.")
         body, source, note = "", "ai", None
         try:
             _, body = await _compose(
@@ -615,6 +783,9 @@ async def run_sales(db: AsyncSession, config: dict[str, Any]) -> dict[str, Any]:
             body = ""
         if not body or note:
             body, source = lead_template(lead, config["language"], follow_up=follow_up), "template"
+        if bot_name and lead.telegram_chat_id is None:
+            # Added by code, not the model. Opening it links the chat to this lead.
+            body += f"\n\nTelegram: https://t.me/{bot_name}?start={sales_bot.lead_start(lead.id)}"
         added = await _queue(
             db,
             agent="sales",
@@ -622,10 +793,18 @@ async def run_sales(db: AsyncSession, config: dict[str, Any]) -> dict[str, Any]:
             channel=channel,
             title=lead.name,
             body=body,
-            reason=(f"No reply since {lead.last_contacted_at:%d %b}." if follow_up and lead.last_contacted_at else f"Lead score {lead.score} of 100.")
+            reason=(
+                "They clicked a link in your email."
+                if follow_up and lead.email_clicked_at
+                else f"Quiet in the Telegram bot since {lead.last_shop_message_at:%d %b}."
+                if follow_up and lead.last_shop_message_at
+                else f"No reply since {lead.last_contacted_at:%d %b}."
+                if follow_up and lead.last_contacted_at
+                else f"Lead score {lead.score} of 100."
+            )
             + (f" The AI draft was replaced because {note}." if note else ""),
             evidence=list(lead.score_reasons or []),
-            guard={"lead_status": lead.status, "contact_count": lead.contact_count},
+            guard={"lead_status": lead.status, "last_shop_message": lead.last_shop_message_at.isoformat() if lead.last_shop_message_at else None},
             dedupe_key=f"lead:{lead.id}",
             source=source,
             lead_id=lead.id,
@@ -660,11 +839,13 @@ async def collect_brief(db: AsyncSession) -> dict[str, Any]:
         "chats_waiting": await count(SupportChatConversation, SupportChatConversation.status == "waiting"),
         "oldest_wait_hours": round((utcnow() - oldest).total_seconds() / 3600, 1) if oldest else None,
         "open_tickets": await count(SupportTicket, SupportTicket.status == "open"),
+        "answered_7d": await count(AgentAction, AgentAction.kind == "support_auto_reply", AgentAction.created_at >= week),
         "stalled_merchants": len((await build_stalled_merchants(db, days=3650, limit=500))["merchants"]),
         "guide_gaps_7d": await count(PlatformActivity, PlatformActivity.event_type == "support.no_match", PlatformActivity.created_at >= week),
         "merchant_messages_7d": await count(AgentAction, AgentAction.agent == "activation", AgentAction.status == "sent", AgentAction.sent_at >= week),
         "leads_new": await count(SalesLead, SalesLead.status == "new"),
         "leads_contacted_7d": await count(SalesLead, SalesLead.last_contacted_at >= week),
+        "bot_waiting": await count(SalesLead, SalesLead.needs_person.is_(True)),
         "leads_talking": await count(SalesLead, SalesLead.status.in_(["replied", "demo"])),
         "leads_won": await count(SalesLead, SalesLead.status == "won"),
     }
@@ -672,13 +853,15 @@ async def collect_brief(db: AsyncSession) -> dict[str, Any]:
 
 def render_brief(stats: dict[str, Any]) -> str:
     lines = ["Chmaba AI team: daily brief", ""]
+    if stats["bot_waiting"]:
+        lines.append(f"Answer first: {stats['bot_waiting']} shops in the Telegram bot want a person.")
     if stats["approvals"] or stats["ready_to_send"]:
         lines.append(f"For you: {stats['approvals']} drafts to approve, {stats['ready_to_send']} approved messages to send by hand.")
     else:
         lines.append("For you: nothing is waiting for approval.")
     wait = f" (oldest {stats['oldest_wait_hours']} h)" if stats["oldest_wait_hours"] is not None else ""
     lines += [
-        f"Support: {stats['chats_waiting']} chats waiting{wait}, {stats['open_tickets']} open tickets, {stats['guide_gaps_7d']} questions without a guide this week.",
+        f"Support: {stats['chats_waiting']} chats waiting{wait}, {stats['open_tickets']} open tickets, {stats['answered_7d']} answered automatically and {stats['guide_gaps_7d']} questions without a guide this week.",
         f"Activation: {stats['stalled_merchants']} merchants have never sold, {stats['merchant_messages_7d']} messaged this week.",
         f"Sales: {stats['leads_new']} new leads, {stats['leads_contacted_7d']} contacted this week, {stats['leads_talking']} in conversation, {stats['leads_won']} won.",
     ]
@@ -752,8 +935,13 @@ INTERVALS = {
 }
 
 
-def is_due(agent: str, last_started: datetime | None, now: datetime) -> bool:
-    """Support runs around the clock; the rest once a day (or week) from 08:00."""
+def is_due(agent: str, last_started: datetime | None, now: datetime, *, always: bool = False) -> bool:
+    """Support runs around the clock; the rest once a day (or week) from 08:00.
+
+    ``always`` lets an agent work at any hour. Its daily limit still applies.
+    """
+    if always:
+        return last_started is None or now - last_started >= timedelta(hours=1)
     if agent == "support":
         return last_started is None or now - last_started >= INTERVALS[agent]
     zone = digest_timezone()
@@ -763,6 +951,24 @@ def is_due(agent: str, last_started: datetime | None, now: datetime) -> bool:
     if last_started is None:
         return True
     return (local.date() - last_started.astimezone(zone).date()) >= INTERVALS[agent]
+
+
+async def support_is_due(config: dict[str, Any], now: datetime) -> bool:
+    """Always-on support starts within seconds of a new message.
+
+    After a run that achieved nothing (the AI is down, or the limit is used) it
+    waits a few minutes, so a fault cannot turn into a loop of paid calls.
+    """
+    async with SessionLocal() as db:
+        last = (
+            await db.execute(select(AgentRun).where(AgentRun.agent == "support").order_by(AgentRun.started_at.desc()).limit(1))
+        ).scalar_one_or_none()
+        if last is not None and last.status == "running":
+            return False
+        useful = last is None or (last.stats or {}).get("drafted") or (last.stats or {}).get("answered")
+        if not useful and now - last.started_at < IDLE_RETRY and last.stats.get("waiting") != 0:
+            return False
+        return bool(await support_queue(db, config))
 
 
 async def run_due_agents(now: datetime | None = None) -> list[str]:
@@ -785,7 +991,14 @@ async def run_due_agents(now: datetime | None = None) -> list[str]:
         )
     ran = []
     for agent in AGENTS:
-        if not config["agents"][agent]["enabled"] or not is_due(agent, last.get(agent), now):
+        setting = config["agents"][agent]
+        if not setting["enabled"]:
+            continue
+        if agent == "support" and setting["always"]:
+            due = await support_is_due(config, now)
+        else:
+            due = is_due(agent, last.get(agent), now, always=setting["always"])
+        if not due:
             continue
         async with SessionLocal() as db:
             run = await start_run(db, agent, "schedule")
@@ -855,7 +1068,22 @@ async def approve(db: AsyncSession, action_id: UUID, *, actor_id: UUID, body: st
         lead = await db.get(SalesLead, action.lead_id)
         if lead is None or lead.status != action.guard.get("lead_status"):
             await _expire(db, action, "This lead's status has changed, so the draft was closed.")
-        action.status = "ready"
+        if await lead_mailing.opted_out(db, lead) or lead.bot_state == "stopped":
+            await _expire(db, action, "This shop asked us to stop, so nothing was sent.")
+        if action.channel == "telegram_bot":
+            written = lead.last_shop_message_at.isoformat() if lead.last_shop_message_at else None
+            if lead.needs_person or lead.bot_state == "person" or written != action.guard.get("last_shop_message"):
+                await _expire(db, action, "This shop wrote again, so nothing was sent. Open Bot chats to answer.")
+            try:
+                await sales_bot.send(db, await sales_bot.load_bot(db), lead, final, author="team", author_user_id=actor_id)
+            except sales_bot.BotBlocked:
+                await _expire(db, action, "This shop blocked the bot, so nothing was sent.")
+            except sales_bot.BotError as exc:
+                raise ActionConflict(str(exc)) from exc
+            action.status, action.sent_at = "sent", utcnow()
+            _count_message(lead)
+        else:
+            action.status = "ready"
     action.body = final
     action.decided_by, action.decided_at = actor_id, utcnow()
     return action
@@ -870,20 +1098,24 @@ async def dismiss(db: AsyncSession, action_id: UUID, *, actor_id: UUID) -> Agent
     return action
 
 
+def _count_message(lead: SalesLead) -> None:
+    now = utcnow()
+    lead.contact_count += 1
+    lead.last_contacted_at = now
+    if lead.status == "new":
+        lead.status = "contacted"
+    lead.next_follow_up_at = now + FOLLOW_UP_AFTER if lead.contact_count < MAX_LEAD_MESSAGES else None
+
+
 async def mark_sent(db: AsyncSession, action_id: UUID) -> AgentAction:
     """The admin sent an approved lead message themselves; start the follow-up clock."""
     action = await _locked_action(db, action_id)
     if action.status != "ready":
         raise ActionConflict("Approve this message first" if action.status == "pending" else f"This message is already {action.status}")
-    now = utcnow()
-    action.status, action.sent_at = "sent", now
+    action.status, action.sent_at = "sent", utcnow()
     lead = await db.get(SalesLead, action.lead_id)
     if lead is not None:
-        lead.contact_count += 1
-        lead.last_contacted_at = now
-        if lead.status == "new":
-            lead.status = "contacted"
-        lead.next_follow_up_at = now + FOLLOW_UP_AFTER if lead.contact_count < MAX_LEAD_MESSAGES else None
+        _count_message(lead)
     return action
 
 
@@ -892,8 +1124,10 @@ async def set_lead_status(db: AsyncSession, lead: SalesLead, status: str) -> Non
     if lead.status == status:
         return
     lead.status = status
-    if status != "contacted":
+    if status not in {"contacted", "replied"}:
         lead.next_follow_up_at = None
+    if status in {"won", "lost", "do_not_contact"}:
+        lead.needs_person = False
     rows = (
         await db.execute(select(AgentAction).where(AgentAction.lead_id == lead.id, AgentAction.status.in_(["pending", "ready"])))
     ).scalars().all()
