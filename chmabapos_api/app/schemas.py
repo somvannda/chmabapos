@@ -6456,6 +6456,7 @@ class AgentSettings(APIModel):
 class AgentTeamConfigRead(APIModel):
     agents: dict[str, AgentSettings]
     auto_reply: bool = False
+    telegram_approvals: bool = False
     language: str
     areas: list[str]
     verticals: list[str]
@@ -6470,6 +6471,7 @@ class AgentSettingsUpdate(APIModel):
 class AgentTeamConfigUpdate(APIModel):
     agents: dict[AgentKey, AgentSettingsUpdate] | None = None
     auto_reply: bool | None = None
+    telegram_approvals: bool | None = None
     language: Literal["km", "en", "both"] | None = None
     areas: list[str] | None = None
     verticals: list[str] | None = None
@@ -6498,6 +6500,9 @@ class AgentTeamRead(APIModel):
     google_ready: bool
     bot: SalesBotRead
     bot_waiting: int = 0
+    # The operations group is configured, and this admin connected Telegram.
+    group_ready: bool = False
+    my_telegram_connected: bool = False
     worker_enabled: bool
     pending: dict[str, int]
     ready: int

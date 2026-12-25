@@ -218,6 +218,55 @@ export function BotSettings({ token, notify, ui, team, refreshTeam }) {
   );
 }
 
+export function GroupApprovals({ token, notify, ui, team, refreshTeam }) {
+  const { Badge, Button } = ui;
+  const [error, setError] = useState("");
+  const on = team.config.telegram_approvals;
+  const linked = team.my_telegram_connected;
+  const possible = team.bot.connected && team.group_ready;
+  const toggle = async () => {
+    try {
+      await api.adminUpdateAgentConfig(token, { telegram_approvals: !on });
+      setError("");
+      notify(on ? "Group approvals switched off" : "New drafts will appear in your group");
+      await refreshTeam();
+    } catch (requestError) {
+      setError(requestError.message || "Could not save the setting");
+    }
+  };
+  const connect = async () => {
+    const tab = window.open("", "_blank");
+    try {
+      const link = await api.adminTelegramLink(token);
+      if (tab) { tab.opener = null; tab.location.href = link.url; }
+      setError("");
+    } catch (requestError) {
+      tab?.close();
+      setError(requestError.message || "Could not make the link");
+    }
+  };
+  return (
+    <section className={`${PANEL} mt-4 p-4 sm:p-5`}>
+      <div className="flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <h3 className="text-sm font-extrabold">Approve in your Telegram group</h3>
+          <p className="mt-1 text-xs leading-5 text-[#777883]">Posts each draft to your operations group with Approve and Dismiss buttons. Everyone in the group can read the drafts. Only admins who connected their Telegram can press the buttons.</p>
+        </div>
+        <Switch on={on} disabled={!possible && !on} label="Approve in your Telegram group" onChange={toggle} />
+      </div>
+      {!team.bot.connected && <p className="mt-3 text-xs font-semibold text-[#8a6a1f]">Connect the Telegram bot above first.</p>}
+      {team.bot.connected && !team.group_ready && <p className="mt-3 text-xs font-semibold text-[#8a6a1f]">The operations group is not set on this server (TELEGRAM_CHAT_ID).</p>}
+      {team.bot.connected && (
+        <div className="mt-4 flex flex-wrap items-center gap-3 rounded-xl bg-[#f8f7ff] p-4 text-xs">
+          <span className="min-w-0 flex-1 basis-[220px] leading-5 text-[#4d4e57]"><span className="font-bold">Your Telegram</span> {linked ? <Badge tone="green">Connected</Badge> : "is not connected, so the buttons will not work for you yet."}</span>
+          {!linked && <><Button size="sm" onClick={connect}>Connect my Telegram</Button><Button variant="outline" size="sm" onClick={refreshTeam}>Check again</Button></>}
+        </div>
+      )}
+      <Problem>{error}</Problem>
+    </section>
+  );
+}
+
 export function EmailSeries({ token, notify, ui }) {
   const { Button, Modal } = ui;
   const [series, setSeries] = useState(null);

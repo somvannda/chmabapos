@@ -7997,6 +7997,26 @@ export interface paths {
         patch: operations["update_bot_api_v1_admin_agents_bot_patch"];
         trace?: never;
     };
+    "/api/v1/admin/agents/telegram-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Admin Telegram Link
+         * @description A 30-minute link that connects this admin's Telegram, for group approvals.
+         */
+        post: operations["admin_telegram_link_api_v1_admin_agents_telegram_link_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/agents/bot/chats": {
         parameters: {
             query?: never;
@@ -10927,6 +10947,11 @@ export interface components {
              * @default false
              */
             auto_reply: boolean;
+            /**
+             * Telegram Approvals
+             * @default false
+             */
+            telegram_approvals: boolean;
             /** Language */
             language: string;
             /** Areas */
@@ -10942,6 +10967,8 @@ export interface components {
             } | null;
             /** Auto Reply */
             auto_reply?: boolean | null;
+            /** Telegram Approvals */
+            telegram_approvals?: boolean | null;
             /** Language */
             language?: ("km" | "en" | "both") | null;
             /** Areas */
@@ -10964,6 +10991,16 @@ export interface components {
              * @default 0
              */
             bot_waiting: number;
+            /**
+             * Group Ready
+             * @default false
+             */
+            group_ready: boolean;
+            /**
+             * My Telegram Connected
+             * @default false
+             */
+            my_telegram_connected: boolean;
             /** Worker Enabled */
             worker_enabled: boolean;
             /** Pending */
@@ -37322,6 +37359,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_telegram_link_api_v1_admin_agents_telegram_link_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TelegramLinkRead"];
                 };
             };
         };

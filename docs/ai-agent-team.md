@@ -124,6 +124,21 @@ once. If the shop wrote again in the meantime, the draft expires.
 Merchants can press **Get replies on Telegram** in their support chat. They then
 also receive support replies and approved activation messages there.
 
+## Approve in the operations group
+
+With **Approve in your Telegram group** on, each new draft is posted to the group
+in `TELEGRAM_CHAT_ID` with **Approve** and **Dismiss** buttons. Lead messages that
+must be sent by hand then get **I sent it**. A decision made in the admin panel,
+or a draft that expires, updates the group message within seconds.
+
+- Everyone in the group can read the drafts. Keep the group to your team.
+- A button works only for a platform admin who pressed **Connect my Telegram**.
+  The audit log records who decided and that it came from Telegram.
+- One press sends. To change the text first, use **Edit in the admin panel**.
+- Drafts over 3,300 characters can only be approved in the admin panel.
+- The connected bot must be a member of the group. The platform bot already is.
+- Like all group alerts, this works only with `ENVIRONMENT=production`.
+
 ## Emails to shops that agreed
 
 A lead enters Mailing only after a recorded yes: it typed its email in the bot
@@ -144,6 +159,7 @@ messages wait three days after an onboarding email.
 - `app/services/agent_team.py`: agents, schedule, limits, approval
 - `app/services/sales_leads.py`: Google search, scoring, import
 - `app/services/sales_bot.py`: Telegram bot
+- `app/services/telegram_approvals.py`: approvals in the group
 - `app/services/lead_mailing.py`: consent, email series, clicks
 - `app/api/agents.py`: endpoints under `/admin/agents`
 - `apps/admin/src/components/AgentTeam.jsx`, `AgentTeamBot.jsx`: the page

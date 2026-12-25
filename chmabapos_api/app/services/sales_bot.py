@@ -600,6 +600,8 @@ async def _callback(db: AsyncSession, bot: dict[str, str], query: dict[str, Any]
 
 async def handle_update(update: dict[str, Any]) -> None:
     """Process one Telegram update exactly once. Never raises."""
+    from app.services import telegram_approvals
+
     try:
         async with SessionLocal() as db:
             update_id = int(update["update_id"])
@@ -609,9 +611,15 @@ async def handle_update(update: dict[str, Any]) -> None:
             await db.execute(delete(TelegramUpdate).where(TelegramUpdate.created_at < utcnow() - timedelta(days=3)))
             await db.commit()
             bot = await load_bot(db)
-            if not is_on(bot):
-                return
+            query, incoming = update.get("callback_query") or {}, update.get("message") or {}
             try:
+                if bot.get(TOKEN_KEY) and telegram_approvals.is_approval(query):
+                    await telegram_approvals.handle(db, bot[TOKEN_KEY], query)
+                    return
+                # Admins can connect their own account while customer chats are off.
+                connecting = bot.get(TOKEN_KEY) and str(incoming.get("text") or "").startswith("/start m")
+                if not is_on(bot) and not connecting:
+                    return
                 if message := update.get("message"):
                     await _message(db, bot, message)
                 elif query := update.get("callback_query"):

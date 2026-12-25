@@ -258,6 +258,7 @@ export const api = {
   adminSaveGoogleKey: (token, key) => request("/admin/agents/google-key", { ...json("PUT", { key }), token }),
   adminLeadGoogleDetails: (token, id) => request(`/admin/agents/leads/${id}/google`, { token }),
   adminUpdateSalesBot: (token, body) => request("/admin/agents/bot", { ...json("PATCH", body), token }),
+  adminTelegramLink: (token) => request("/admin/agents/telegram-link", { method: "POST", token }),
   adminBotChats: (token) => request("/admin/agents/bot/chats", { token }),
   adminLeadMessages: (token, id) => request(`/admin/agents/leads/${id}/messages`, { token }),
   adminReplyToLead: (token, id, body) => request(`/admin/agents/leads/${id}/messages`, { ...json("POST", { body }), token }),

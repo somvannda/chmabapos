@@ -52,7 +52,7 @@ from app.models import (
 )
 from app.services import ai as ai_service
 from app.services import sales_leads as leads_service
-from app.services import lead_mailing, sales_bot
+from app.services import lead_mailing, sales_bot, telegram_approvals
 from app.services import support as support_service
 from app.services import support_chat as support_chat_service
 from app.services import support_outreach as outreach_service
@@ -97,6 +97,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "manager": {"enabled": False, "limit": 1, "always": False},
     },
     "auto_reply": False,
+    "telegram_approvals": False,
     "language": "both",
     "areas": ["phnom_penh"],
     "verticals": ["electronics", "coffee", "restaurant", "mart", "shop"],
@@ -142,6 +143,7 @@ def normalize_config(raw: Any) -> dict[str, Any]:
     return {
         "agents": agents,
         "auto_reply": bool(raw.get("auto_reply", False)),
+        "telegram_approvals": bool(raw.get("telegram_approvals", False)),
         "language": language if language in LANGUAGES else DEFAULT_CONFIG["language"],
         "areas": known("areas", leads_service.AREAS),
         "verticals": known("verticals", DEFAULT_CONFIG["verticals"]),
@@ -163,7 +165,7 @@ async def save_config(db: AsyncSession, changes: dict[str, Any]) -> dict[str, An
     for agent, values in (changes.get("agents") or {}).items():
         if agent in current["agents"]:
             current["agents"][agent].update({key: value for key, value in values.items() if value is not None})
-    for key in ("auto_reply", "language", "areas", "verticals"):
+    for key in ("auto_reply", "telegram_approvals", "language", "areas", "verticals"):
         if changes.get(key) is not None:
             current[key] = changes[key]
     config = normalize_config(current)
@@ -1004,6 +1006,8 @@ async def run_due_agents(now: datetime | None = None) -> list[str]:
             run = await start_run(db, agent, "schedule")
         await execute_run(run.id, agent)
         ran.append(agent)
+    async with SessionLocal() as db:
+        await telegram_approvals.sync(db, enabled=config["telegram_approvals"])
     return ran
 
 

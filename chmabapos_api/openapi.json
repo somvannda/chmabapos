@@ -28833,6 +28833,33 @@
         ]
       }
     },
+    "/api/v1/admin/agents/telegram-link": {
+      "post": {
+        "tags": [
+          "platform-agents"
+        ],
+        "summary": "Admin Telegram Link",
+        "description": "A 30-minute link that connects this admin's Telegram, for group approvals.",
+        "operationId": "admin_telegram_link_api_v1_admin_agents_telegram_link_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TelegramLinkRead"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/admin/agents/bot/chats": {
       "get": {
         "tags": [
@@ -35458,6 +35485,11 @@
             "title": "Auto Reply",
             "default": false
           },
+          "telegram_approvals": {
+            "type": "boolean",
+            "title": "Telegram Approvals",
+            "default": false
+          },
           "language": {
             "type": "string",
             "title": "Language"
@@ -35521,6 +35553,17 @@
               }
             ],
             "title": "Auto Reply"
+          },
+          "telegram_approvals": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Telegram Approvals"
           },
           "language": {
             "anyOf": [
@@ -35597,6 +35640,16 @@
             "type": "integer",
             "title": "Bot Waiting",
             "default": 0
+          },
+          "group_ready": {
+            "type": "boolean",
+            "title": "Group Ready",
+            "default": false
+          },
+          "my_telegram_connected": {
+            "type": "boolean",
+            "title": "My Telegram Connected",
+            "default": false
           },
           "worker_enabled": {
             "type": "boolean",

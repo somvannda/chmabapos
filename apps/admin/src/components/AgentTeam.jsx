@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Copy, ExternalLink, MapPin, Play, Plus, Search, Send, Trash2, Upload, X } from "lucide-react";
 import { api } from "../api";
-import { BotChats, BotSettings, EmailSeries } from "./AgentTeamBot";
+import { BotChats, BotSettings, EmailSeries, GroupApprovals } from "./AgentTeamBot";
 
 // The AI team page: approve what agents drafted, work the lead list, and
 // switch agents on or off. Only support and the Telegram bot can answer by
@@ -483,6 +483,7 @@ function Settings({ team, ui, token, notify, refreshTeam, onRun, running }) {
         })}
       </div>
       <BotSettings team={team} token={token} notify={notify} ui={ui} refreshTeam={refreshTeam} />
+      <GroupApprovals team={team} token={token} notify={notify} ui={ui} refreshTeam={refreshTeam} />
       <EmailSeries token={token} notify={notify} ui={ui} />
       <form onSubmit={saveKey} className={`${PANEL} mt-4 flex flex-wrap items-end gap-3 p-4 sm:p-5`}>
         <label className="w-full min-w-0 sm:w-auto sm:flex-1 text-xs font-bold">Google Maps key {team.google_ready && <Badge tone="green">Saved</Badge>}

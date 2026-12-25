@@ -49,6 +49,9 @@ def upgrade() -> None:
     op.create_foreign_key("fk_sales_leads_contact", "sales_leads", "contacts", ["contact_id"], ["id"], ondelete="SET NULL")
     op.create_index("ix_sales_leads_contact_id", "sales_leads", ["contact_id"])
 
+    op.add_column("agent_actions", sa.Column("telegram_message_id", sa.BigInteger(), nullable=True))
+    op.add_column("agent_actions", sa.Column("telegram_status", sa.String(20), nullable=True))
+
     op.create_table(
         "lead_messages",
         sa.Column("id", UUID, primary_key=True),
@@ -70,6 +73,8 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.drop_table("telegram_updates")
     op.drop_table("lead_messages")
+    op.drop_column("agent_actions", "telegram_status")
+    op.drop_column("agent_actions", "telegram_message_id")
     op.drop_index("ix_sales_leads_contact_id", "sales_leads")
     op.drop_constraint("fk_sales_leads_contact", "sales_leads", type_="foreignkey")
     op.drop_constraint("uq_sales_lead_telegram_chat", "sales_leads", type_="unique")

@@ -17,7 +17,7 @@ from sqlalchemy import func, select, text
 from app.db import SessionLocal
 from app.main import app
 from app.models import AgentAction, Contact, EmailSend, EmailSuppression, LeadMessage, SalesLead, ShopperAccount, User, utcnow
-from app.services import agent_team, lead_mailing, mail_events, mailing, sales_bot, sales_leads
+from app.services import agent_team, lead_mailing, mail_events, mailing, sales_bot, sales_leads, telegram_approvals
 from app.services import ai as ai_service
 from app.services import support as support_service
 from tests.test_agent_team import BASE, add_lead, age_company, drafts, fake_ai, run
@@ -58,6 +58,8 @@ class Telegram:
         if self.fail and method == "sendMessage":
             raise self.fail
         self.calls.append((method, payload or {}))
+        if method == "sendMessage" and str(payload["chat_id"]).startswith("-"):
+            return {"message_id": 9000 + len(self.calls)}
         if method == "getWebhookInfo":
             return {"url": self.webhook}
         return {"username": "chmaba_test_bot"} if method == "getMe" else True
@@ -452,6 +454,105 @@ async def test_shopper_is_not_saved_as_a_lead(telegram) -> None:
         async with SessionLocal() as db:
             await db.execute(text("DELETE FROM shopper_accounts WHERE telegram_id = '515'"))
             await db.commit()
+
+
+GROUP = -100777
+
+
+async def press(user: int, data: str, message_id: int, chat: int = GROUP) -> None:
+    await sales_bot.handle_update(
+        {"update_id": next(_ids), "callback_query": {"id": "q", "from": {"id": user}, "data": data, "message": {"message_id": message_id, "chat": {"id": chat}}}}
+    )
+
+
+async def test_approve_in_the_group_only_by_a_connected_admin(telegram, monkeypatch) -> None:
+    monkeypatch.setattr(sales_bot.settings, "telegram_chat_id", str(GROUP))
+    monkeypatch.setattr(telegram_approvals, "alerts_enabled", lambda: True)
+    monkeypatch.setattr(telegram_approvals, "_paused_until", 0.0)
+    fake_ai(monkeypatch, "Hello again from Chmaba.")
+
+    def edits() -> list[dict]:
+        return [payload for method, payload in telegram.calls if method == "editMessageText"]
+
+    def answers() -> list[str]:
+        return [payload["text"] for method, payload in telegram.calls if method == "answerCallbackQuery"]
+
+    async def sync(enabled: bool = True) -> int:
+        async with SessionLocal() as db:
+            return await telegram_approvals.sync(db, enabled=enabled)
+
+    await write(601, "/start")
+    lead = await lead_for(601)
+    async with SessionLocal() as db:
+        await db.execute(text("UPDATE sales_leads SET next_follow_up_at = now() - interval '1 hour'"))
+        await db.commit()
+    await run("sales")
+    assert await sync(enabled=False) == 0, "off means nothing is posted"
+    assert await sync() == 1 and await sync() == 0, "posted once"
+    [draft] = await drafts(lead_id=lead.id)
+    posted = [p for m, p in telegram.calls if m == "sendMessage" and p["chat_id"] == str(GROUP)][0]
+    assert "Hello again from Chmaba." in posted["text"]
+    data = posted["reply_markup"]["inline_keyboard"][0][0]["callback_data"]
+    assert len(data) <= 64
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        admin, headers, workspace = await create_workspace(client, "GroupAdmin")
+        try:
+            async def pending() -> bool:
+                return (await drafts(id=draft.id))[0].status == "pending"
+
+            await press(701, data, draft.telegram_message_id)
+            assert await pending() and "Only a connected" in answers()[-1]
+            link = (await client.post("/api/v1/support/telegram-link", headers=headers)).json()["url"]
+            await write(701, f"/start {link.split('start=')[1]}")
+            await press(701, data, draft.telegram_message_id)
+            assert await pending(), "a connected merchant is still not an admin"
+            await promote_to_admin(admin)
+            await press(701, data, draft.telegram_message_id, chat=-5)
+            assert await pending(), "a copy in another chat does nothing"
+
+            await press(701, data, draft.telegram_message_id)
+            assert (await drafts(id=draft.id))[0].status == "sent"
+            assert telegram.sent(601)[-1] == "Hello again from Chmaba."
+            assert "Sent by GroupAdmin Owner" in edits()[-1]["text"] and edits()[-1]["reply_markup"]["inline_keyboard"] == []
+            count = len(telegram.sent(601))
+            await press(701, data, draft.telegram_message_id)
+            assert len(telegram.sent(601)) == count and "already sent" in answers()[-1]
+            async with SessionLocal() as db:
+                assert await db.scalar(text("SELECT details->>'via' FROM audit_logs WHERE action = 'admin.agent_action_approved' ORDER BY created_at DESC LIMIT 1")) == "telegram"
+
+            # A lead sent by hand: approve, then "I sent it". A decision in the panel also reaches the group.
+            by_hand = await add_lead(name="Hand Shop", phone="092 111 222")
+            other = await add_lead(name="Panel Shop", phone="092 111 333")
+            await run("sales")
+            assert await sync() == 2
+            [first], [second] = await drafts(lead_id=by_hand.id), await drafts(lead_id=other.id)
+            await press(701, f"ap:{first.id.hex}", first.telegram_message_id)
+            assert (await drafts(id=first.id))[0].status == "ready"
+            assert "https://t.me/+85592111222" in str(edits()[-1]["reply_markup"])
+            await press(701, f"st:{first.id.hex}", first.telegram_message_id)
+            assert (await drafts(id=first.id))[0].status == "sent"
+            await client.post(f"{BASE}/actions/{second.id}/dismiss", headers=headers)
+            assert await sync() == 1 and "Dismissed by" in edits()[-1]["text"]
+        finally:
+            await cleanup(admin, workspace["company"]["id"])
+
+
+async def test_group_outage_backs_off(telegram, monkeypatch) -> None:
+    monkeypatch.setattr(sales_bot.settings, "telegram_chat_id", str(GROUP))
+    monkeypatch.setattr(telegram_approvals, "alerts_enabled", lambda: True)
+    monkeypatch.setattr(telegram_approvals, "_paused_until", 0.0)
+    fake_ai(monkeypatch, "Hello from Chmaba.")
+    await add_lead()
+    await run("sales")
+    telegram.fail = sales_bot.BotError("Telegram did not answer")
+    async with SessionLocal() as db:
+        assert await telegram_approvals.sync(db, enabled=True) == 0
+        telegram.fail = None
+        assert await telegram_approvals.sync(db, enabled=True) == 0, "waits instead of retrying every pass"
+        telegram_approvals._paused_until = 0.0
+        assert await telegram_approvals.sync(db, enabled=True) == 1
+    telegram_approvals._paused_until = 0.0
 
 
 def test_lead_template_and_names() -> None:

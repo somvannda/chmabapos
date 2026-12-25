@@ -42,7 +42,7 @@ from app.schemas import (
     SalesLeadUpdateRequest,
     TelegramLinkRead,
 )
-from app.services import agent_team, lead_mailing, sales_bot, sales_leads
+from app.services import agent_team, lead_mailing, sales_bot, sales_leads, telegram_approvals
 from app.services import ai as ai_service
 
 router = APIRouter(prefix="/admin/agents", tags=["platform-agents"])
@@ -110,7 +110,7 @@ def _decision_error(exc: Exception) -> HTTPException:
 
 
 @router.get("", response_model=AgentTeamRead)
-async def read_team(_: User = Depends(get_platform_admin), db: AsyncSession = Depends(get_db)) -> AgentTeamRead:
+async def read_team(user: User = Depends(get_platform_admin), db: AsyncSession = Depends(get_db)) -> AgentTeamRead:
     """Settings, queue sizes and each agent's latest run."""
     config = await agent_team.load_config(db)
     try:
@@ -130,6 +130,8 @@ async def read_team(_: User = Depends(get_platform_admin), db: AsyncSession = De
         areas=[AgentAreaRead(key=key, label=area["label"]) for key, area in sales_leads.AREAS.items()],
         ai_ready=ai_ready,
         bot=await _bot_read(db),
+        group_ready=telegram_approvals.group_ready(),
+        my_telegram_connected=user.telegram_chat_id is not None,
         bot_waiting=await db.scalar(select(func.count(SalesLead.id)).where(SalesLead.needs_person.is_(True))) or 0,
         google_ready=await sales_leads.google_key(db) is not None,
         worker_enabled=settings.agent_team_worker_enabled,
@@ -395,6 +397,15 @@ async def update_bot(
     await audit(db, actor, "admin.sales_bot_updated", "agent_team", None, {"token_changed": payload.token is not None or payload.use_platform_bot, "enabled": payload.enabled})
     await db.commit()
     return await _bot_read(db)
+
+
+@router.post("/telegram-link", response_model=TelegramLinkRead)
+async def admin_telegram_link(user: User = Depends(get_platform_admin), db: AsyncSession = Depends(get_db)) -> TelegramLinkRead:
+    """A 30-minute link that connects this admin's Telegram, for group approvals."""
+    name = (await sales_bot.load_bot(db)).get(sales_bot.USERNAME_KEY)
+    if not name:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Connect the Telegram bot first")
+    return TelegramLinkRead(url=f"https://t.me/{name}?start={sales_bot.merchant_start(user.id)}", connected=user.telegram_chat_id is not None)
 
 
 @router.get("/bot/chats", response_model=list[SalesLeadRead])
