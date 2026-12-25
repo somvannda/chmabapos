@@ -170,6 +170,23 @@ button {
   }
 }
 
+/* Prevent iOS Safari from zooming the page when a phone-focused form control
+   is smaller than 16px, and give phone inputs a comfortable minimum size. */
+@media (max-width: 639px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    touch-action: manipulation;
+  }
+}
+
 section[id],
 [data-scroll-anchor] {
   scroll-margin-top: 90px;
