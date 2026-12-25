@@ -147,7 +147,7 @@ struct OnboardingView: View {
             field("Company name", text: $companyName, placeholder: "Cedar & Stone")
             field("Store name", text: $storeName, placeholder: "Main Counter")
 
-            HStack(spacing: 10) {
+            VStack(spacing: 10) {
                 picker("Country", selection: $country,
                        options: Self.countries.map { ($0, $0) })
                 picker("Default currency", selection: $currencyCode, options: currencyOptions)
