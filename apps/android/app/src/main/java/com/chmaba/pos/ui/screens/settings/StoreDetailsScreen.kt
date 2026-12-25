@@ -2,6 +2,7 @@ package com.chmaba.pos.ui.screens.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -134,7 +135,11 @@ fun StoreDetailsScreen(
         // point - and changing it renames the amounts rather than converting them.
         Text("Currency", color = ChmabaGray500, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(6.dp))
-        Row(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+        ) {
             currencies.forEach { option ->
                 val selected = option.code == currency
                 ChmabaButton(
