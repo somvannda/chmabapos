@@ -743,18 +743,6 @@ SUPPORT_SECTIONS: Final[list[dict[str, Any]]] = [
                 ],
                 "tip": "Export first to get a file with the right columns, then edit and re-import it.",
             },
-            {
-                "id": "products.supplier-prices",
-                "title": "Manage supplier offers",
-                "verticals": list(ALL_VERTICALS),
-                "roles": ["owner", "manager", "inventory_manager"],
-                "steps": [
-                    "Open Products and choose Supplier offers on the product's row.",
-                    "Add an offer only for a supplier and product or exact variant you actually buy.",
-                    "Enter the supplier's unit cost, supplier SKU, lead time and minimum order.",
-                    "A matching offer fills the purchase-order cost; otherwise enter the cost from the supplier.",
-                ],
-            },
         ],
     },
     {
@@ -1111,7 +1099,6 @@ ARTICLE_KEYWORDS: Final[dict[str, list[str]]] = {
     "products.attributes": ["attribute", "attributes", "colour", "color", "size", "key value"],
     "products.images": ["image", "photo", "picture", "media", "upload", "gallery"],
     "products.import-export": ["import", "export", "csv", "bulk", "spreadsheet", "download", "upload"],
-    "products.supplier-prices": ["supplier offer", "supplier price", "cost", "lead time", "moq"],
     "purchasing.correct-cost": ["purchase order", "unit cost", "cost", "correct", "wrong cost", "adjust cost", "received", "margin"],
     "electronics.lookup": ["serial", "lookup", "find", "warranty check", "verify"],
     "electronics.service": ["service", "repair", "ticket", "inspection", "fix"],
@@ -1762,15 +1749,6 @@ KH_TRANSLATIONS: Final[dict[str, dict[str, Any]]] = {
             "ពិនិត្យលទ្ធផល; ទំនិញដែលនាំចូលបង្ហាញក្នុងបញ្ជី។",
         ],
         "tip": "នាំចេញជាមុនដើម្បីទទួលឯកសារដែលមានជួរឈរត្រឹមត្រូវ បន្ទាប់មកកែ និងនាំចូលវិញ។",
-    },
-    "products.supplier-prices": {
-        "title": "គ្រប់គ្រងសំណើតម្លៃពីអ្នកផ្គត់ផ្គង់",
-        "steps": [
-            "បើក ទំនិញ ហើយជ្រើស សំណើពីអ្នកផ្គត់ផ្គង់ នៅជួររបស់ទំនិញ។",
-            "បន្ថែមតែសំណើដែលពិតជាមកពីអ្នកផ្គត់ផ្គង់ និងទំនិញ ឬវ៉ារ្យ៉ង់នោះ។",
-            "បញ្ចូលតម្លៃឯកតា SKU របស់អ្នកផ្គត់ផ្គង់ រយៈពេលដឹកជញ្ជូន និងចំនួនអប្បបរមា។",
-            "សំណើដែលត្រូវគ្នានឹងបំពេញតម្លៃក្នុងការបញ្ជាទិញ។ បើគ្មាន សូមបញ្ចូលតម្លៃពីអ្នកផ្គត់ផ្គង់។",
-        ],
     },
     "electronics.lookup": {
         "title": "រកលេខសេរៀល",

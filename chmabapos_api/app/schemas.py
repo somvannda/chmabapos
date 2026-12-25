@@ -863,39 +863,6 @@ class ProductVariantsSetRequest(BaseModel):
     variants: list[ProductVariantInput] = Field(default_factory=list)
 
 
-class SupplierPriceRead(APIModel):
-    id: UUID
-    supplier_id: UUID
-    supplier_name: str | None = None
-    product_id: UUID
-    variant_id: UUID | None = None
-    unit_cost: Decimal
-    currency_code: str | None = None
-    supplier_sku: str | None = None
-    lead_time_days: int | None = None
-    min_order_qty: int | None = None
-    note: str | None = None
-    updated_at: datetime | None = None
-
-
-class SupplierPriceInput(BaseModel):
-    # ``id`` lets a client round-trip a row it already knows about, but the
-    # (supplier_id, variant_id) target is what actually identifies it.
-    id: UUID | None = None
-    supplier_id: UUID
-    variant_id: UUID | None = None
-    unit_cost: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
-    currency_code: str | None = Field(default=None, min_length=3, max_length=3)
-    supplier_sku: str | None = Field(default=None, max_length=80)
-    lead_time_days: int | None = Field(default=None, ge=0, le=3650)
-    min_order_qty: int | None = Field(default=None, ge=1, le=1_000_000)
-    note: str | None = Field(default=None, max_length=255)
-
-
-class SupplierPricesSetRequest(BaseModel):
-    prices: list[SupplierPriceInput] = Field(default_factory=list)
-
-
 class MediaAssetRead(APIModel):
     id: UUID
     url: str
@@ -1969,6 +1936,29 @@ class PurchaseOrderReceiveRequest(BaseModel):
     """
 
     items: list[PurchaseOrderReceiveItem] = Field(default_factory=list, max_length=200)
+
+
+class PurchaseOrderUpdateItem(BaseModel):
+    """One edited line on an open purchase order."""
+
+    product_id: UUID
+    variant_id: UUID | None = None
+    quantity: int = Field(gt=0, le=100_000)
+    unit_cost: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)
+
+
+class PurchaseOrderUpdateRequest(BaseModel):
+    """Replace the editable fields of an open purchase order.
+
+    Only orders that are ``ordered`` or ``partially_received`` can be edited.
+    A line with received units keeps its identity and cannot drop below what has
+    already arrived; its cost is restated through the received-line correction
+    instead so stock movements and sold units stay consistent.
+    """
+
+    supplier_id: UUID | None = None
+    note: str | None = Field(default=None, max_length=255)
+    items: list[PurchaseOrderUpdateItem] = Field(min_length=1, max_length=200)
 
 
 class PurchaseOrderLineCostRequest(BaseModel):
