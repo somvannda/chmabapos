@@ -113,6 +113,13 @@ class Settings(BaseSettings):
     # deterministic funnel and why panels stay on either way; only generation
     # stops, so a bad prompt cannot keep spending money or producing findings.
     activation_ai_enabled: bool = True
+    # AI agent team (docs/ai-agent-team.md). The worker only runs agents that an
+    # admin switched on in the panel; this flag stops the worker altogether.
+    agent_team_worker_enabled: bool = True
+    agent_team_interval_seconds: int = 900
+    # Public map search used by the lead finder. This server allows commercial
+    # use; overpass-api.de does not.
+    lead_search_url: str = "https://overpass.private.coffee/api/interpreter"
     # Support assistant (/support/chat). A per-user sliding-window cap protects
     # the paid provider; the rest are hard cost/shape limits on each request.
     support_rate_limit_per_hour: int = 60

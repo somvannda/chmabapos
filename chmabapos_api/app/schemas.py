@@ -6439,3 +6439,153 @@ class ConsolidatedCashFlowReport(APIModel):
     cash_out: Decimal = Decimal("0.00")
     net_cash: Decimal = Decimal("0.00")
     per_store: list[ConsolidatedStoreCashFlow] = Field(default_factory=list)
+
+
+# --- AI agent team (platform admin) ---
+
+AgentKey = Literal["support", "activation", "leads", "sales", "manager"]
+LeadStatus = Literal["new", "contacted", "replied", "demo", "won", "lost", "do_not_contact"]
+
+
+class AgentSettings(APIModel):
+    enabled: bool
+    limit: int
+
+
+class AgentTeamConfigRead(APIModel):
+    agents: dict[str, AgentSettings]
+    language: str
+    areas: list[str]
+    verticals: list[str]
+
+
+class AgentSettingsUpdate(APIModel):
+    enabled: bool | None = None
+    limit: int | None = Field(default=None, ge=1, le=100)
+
+
+class AgentTeamConfigUpdate(APIModel):
+    agents: dict[AgentKey, AgentSettingsUpdate] | None = None
+    language: Literal["km", "en", "both"] | None = None
+    areas: list[str] | None = None
+    verticals: list[str] | None = None
+
+
+class AgentRunRead(APIModel):
+    id: UUID
+    agent: str
+    trigger: str
+    status: str
+    summary: str | None = None
+    stats: dict[str, Any] = Field(default_factory=dict)
+    started_at: datetime
+    finished_at: datetime | None = None
+
+
+class AgentAreaRead(APIModel):
+    key: str
+    label: str
+
+
+class AgentTeamRead(APIModel):
+    config: AgentTeamConfigRead
+    areas: list[AgentAreaRead]
+    ai_ready: bool
+    worker_enabled: bool
+    pending: dict[str, int]
+    ready: int
+    leads: dict[str, int]
+    last_runs: dict[str, AgentRunRead]
+
+
+class SalesLeadRead(APIModel):
+    id: UUID
+    name: str
+    vertical: str
+    area: str | None = None
+    address: str | None = None
+    phone: str | None = None
+    telegram: str | None = None
+    facebook: str | None = None
+    website: str | None = None
+    email: str | None = None
+    latitude: float | None = None
+    longitude: float | None = None
+    source: str
+    score: int
+    score_reasons: list[str] = Field(default_factory=list)
+    status: str
+    notes: str | None = None
+    contact_count: int
+    last_contacted_at: datetime | None = None
+    next_follow_up_at: datetime | None = None
+    created_at: datetime
+
+
+class SalesLeadPageRead(APIModel):
+    items: list[SalesLeadRead]
+    total: int
+    page: int
+    pages: int
+
+
+class SalesLeadCreateRequest(APIModel):
+    name: str = Field(min_length=1, max_length=160)
+    vertical: str = Field(default="general", max_length=20)
+    area: str | None = Field(default=None, max_length=80)
+    address: str | None = Field(default=None, max_length=300)
+    phone: str | None = Field(default=None, max_length=80)
+    telegram: str | None = Field(default=None, max_length=160)
+    facebook: str | None = Field(default=None, max_length=300)
+    website: str | None = Field(default=None, max_length=300)
+    email: str | None = Field(default=None, max_length=320)
+    notes: str | None = Field(default=None, max_length=4000)
+
+
+class SalesLeadUpdateRequest(APIModel):
+    name: str | None = Field(default=None, min_length=1, max_length=160)
+    vertical: str | None = Field(default=None, max_length=20)
+    area: str | None = Field(default=None, max_length=80)
+    address: str | None = Field(default=None, max_length=300)
+    phone: str | None = Field(default=None, max_length=80)
+    telegram: str | None = Field(default=None, max_length=160)
+    facebook: str | None = Field(default=None, max_length=300)
+    website: str | None = Field(default=None, max_length=300)
+    email: str | None = Field(default=None, max_length=320)
+    notes: str | None = Field(default=None, max_length=4000)
+    status: LeadStatus | None = None
+
+
+class SalesLeadImportRequest(APIModel):
+    text: str = Field(min_length=1, max_length=500_000)
+
+
+class SalesLeadImportRead(APIModel):
+    created: int
+    skipped: int
+    errors: list[str] = Field(default_factory=list)
+
+
+class AgentActionRead(APIModel):
+    id: UUID
+    agent: str
+    kind: str
+    status: str
+    channel: str
+    title: str
+    body: str
+    reason: str | None = None
+    evidence: list[str] = Field(default_factory=list)
+    source: str
+    company_id: UUID | None = None
+    company_name: str | None = None
+    recipient: str | None = None
+    conversation_id: UUID | None = None
+    lead: SalesLeadRead | None = None
+    created_at: datetime
+    decided_at: datetime | None = None
+    sent_at: datetime | None = None
+
+
+class AgentActionApproveRequest(APIModel):
+    body: str | None = Field(default=None, max_length=4000)
