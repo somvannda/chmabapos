@@ -8,13 +8,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -87,11 +91,14 @@ fun AuthScaffold(
         modifier = modifier
             .fillMaxSize()
             // the sheet colour also paints the 18dp strip the offset exposes
-            .background(ChmabaSurface),
+            .background(ChmabaSurface)
+            .windowInsetsPadding(WindowInsets.safeDrawing),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .widthIn(max = 520.dp)
+                .align(Alignment.CenterHorizontally)
                 .background(
                     Brush.radialGradient(
                         colors = listOf(ChmabaLime.copy(alpha = 0.10f), Color.Transparent),
@@ -99,7 +106,7 @@ fun AuthScaffold(
                     ),
                 )
                 .background(HeroInk)
-                .padding(start = 22.dp, end = 22.dp, top = 56.dp, bottom = 44.dp),
+                .padding(start = 22.dp, end = 22.dp, top = 32.dp, bottom = 44.dp),
         ) {
             ChmabaLogo(onDark = true)
             Spacer(Modifier.height(20.dp))
@@ -117,13 +124,15 @@ fun AuthScaffold(
                 color = HeroMuted,
                 fontSize = 12.5.sp,
                 lineHeight = 20.sp,
-                modifier = Modifier.width(280.dp),
+                modifier = Modifier.widthIn(max = 280.dp),
             )
         }
 
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .widthIn(max = 520.dp)
+                .align(Alignment.CenterHorizontally)
                 .weight(1f)
                 .offset(y = (-18).dp)
                 .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
