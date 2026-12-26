@@ -214,15 +214,16 @@ GUIDES: Final[list[dict[str, Any]]] = [
             {
                 "heading": "Answer the onboarding questions",
                 "body": [
-                    "Onboarding asks for the company name, the first store name, the country and the currency. Then it asks what kind of business you run. Choose 'Cafe / coffee shop'.",
+                    "Onboarding has three short steps. The first asks for the company name, the first store name, the business type, the country and the currency. Choose 'Cafe / coffee shop' as the business type. Then answer two quick questions about your stores and team, and choose a plan.",
                     "The business type is not cosmetic. It seeds useful starting categories and turns on the feature packs a coffee counter usually needs: variants for sizes, modifiers for milk and sugar, and delivery. You can change individual feature packs later without changing the business type.",
                 ],
                 "steps": [
                     "Enter the company name as it should appear on reports.",
                     "Enter the store name customers and staff will recognise.",
-                    "Choose your country and primary currency.",
                     "Choose Cafe / coffee shop as the business type.",
-                    "Pick the plan you want to start on; the free plan is enough for a first store.",
+                    "Choose your country and default currency.",
+                    "Say how many stores you will run and who sells with you.",
+                    "Pick a plan. Free covers one owner, sales, stock and KHQR; shifts, refunds, staff accounts and suppliers need Starter.",
                 ],
                 "tip": "The company is the umbrella; the store is the physical counter. You can add more stores later without recreating the company.",
             },
@@ -242,15 +243,15 @@ GUIDES: Final[list[dict[str, Any]]] = [
             {
                 "heading": "Set currency, tax and receipt basics",
                 "body": [
-                    "Open Settings before the first sale. Confirm the primary currency, enable KHR if you accept riel, and add the exchange rate you use at the counter. Then set the tax rate that applies to your sales and choose whether displayed prices include it.",
+                    "Open Settings before the first sale. Confirm the primary currency, enable KHR if you accept riel, and add the exchange rate you use at the counter. Then set the tax rate that applies to your sales under Store settings, and choose under Receipts whether tax is charged and whether displayed prices include it. A new store starts at 10 percent, so set 0 or switch the tax off if you do not charge it.",
                     "These choices affect totals, receipts and reports, so decide them before training anyone. Changing them later is possible but confusing during service.",
                 ],
                 "steps": [
                     "Open Settings and choose Currencies to confirm the primary currency.",
                     "Enable a second currency only if you actually accept it.",
                     "Set the exchange rate you will use at the counter.",
-                    "Open Store settings and enter the address and tax rate.",
-                    "Open Receipts and add your logo, footer and order prefix.",
+                    "Open Store settings and enter the address and the Service tax rate.",
+                    "Open Receipts, choose Apply service tax and Prices include tax, then add your logo, footer and order prefix.",
                 ],
                 "tip": "If you are unsure about tax, set the rate your accountant confirms and keep a note of the decision. Do not guess a rate on launch day.",
             },
@@ -390,7 +391,7 @@ GUIDES: Final[list[dict[str, Any]]] = [
                 "steps": [
                     "Open Products and find the drink.",
                     "Choose Manage variants on the product row.",
-                    "Add one variant per size with its own name, SKU, price and cost.",
+                    "Choose Add variant for each size and give it its own name, SKU, price and cost.",
                     "Set stock per variant only if you track the drink itself.",
                     "Save and check that each size appears as its own tile on the register.",
                 ],
@@ -404,7 +405,7 @@ GUIDES: Final[list[dict[str, Any]]] = [
                 ],
                 "steps": [
                     "Open Products and choose Modifier groups.",
-                    "Create a group such as Milk and add Whole, Oat, Soy and Almond.",
+                    "Choose Add group, name it Milk and add the options Whole, Oat, Soy and Almond.",
                     "Set a price difference only where the supplier charges you more.",
                     "Mark the group required if the barista must make a choice.",
                     "Open the product, choose the modifier group in Edit product, and save.",
@@ -490,20 +491,20 @@ GUIDES: Final[list[dict[str, Any]]] = [
             {
                 "heading": "Read the margin report",
                 "body": [
-                    "Open Reports and choose the Margin report. It compares what you sold with the cost price recorded on each product. The result is a gross-margin view, not a full profit-and-loss statement: rent, wages and utilities are not in it.",
+                    "Open Reports and scroll to Profit margin. It compares what you sold with the cost price recorded on each product. The result is a gross-margin view, not a full profit-and-loss statement: rent, wages and utilities are not in it.",
                     "Look for drinks that sell well but contribute little, and drinks with a healthy margin that nobody orders. The first is a pricing conversation; the second is a menu or staff-training conversation.",
                 ],
                 "steps": [
                     "Open Reports and choose a period such as Last 7 days.",
-                    "Open the Margin report.",
-                    "Sort by contribution, not only by quantity.",
+                    "Scroll to Profit margin and read Margin by product.",
+                    "Compare Margin and Margin %, not only the quantity sold.",
                     "Write down the three products to reprice and the three to promote.",
                 ],
             },
             {
                 "heading": "Set a discount floor",
                 "body": [
-                    "A discount is a transfer from your margin to the customer. Decide the maximum percentage a cashier may give without approval and configure the approval policy so larger discounts pause for a manager.",
+                    "A discount is a transfer from your margin to the customer. Decide the maximum percentage a cashier may give without approval and configure the approval policy so larger discounts are flagged for review.",
                     "Do the arithmetic before a promotion: if a drink has a 65 percent gross margin, a 20 percent discount still leaves money; a 50 percent discount may leave almost none after packaging and waste.",
                 ],
                 "steps": [
@@ -565,7 +566,7 @@ GUIDES: Final[list[dict[str, Any]]] = [
             {
                 "heading": "Connect KHQR through ABA PayWay",
                 "body": [
-                    "Open Settings and choose Bank & KHQR. Paste the PayWay link for the company, or for one store if the store has its own merchant account. Save the link and choose Test connection.",
+                    "Open Settings and choose Bank & KHQR. Paste the PayWay link for the company, or for one store if the store has its own merchant account. Save the link. Chmaba connects it to your store, usually within 24 hours; then choose Test connection.",
                     "Once the link is verified, KHQR appears as a payment method at checkout. A store-level link overrides the company link for that store, which is useful when each branch settles to a different account.",
                 ],
                 "steps": [
@@ -586,7 +587,7 @@ GUIDES: Final[list[dict[str, Any]]] = [
                 "steps": [
                     "Choose whether an open shift is required.",
                     "Turn discounts and tips on or off for the counter.",
-                    "Turn on auto-print if you always print a receipt.",
+                    "Turn on Auto-print receipt if you always print a receipt.",
                     "Save and make a test sale.",
                 ],
             },
@@ -657,12 +658,12 @@ GUIDES: Final[list[dict[str, Any]]] = [
             {
                 "heading": "Open the register",
                 "body": [
-                    "Open Point of sale. If your settings require a shift, choose Open shift and enter the opening cash float. Every sale after that belongs to the shift, which is what makes the end-of-day cash count meaningful.",
+                    "Open Point of sale. If your settings require a shift, choose the Open shift button above the products and enter the opening float. Shifts are part of the Starter plan; on Free, start selling straight away. Every sale after that belongs to the shift, which is what makes the end-of-day cash count meaningful.",
                     "Set the order type before adding items: Takeaway for the queue at the bar, Dine-in if the customer is staying, Delivery if the order goes out. The choice is saved on the order and appears in reports.",
                 ],
                 "steps": [
                     "Open Point of sale.",
-                    "Choose Open shift and enter the cash float.",
+                    "On Starter or Pro, choose Open shift and enter the float.",
                     "Choose Takeaway or Delivery (Dine-in appears when the Tables pack is on).",
                     "Confirm the cart is empty or clear it before starting.",
                 ],
@@ -686,15 +687,15 @@ GUIDES: Final[list[dict[str, Any]]] = [
             {
                 "heading": "Take the payment",
                 "body": [
-                    "Choose Charge to open the payment screen. For cash, enter the amount received and confirm the change. For KHQR, choose KHQR and show the code to the customer, then wait for the confirmation on screen.",
-                    "For a split payment, add the first tender, then the second, until the remaining balance is zero. Cash plus KHQR on one sale is supported and is common when a customer wants to use up cash.",
+                    "Choose Charge to open the payment screen. The row starts as Cash with the full amount. Type the amount the customer gave you and the screen shows the change due. For KHQR, open the Cash menu, choose KHQR and complete the sale to show the code, then wait for the confirmation on screen.",
+                    "For a split payment, lower the first amount, choose Add another tender and enter the rest until the full total is covered. Cash plus KHQR on one sale is supported and is common when a customer wants to use up cash.",
                 ],
                 "steps": [
                     "Choose Charge.",
                     "For cash, enter the amount received and check the change.",
                     "For KHQR, show the QR and wait for confirmation.",
-                    "For a split, add each tender until the balance is zero.",
-                    "Complete the sale and print or email the receipt.",
+                    "For a split, choose Add another tender until the total is covered.",
+                    "Choose Complete sale, then print or email the receipt.",
                 ],
                 "tip": "If the KHQR confirmation is slow, do not re-enter the sale. Wait for the state to settle, or use the order in Orders to check its payment status.",
             },
@@ -708,7 +709,7 @@ GUIDES: Final[list[dict[str, Any]]] = [
                     "Confirm the receipt printed or the customer display shows the total.",
                     "Hand the receipt to the customer.",
                     "Open Orders to confirm the sale is listed as paid.",
-                    "Void the test sale with a refund if it was not a real sale.",
+                    "If it was only a test, open More actions on the order and choose Void.",
                 ],
             },
         ],
@@ -741,6 +742,7 @@ GUIDES: Final[list[dict[str, Any]]] = [
             "Know when a refund needs manager approval",
         ],
         "requirements": [
+            "The Starter plan for refunds; holds and split payments work on Free",
             "A completed test sale to practise on",
             "A manager account if approval rules are on",
         ],
@@ -748,28 +750,28 @@ GUIDES: Final[list[dict[str, Any]]] = [
             {
                 "heading": "Hold an order instead of deleting it",
                 "body": [
-                    "With items in the cart, choose Hold and add a label such as the customer's name or 'table 4'. The cart clears so you can serve the next customer, and the order waits under Held.",
-                    "When the customer is ready, open Held, find the order and resume it. The items return to the cart. Discard only when the customer has left; it removes the parked order for good.",
+                    "With items in the cart, choose the Hold order button and add a label such as the customer's name or 'table 4'. The cart clears so you can serve the next customer, and the order waits under Held orders.",
+                    "When the customer is ready, open Held orders, find the order and choose Resume. The items return to the cart. Discard only when the customer has left; it removes the parked order for good.",
                 ],
                 "steps": [
                     "Add the items to the cart.",
-                    "Choose Hold and enter a recognisable label.",
+                    "Choose Hold order and enter a recognisable label.",
                     "Serve the next customer.",
-                    "Open Held, choose the order and resume it.",
+                    "Open Held orders and choose Resume on the order.",
                     "Charge as usual.",
                 ],
-                "tip": "If the cart already has items when you resume, choose whether to replace or merge them.",
+                "tip": "Resuming replaces what is in the cart. If the cart has items you need, choose Keep, hold that order first, then resume the other one.",
             },
             {
                 "heading": "Split the payment",
                 "body": [
-                    "Open Charge and enter the first tender: choose the method and the amount, then add it. The remaining balance updates. Add the second tender for the rest and finish when the balance is zero.",
+                    "Open Charge. In the first row choose the method and type the amount paid that way. Choose Add another tender for the rest, and complete the sale when the tendered amount covers the total.",
                     "Do not complete a sale while a balance remains unless your policy allows it; the payment record should match what the customer actually handed over.",
                 ],
                 "steps": [
                     "Choose Charge.",
                     "Choose the first method and enter its amount.",
-                    "Add the tender.",
+                    "Choose Add another tender.",
                     "Choose the second method and enter the remaining amount.",
                     "Complete the sale when the balance reaches zero.",
                 ],
@@ -777,12 +779,12 @@ GUIDES: Final[list[dict[str, Any]]] = [
             {
                 "heading": "Refund the right way",
                 "body": [
-                    "Open Orders, find the sale and choose Refund. Choose the quantity to refund for each line, pick the refund method and add a reason. Confirm only when the quantities and method are correct.",
+                    "Refunds are part of the Starter plan. Open Orders, find the sale, open its More actions menu and choose Refund. Choose the quantity to refund for each line, pick the refund method and add a reason. Confirm only when the quantities and method are correct.",
                     "A full refund returns the whole sale; a partial refund returns only the chosen quantities. For tracked goods, the stock returns to inventory. For serial-tracked goods, the serial is released.",
                 ],
                 "steps": [
                     "Open Orders and find the sale.",
-                    "Choose Refund.",
+                    "Open More actions on the row and choose Refund.",
                     "Set the quantity for each line; use zero for lines that stay.",
                     "Choose the refund method and enter a reason.",
                     "Confirm and give the customer the refund receipt.",
@@ -792,11 +794,11 @@ GUIDES: Final[list[dict[str, Any]]] = [
             {
                 "heading": "Cancel an unpaid order",
                 "body": [
-                    "An order that was never paid should be cancelled, not refunded. Open Orders, filter to Pending, open the order and choose Cancel. Add a reason. No stock changes because the sale never took payment.",
+                    "An order that was never paid should be cancelled, not refunded. Open Orders, filter to Pending, open More actions on the order and choose Cancel. Add a reason. No stock changes because the sale never took payment.",
                 ],
                 "steps": [
                     "Open Orders and filter to Pending.",
-                    "Open the order.",
+                    "Open More actions on the order.",
                     "Choose Cancel and add a reason.",
                     "Confirm the order is marked cancelled.",
                 ],
@@ -868,21 +870,21 @@ GUIDES: Final[list[dict[str, Any]]] = [
             {
                 "heading": "Receive deliveries and record waste",
                 "body": [
-                    "When a delivery arrives, open Inventory, find the product and choose Restock. Enter the quantity received and a reason such as Delivery. On-hand stock updates for every register in that store.",
+                    "When a delivery arrives, open Inventory, find the product and choose Receive stock. Enter the quantity to receive, and the supplier and reference if you have them. On-hand stock updates for every register in that store.",
                     "Waste is a stock movement too. Spilled milk, stale pastries and cups used for training should be adjusted down with a reason. If waste is invisible, your margin report will blame the menu for a process problem.",
                 ],
                 "steps": [
                     "Count the delivery before signing for it.",
-                    "Use Restock to add the received quantity.",
-                    "Choose Adjust and enter the new counted quantity, lower than the current one, for waste or breakage.",
-                    "Pick a reason so the movement is explainable later.",
+                    "Choose Receive stock on the product and enter the quantity.",
+                    "Choose Adjust stock and enter the new counted quantity, lower than the current one, for waste or breakage.",
+                    "Type a reason so the movement is explainable later.",
                     "Review Stock history when a count does not match.",
                 ],
             },
             {
                 "heading": "Use suppliers and purchase orders when ordering gets complex",
                 "body": [
-                    "For a single shop, a paper order list is fine. When you have several suppliers, lead times or stores, record them. Open Suppliers and add the contact and phone number. Open Purchase orders, create an order with the product, supplier and quantity, and receive it when the delivery arrives.",
+                    "For a single shop, a paper order list is fine. When you have several suppliers, lead times or stores, record them. Suppliers and purchase orders are part of the Starter plan. Open Suppliers and add the contact and phone number. Open Purchase orders, create an order with the product, supplier and quantity, and receive it when the delivery arrives.",
                     "A purchase order gives you a record of what was ordered versus what arrived, which is the quickest way to catch a short delivery.",
                 ],
                 "steps": [
@@ -923,6 +925,7 @@ GUIDES: Final[list[dict[str, Any]]] = [
             "Record waste and hand over the next shift",
         ],
         "requirements": [
+            "The Starter plan or higher for shifts",
             "A cash drawer with a counted float",
             "The shift setting enabled or a decision to use it",
         ],
@@ -930,7 +933,7 @@ GUIDES: Final[list[dict[str, Any]]] = [
             {
                 "heading": "Open with a counted float",
                 "body": [
-                    "Count the opening cash before the first sale and enter it when you open the shift. Count it with a second person if the amount is large. The float is not sales; it is the cash that must still be in the drawer at close.",
+                    "Shifts are part of the Starter plan. Count the opening cash before the first sale and enter it when you open the shift. Count it with a second person if the amount is large. The float is not sales; it is the cash that must still be in the drawer at close.",
                     "If the shop does not use shifts, at least count the drawer at the start of the day and write the number down. A number you cannot compare is not a control.",
                 ],
                 "steps": [
@@ -1014,6 +1017,7 @@ GUIDES: Final[list[dict[str, Any]]] = [
             "Run a first-shift training checklist",
         ],
         "requirements": [
+            "The Starter plan or higher for staff accounts",
             "The team member's email address",
             "A decision on which stores each person can access",
             "A discount and refund policy",
@@ -1022,11 +1026,11 @@ GUIDES: Final[list[dict[str, Any]]] = [
             {
                 "heading": "Use the smallest role that fits",
                 "body": [
-                    "The owner has full access, including billing and team management. A manager runs the store and sees reports and approvals. An inventory manager handles products, stock, suppliers and purchases. A cashier sells and looks after customers without settings or reports.",
+                    "Staff accounts are part of the Starter plan; Free has one owner. The owner has full access, including billing and team management. A manager runs the store and sees reports and approvals. An inventory manager handles products, stock, suppliers and purchases. A cashier sells and looks after customers without settings or reports.",
                     "Give each person the smallest role that lets them do their job. A barista does not need billing access to make coffee.",
                 ],
                 "steps": [
-                    "Open Team access and choose Invite.",
+                    "Open Team access and choose Invite teammate.",
                     "Enter the email address.",
                     "Choose the role: manager, inventory manager or cashier.",
                     "Choose the stores the person can work in.",
@@ -1055,7 +1059,8 @@ GUIDES: Final[list[dict[str, Any]]] = [
                 "steps": [
                     "Decide the maximum cashier discount.",
                     "Decide the refund threshold that needs approval.",
-                    "Set the approval policy.",
+                    "Invite your first teammate; the approval policy opens once you have a team.",
+                    "Open Settings, choose Approval policy and save your limits.",
                     "Explain what happens on screen when approval is required.",
                     "Review approvals in Activity after the first week.",
                 ],
@@ -1287,6 +1292,7 @@ GUIDES: Final[list[dict[str, Any]]] = [
             "Know which feature packs the floor and kitchen need",
         ],
         "requirements": [
+            "The Starter plan or higher for tables, kitchen and delivery",
             "An email address you check regularly",
             "Restaurant and first store names",
             "Country, primary currency and tax rate",
@@ -1308,15 +1314,16 @@ GUIDES: Final[list[dict[str, Any]]] = [
             {
                 "heading": "Answer the onboarding questions",
                 "body": [
-                    "Onboarding asks for the company, first store, country and currency, then the business type. Choose Restaurant / food service.",
+                    "Onboarding asks for the company, the first store, the business type, the country and the currency. Choose Restaurant / food service as the business type. Then answer two quick questions and choose a plan.",
                     "The business type seeds restaurant categories and turns on the defaults a floor and kitchen need: tables, modifiers and delivery. You can still change individual packs later.",
                 ],
                 "steps": [
                     "Enter the company name as it should appear on reports.",
                     "Enter the restaurant name guests and staff recognise.",
-                    "Choose the country and primary currency.",
-                    "Choose Restaurant / food service.",
-                    "Pick the plan to start on; tables and kitchen need a plan that includes them.",
+                    "Choose Restaurant / food service as the business type.",
+                    "Choose the country and default currency.",
+                    "Say how many stores you will run and who sells with you.",
+                    "Pick Starter or Pro; tables, kitchen and delivery are not in the Free plan.",
                 ],
                 "tip": "The company is the business; the store is the physical restaurant. Add more branches later without rebuilding the company.",
             },
@@ -1337,11 +1344,11 @@ GUIDES: Final[list[dict[str, Any]]] = [
                 "heading": "Set currency, tax and receipts",
                 "body": [
                     "Open Settings before the first sale. Confirm the primary currency, enable a second currency only if you take it at the counter, and set the exchange rate you actually use.",
-                    "Set the tax rate and whether menu prices include it. Add the receipt logo, address and a short footer before training anyone.",
+                    "Set the tax rate under Store settings, and choose under Receipts whether menu prices include it. A new store starts at 10 percent. Add the receipt logo, address and a short footer before training anyone.",
                 ],
                 "steps": [
                     "Confirm the currency and exchange rate.",
-                    "Set the tax rate and inclusive/exclusive choice.",
+                    "Set the Service tax rate in Store settings, then choose Prices include tax in Receipts if it applies.",
                     "Open Store settings and add the address and phone.",
                     "Open Receipts and add the logo, footer and order prefix.",
                     "Print one test receipt before service.",
@@ -1472,6 +1479,7 @@ GUIDES: Final[list[dict[str, Any]]] = [
             "Use Floor statuses through service",
         ],
         "requirements": [
+            "The Starter plan or higher",
             "The numbered floor plan",
             "Seat count per table",
             "A printer for table QR codes if you use them",
@@ -1509,15 +1517,15 @@ GUIDES: Final[list[dict[str, Any]]] = [
             {
                 "heading": "Print and test table QR codes",
                 "body": [
-                    "If you use table ordering, each table has its own QR code. Print it from the table row and place it where a guest naturally scans it.",
+                    "If you use table ordering, turn on Enable online ordering under Settings, Online ordering. The same page then lists a QR code for every table. Print the codes there and place each one where a guest naturally scans it.",
                     "A table QR opens the store's table-ordering page for that table. Test one code with a phone before printing the rest, and rotate a code if a sticker is copied or lost.",
                 ],
                 "steps": [
-                    "Open the table row and print its QR code.",
-                    "Scan it with a phone and confirm the table name appears.",
+                    "Open Settings, choose Online ordering and turn on Enable online ordering.",
+                    "Under Table QR codes choose Print codes, then scan one with a phone and confirm the table name appears.",
                     "Place the code on the table.",
                     "Print the rest only after the first test passes.",
-                    "Rotate a code if it is lost or misused.",
+                    "Choose Rotate code on a table if its sticker is lost or misused.",
                 ],
             },
             {
@@ -1565,6 +1573,7 @@ GUIDES: Final[list[dict[str, Any]]] = [
             "Take payment and split the bill",
         ],
         "requirements": [
+            "The Starter plan or higher",
             "At least one open table",
             "At least one product on the menu",
             "A configured payment method",
@@ -1587,12 +1596,12 @@ GUIDES: Final[list[dict[str, Any]]] = [
                 "heading": "Add dishes and send the ticket",
                 "body": [
                     "Add each dish from the grid or search. Choose variants and modifiers where the kitchen needs them.",
-                    "Choose Hold to park the ticket and send it to the Kitchen board. The table keeps the ticket, so the guest can order more without starting a new bill.",
+                    "Choose Hold order to park the ticket and send it to the Kitchen board. The table keeps the ticket, so the guest can order more without starting a new bill.",
                 ],
                 "steps": [
                     "Add the starters, mains and drinks.",
                     "Choose any required modifiers.",
-                    "Choose Hold and label the ticket if needed.",
+                    "Choose Hold order and label the ticket if needed.",
                     "Open Kitchen and confirm the ticket appears with the table name.",
                 ],
                 "tip": "Holding is how a dine-in ticket reaches the kitchen. Charging completes the sale and closes the bill.",
@@ -1607,14 +1616,14 @@ GUIDES: Final[list[dict[str, Any]]] = [
                     "Open the ticket from Floor or Kitchen.",
                     "Set the seat for each line.",
                     "Set starters, mains, dessert or drinks as the course.",
-                    "Fire the course when the table is ready for it.",
+                    "Choose Fire starters, Fire mains or another course when the table is ready for it.",
                     "Mark the ticket served when the food is at the table.",
                 ],
             },
             {
                 "heading": "Take payment and close the bill",
                 "body": [
-                    "When service is finished, open the ticket and charge it. Cash, KHQR and split payments use the same payment screen as any sale.",
+                    "When service is finished, open Held orders on the register, resume the table's ticket and charge it. Cash, KHQR and split payments use the same payment screen as any sale.",
                     "Use split on the ticket when guests pay separately, then charge each share. The table becomes available again after the sale and the floor status is cleared.",
                 ],
                 "steps": [
@@ -1654,6 +1663,7 @@ GUIDES: Final[list[dict[str, Any]]] = [
             "Dispatch a delivery and record the driver",
         ],
         "requirements": [
+            "The Starter plan or higher",
             "The Tables and Delivery feature packs enabled",
             "At least one open dine-in ticket",
             "A delivery order for the dispatch test",
@@ -1662,12 +1672,12 @@ GUIDES: Final[list[dict[str, Any]]] = [
             {
                 "heading": "Read the kitchen board",
                 "body": [
-                    "Open Kitchen to see open tickets, grouped by course and labelled with table, seat and age. The oldest ticket is the one to look at first.",
+                    "Open Kitchen to see open tickets, grouped by course and labelled with table, seat and age. The board lists the newest ticket first and each card shows its age, so look at the oldest cards first.",
                     "Tickets from a table QR or online ordering carry a QR or Online badge, so the pass knows where the order came from.",
                 ],
                 "steps": [
                     "Open Kitchen before service.",
-                    "Check the oldest tickets first.",
+                    "Check the tickets with the highest age first; the newest are listed first.",
                     "Confirm table names and item counts.",
                     "Open a ticket to see seats and courses.",
                     "Refresh or leave the board open; it updates on its own.",
@@ -1676,13 +1686,13 @@ GUIDES: Final[list[dict[str, Any]]] = [
             {
                 "heading": "Fire courses and mark served",
                 "body": [
-                    "Open a ticket and fire the course the kitchen should start now. Starters can be fired while mains wait; firing a course marks those lines so the pass knows what is cooking.",
+                    "Open a ticket and fire the course the kitchen should start now. Starters can be fired while mains wait; Fire starters or Fire mains marks only those lines so the pass knows what is cooking.",
                     "When the food reaches the table, set the ticket to served. That is the signal the floor and the kitchen share, not a verbal call across the room.",
                 ],
                 "steps": [
                     "Open the ticket.",
                     "Set the seat and course for any unfiled line.",
-                    "Choose Fire all; per-course firing is not available yet.",
+                    "Choose Fire starters, Fire mains or another course; Fire all sends everything.",
                     "When the food is away, mark the ticket served.",
                     "Check the board for the next oldest ticket.",
                 ],
@@ -1747,6 +1757,7 @@ GUIDES: Final[list[dict[str, Any]]] = [
             "Record waste and prepare the next service",
         ],
         "requirements": [
+            "The Starter plan or higher for shifts and full reports",
             "A counted cash drawer",
             "All open tickets either paid or intentionally held",
             "Access to Reports as an owner or manager",
@@ -1838,6 +1849,7 @@ GUIDES: Final[list[dict[str, Any]]] = [
             "Run a first-service launch checklist",
         ],
         "requirements": [
+            "The Starter plan or higher for staff accounts",
             "The team's email addresses",
             "A discount and refund policy",
             "One quiet hour for a full service rehearsal",
@@ -1850,7 +1862,7 @@ GUIDES: Final[list[dict[str, Any]]] = [
                     "Give each person the smallest role that lets them do the job. A server does not need billing access to take an order.",
                 ],
                 "steps": [
-                    "Open Team access and choose Invite.",
+                    "Open Team access and choose Invite teammate.",
                     "Enter the email address.",
                     "Choose manager or cashier.",
                     "Choose the restaurants the person can work in.",
@@ -1866,7 +1878,7 @@ GUIDES: Final[list[dict[str, Any]]] = [
                 "steps": [
                     "Decide the maximum cashier discount.",
                     "Decide the refund and void threshold.",
-                    "Set the approval policy.",
+                    "Open Settings, choose Approval policy and save your limits; it opens once you have a teammate.",
                     "Explain what the screen does when approval is required.",
                     "Review approvals in Activity after the first service.",
                 ],
@@ -2008,6 +2020,7 @@ GUIDES: Final[list[dict[str, Any]]] = [
             "Check the barcode and batch packs",
         ],
         "requirements": [
+            "The Starter plan or higher for purchase orders and batches",
             "Email address",
             "Mart and store names",
             "Country, currency and tax rate",
@@ -2028,24 +2041,24 @@ GUIDES: Final[list[dict[str, Any]]] = [
             {
                 "heading": "Choose the mart business type",
                 "body": [
-                    "Enter the company, store, country and currency, then choose Mart / grocery. The pack enables barcode, brand, unit of measure, variants, batches and delivery defaults.",
+                    "Enter the company and store, choose Mart / grocery as the business type, then set the country and currency. The pack enables barcode, brand, unit of measure, variants, batches and delivery defaults.",
                 ],
                 "steps": [
                     "Enter the company and store names.",
+                    "Choose Mart / grocery as the business type.",
                     "Choose Cambodia and the currency you price in.",
-                    "Choose Mart / grocery.",
-                    "Pick a plan that includes purchasing and batches.",
+                    "Pick Starter or Pro; purchase orders and expiry batches are not in the Free plan.",
                 ],
                 "tip": "The business type sets defaults, not limits. You can switch individual packs off later.",
             },
             {
                 "heading": "Set currency, tax and receipts",
                 "body": [
-                    "Confirm the primary currency and any second currency you accept. Set the tax rate and whether shelf prices include it. Add the receipt logo and address before the first sale.",
+                    "Confirm the primary currency and any second currency you accept. Set the tax rate under Store settings, and choose under Receipts whether shelf prices include it. A new store starts at 10 percent. Add the receipt logo and address before the first sale.",
                 ],
                 "steps": [
                     "Confirm currency and exchange rate.",
-                    "Set the tax rate.",
+                    "Open Store settings and set the Service tax rate; use 0 if you do not charge tax.",
                     "Add the store address and phone.",
                     "Print a test receipt.",
                 ],
@@ -2151,6 +2164,7 @@ GUIDES: Final[list[dict[str, Any]]] = [
             "Set reorder points that reflect lead time",
         ],
         "requirements": [
+            "The Starter plan or higher",
             "Supplier contact details",
             "A delivery to receive",
             "Expiry dates for perishable lines",
@@ -2366,6 +2380,7 @@ GUIDES: Final[list[dict[str, Any]]] = [
             "Set currency, tax and receipt details",
         ],
         "requirements": [
+            "The Starter plan or higher for serials and warranty",
             "Email address",
             "Store name and address",
             "Country, currency and tax rate",
@@ -2380,7 +2395,8 @@ GUIDES: Final[list[dict[str, Any]]] = [
                     "Create the owner account.",
                     "Enter the email code.",
                     "Enter company and store names.",
-                    "Choose Electronics store.",
+                    "Choose Electronics store as the business type.",
+                    "Pick Starter or Pro; serials, warranty and trade-in are not in the Free plan.",
                 ],
             },
             {
@@ -2402,7 +2418,7 @@ GUIDES: Final[list[dict[str, Any]]] = [
                 ],
                 "steps": [
                     "Confirm the primary currency.",
-                    "Set the tax rate.",
+                    "Open Store settings and set the Service tax rate; use 0 if you do not charge tax.",
                     "Add the store address and logo.",
                     "Print a test receipt.",
                 ],
@@ -2436,6 +2452,7 @@ GUIDES: Final[list[dict[str, Any]]] = [
             "Record condition and warranty per unit",
         ],
         "requirements": [
+            "The Starter plan or higher",
             "Model list with cost and price",
             "Serial and IMEI per unit",
             "Condition and warranty terms",
@@ -2444,26 +2461,26 @@ GUIDES: Final[list[dict[str, Any]]] = [
             {
                 "heading": "Create the model",
                 "body": [
-                    "Open Products and add the model with brand, category, price, cost and barcode. Turn on Track serials. The product starts at zero stock because each unit must be added with its own identity.",
+                    "Open Products and add the model with brand, category, price, cost and barcode. Turn on Track serials / IMEI. The product starts at zero stock because each unit must be added with its own identity.",
                 ],
                 "steps": [
                     "Add the model name, brand and category.",
                     "Set price and cost.",
-                    "Turn on Track serials.",
+                    "Turn on Track serials / IMEI.",
                     "Save and open the unit list.",
                 ],
             },
             {
                 "heading": "Add each unit",
                 "body": [
-                    "Open the product and choose Add serials. Enter the serial number, IMEI, unit cost and warranty. For a used device, add the condition grade, battery health and a note.",
+                    "On the product row choose Manage serials. Enter the supplier and customer warranty months, type one serial or IMEI per line, then choose Add serials. For a used device, choose Grade on the unit to record its condition and battery health.",
                 ],
                 "steps": [
-                    "Choose Add serials.",
-                    "Enter serial and IMEI.",
-                    "Set the supplier and customer warranty; unit cost comes from the purchase receipt.",
-                    "Set the customer warranty.",
-                    "Add condition and battery health for a used unit.",
+                    "Choose Manage serials on the product row.",
+                    "Set the supplier and customer warranty months.",
+                    "Type one serial or IMEI per line.",
+                    "Choose Add serials; unit cost comes from the purchase receipt.",
+                    "Choose Grade to record condition and battery health for a used unit.",
                 ],
                 "tip": "Serial numbers must be unique across the company, so the same unit cannot be stocked twice.",
             },
@@ -2509,6 +2526,7 @@ GUIDES: Final[list[dict[str, Any]]] = [
             "Refund or trade in a unit correctly",
         ],
         "requirements": [
+            "The Starter plan or higher",
             "A serialized product with units in stock",
             "A warranty term per unit",
             "A configured payment method",
@@ -2517,11 +2535,11 @@ GUIDES: Final[list[dict[str, Any]]] = [
             {
                 "heading": "Pick the unit at checkout",
                 "body": [
-                    "Add the model at the register. The serial picker opens and lists the units in stock; choose the exact serial or IMEI the customer is buying. The warranty clock starts when the sale completes.",
+                    "Add the model at the register. The cart line shows 0/1 serials; tap it to list the units in stock, select the exact serial or IMEI the customer is buying and choose Confirm. The warranty clock starts when the sale completes.",
                 ],
                 "steps": [
                     "Add the model to the cart.",
-                    "Choose the exact serial.",
+                    "Tap 0/1 serials on the cart line and select the exact unit.",
                     "Confirm the cart line shows the unit.",
                     "Charge and print the receipt with the serial.",
                 ],
@@ -2529,7 +2547,7 @@ GUIDES: Final[list[dict[str, Any]]] = [
             {
                 "heading": "Look up a serial",
                 "body": [
-                    "Use Find a serial on POS or Products. A serial lookup shows the sale, customer, warranty and condition history, which is what you need at the counter.",
+                    "Use Find a serial on Point of sale or Inventory. A serial lookup shows the sale, customer, warranty and condition history, which is what you need at the counter.",
                 ],
                 "steps": [
                     "Open Find a serial.",
@@ -2581,6 +2599,7 @@ GUIDES: Final[list[dict[str, Any]]] = [
             "Charge for an out-of-warranty repair",
         ],
         "requirements": [
+            "The Starter plan or higher",
             "The unit was sold with its serial recorded",
             "A product to use as the repair service line",
             "A part in stock or a Repairs expense for the part",
@@ -2592,7 +2611,7 @@ GUIDES: Final[list[dict[str, Any]]] = [
                     "Look up the serial and check its sale date and customer warranty. A unit inside warranty is a claim; a unit outside warranty is a paid repair, which is a sale of its own.",
                 ],
                 "steps": [
-                    "Open Products and find the product's serials, then search the serial.",
+                    "Open Inventory, choose Find a serial and search the serial or IMEI.",
                     "Check the sale date, customer warranty end and condition history.",
                     "Decide: claim inside warranty, paid repair outside it.",
                 ],
@@ -2752,6 +2771,7 @@ GUIDES: Final[list[dict[str, Any]]] = [
                     "Enter the email code.",
                     "Enter company and store names.",
                     "Choose the closest business type.",
+                    "Pick a plan; shifts, refunds and staff accounts need Starter.",
                 ],
             },
             {
@@ -2761,7 +2781,7 @@ GUIDES: Final[list[dict[str, Any]]] = [
                 ],
                 "steps": [
                     "Confirm the primary currency.",
-                    "Set the tax rate.",
+                    "Open Store settings and set the Service tax rate; use 0 if you do not charge tax.",
                     "Add the store address and logo.",
                     "Print a test receipt.",
                 ],
@@ -2904,7 +2924,7 @@ GUIDES: Final[list[dict[str, Any]]] = [
                 ],
                 "steps": [
                     "Open Orders and find the sale.",
-                    "Choose Refund.",
+                    "Open More actions on the row and choose Refund.",
                     "Set the quantity and method.",
                     "Add a reason and confirm.",
                 ],
@@ -2951,6 +2971,7 @@ GUIDES: Final[list[dict[str, Any]]] = [
             "Settle an online ticket at the register",
         ],
         "requirements": [
+            "The Starter plan or higher",
             "A store with products and prices",
             "Store address and phone",
             "Decision on whether online orders are prepaid",
@@ -3098,6 +3119,7 @@ GUIDES: Final[list[dict[str, Any]]] = [
             "Put refunds and discounts behind approval",
         ],
         "requirements": [
+            "The Starter plan or higher",
             "The teammate's email address",
             "The job they will do",
             "Owner or manager access",
@@ -3125,7 +3147,7 @@ GUIDES: Final[list[dict[str, Any]]] = [
                     "Read the permission count on each built-in role.",
                     "Give the counter a cashier, not a manager.",
                     "Give receiving an inventory manager.",
-                    "Create a custom role when a job needs a different mix.",
+                    "Create a custom role when a job needs a different mix; custom roles are part of the Pro plan.",
                 ],
                 "tip": "A role that can edit prices and costs can change your margin; keep that away from the counter.",
             },
@@ -3135,7 +3157,7 @@ GUIDES: Final[list[dict[str, Any]]] = [
                     "Approval policy switches on once the workspace has a team. Review lets the action happen and flags it; Approval blocks it until an allowed role agrees. Selling is never blocked.",
                 ],
                 "steps": [
-                    "Open Settings and choose Approval policy.",
+                    "Invite a teammate first, then open Settings and choose Approval policy.",
                     "Turn the approval controls on.",
                     "Set the refund and discount thresholds.",
                     "Choose who can approve, then watch the Approvals queue.",
@@ -3171,6 +3193,7 @@ GUIDES: Final[list[dict[str, Any]]] = [
             "Check the stock and cost after receiving",
         ],
         "requirements": [
+            "The Starter plan or higher",
             "Supplier names and contacts",
             "Products already in the catalogue",
             "The cost you actually pay per unit",
