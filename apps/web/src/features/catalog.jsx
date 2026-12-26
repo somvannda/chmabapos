@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { AlertTriangle, ArrowRightLeft, Boxes, Check, Download, Edit3, Eye, Grid2X2, History, List, Package, Plus, RefreshCw, Search, Settings2, Shuffle, Tag, ToggleLeft, ToggleRight, Trash2, TrendingUp, Truck, WalletCards, X } from "lucide-react";
+import { AlertTriangle, ArrowRightLeft, Boxes, Check, CircleDollarSign, Download, Edit3, Eye, Grid2X2, History, List, Package, Plus, RefreshCw, Search, Settings2, Shuffle, Tag, ToggleLeft, ToggleRight, Trash2, TrendingUp, Truck, WalletCards, X } from "lucide-react";
 import { Modal, Field, Dropdown, IconButton, Button, ProductMark, formatCurrencyAmount, Badge } from "../components/ui";
 import { SmallStat, ConfirmDialog, MetricCard } from "./widgets";
 

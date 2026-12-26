@@ -79,4 +79,15 @@ test.describe("Overview dashboard", () => {
     await expect(page.getByText(/happening at your store/)).toContainText("last 7 days");
     await expect(page.getByText("Page could not render")).toHaveCount(0);
   });
+
+  // A missing import only fails when its page renders, so the build stays green
+  // while the page is down. Open every page instead.
+  test("every workspace page renders", async ({ page }) => {
+    test.setTimeout(120000);
+    for (const view of ["pos", "orders", "customers", "catalog", "categories", "inventory", "repairs", "expenses", "bills", "reports", "team", "activity", "billing", "settings", "help", "support"]) {
+      await page.goto(`/${username}/${view}`);
+      await expect(page.getByRole("button", { name: "Sign out" }).first(), `${view} should render`).toBeAttached();
+      await expect(page.getByText("Page could not render"), `${view} should not crash`).toHaveCount(0);
+    }
+  });
 });
