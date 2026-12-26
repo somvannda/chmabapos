@@ -6559,6 +6559,16 @@ class PublicSalesBotRead(APIModel):
     username: str | None = None
 
 
+class ChannelRead(APIModel):
+    channel: str
+    ready: bool
+    problem: str | None = None
+
+
+class ChannelPostRead(APIModel):
+    url: str
+
+
 class TelegramLinkRead(APIModel):
     url: str | None = None
     connected: bool = False

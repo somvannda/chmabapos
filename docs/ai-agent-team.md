@@ -84,6 +84,19 @@ Do not collect listings by opening Google Maps in a script. That breaks Google's
 terms. Set a daily quota on the key in Google Cloud to cap the cost. Only a super
 admin can change the key.
 
+## Post to the public channel
+
+**AI team → Channel** publishes posts as the bot in `TELEGRAM_CHANNEL` (default
+`@chmabapos`). The bot must be an admin of the channel with permission to post.
+
+- Choose a folder. A `posts.json` in it gives the order and the words:
+  `[{"text": "Coffee shop"}, {"video": "1 Coffee shop/01 plan.mp4", "text": "..."}]`.
+  Without one, every MP4 becomes a post, in folder order.
+- Read or change each text, then confirm. Nothing is sent before that.
+- Posts already sent from this browser are skipped, so you can stop and go on later.
+- Only a super admin can post, only on the live server, and only to a channel.
+  Alerts, sales and customer data never use this path.
+
 ## Telegram sales bot
 
 Telegram does not let a bot write first. A shop presses **Start** on your link or
@@ -161,6 +174,7 @@ messages wait three days after an onboarding email.
 
 - `app/services/agent_team.py`: agents, schedule, limits, approval
 - `app/services/sales_leads.py`: Google search, scoring, import
+- `app/services/channel_posts.py`: posts to the public channel
 - `app/services/sales_bot.py`: Telegram bot
 - `app/services/telegram_approvals.py`: approvals in the group
 - `app/services/lead_mailing.py`: consent, email series, clicks

@@ -4,7 +4,7 @@ from __future__ import annotations
 import hmac
 from uuid import UUID
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile, status
 from sqlalchemy import case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -21,6 +21,8 @@ from app.schemas import (
     AgentTeamConfigRead,
     AgentTeamConfigUpdate,
     AgentTeamRead,
+    ChannelPostRead,
+    ChannelRead,
     GoogleKeyUpdate,
     GooglePlaceRead,
     LeadBotStateRequest,
@@ -42,7 +44,7 @@ from app.schemas import (
     SalesLeadUpdateRequest,
     TelegramLinkRead,
 )
-from app.services import agent_team, lead_mailing, sales_bot, sales_leads, telegram_approvals
+from app.services import agent_team, channel_posts, lead_mailing, sales_bot, sales_leads, telegram_approvals
 from app.services import ai as ai_service
 
 router = APIRouter(prefix="/admin/agents", tags=["platform-agents"])
@@ -406,6 +408,42 @@ async def admin_telegram_link(user: User = Depends(get_platform_admin), db: Asyn
     if not name:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Connect the Telegram bot first")
     return TelegramLinkRead(url=f"https://t.me/{name}?start={sales_bot.merchant_start(user.id)}", connected=user.telegram_chat_id is not None)
+
+
+@router.get("/channel", response_model=ChannelRead)
+async def read_channel(_: User = Depends(get_platform_admin), db: AsyncSession = Depends(get_db)) -> ChannelRead:
+    """The public channel, and whether the bot may post there."""
+    try:
+        await channel_posts.check(await channel_posts.bot_token(db))
+    except sales_bot.BotError as exc:
+        return ChannelRead(channel=settings.telegram_channel, ready=False, problem=str(exc))
+    return ChannelRead(channel=settings.telegram_channel, ready=True)
+
+
+@router.post("/channel/posts", response_model=ChannelPostRead, status_code=status.HTTP_201_CREATED)
+async def post_to_channel(
+    text: str = Form(min_length=1, max_length=4096),
+    silent: bool = Form(default=True),
+    video: UploadFile | None = File(default=None),
+    width: int | None = Form(default=None, ge=1, le=10000),
+    height: int | None = Form(default=None, ge=1, le=10000),
+    duration: int | None = Form(default=None, ge=0, le=36000),
+    actor: User = Depends(require_super_admin),
+    db: AsyncSession = Depends(get_db),
+) -> ChannelPostRead:
+    """Publish one post, written by the admin, to the public channel. Anyone can read it."""
+    content = await video.read(channel_posts.MAX_VIDEO + 1) if video is not None else None
+    try:
+        url = await channel_posts.publish(
+            await channel_posts.bot_token(db), text.strip(), video=content, silent=silent, width=width, height=height, duration=duration
+        )
+    except channel_posts.BadPost as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+    except sales_bot.BotError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    await audit(db, actor, "admin.channel_post", "agent_team", None, {"url": url, "text": text.strip()[:200], "video": video is not None})
+    await db.commit()
+    return ChannelPostRead(url=url)
 
 
 @router.get("/bot/chats", response_model=list[SalesLeadRead])

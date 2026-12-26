@@ -259,6 +259,15 @@ export const api = {
   adminLeadGoogleDetails: (token, id) => request(`/admin/agents/leads/${id}/google`, { token }),
   adminUpdateSalesBot: (token, body) => request("/admin/agents/bot", { ...json("PATCH", body), token }),
   adminTelegramLink: (token) => request("/admin/agents/telegram-link", { method: "POST", token }),
+  adminChannel: (token) => request("/admin/agents/channel", { token }),
+  adminPostToChannel: (token, { text, silent, video, width, height, duration }) => {
+    const form = new FormData();
+    form.append("text", text);
+    form.append("silent", String(silent));
+    if (video) form.append("video", video, "video.mp4");
+    for (const [key, value] of Object.entries({ width, height, duration })) if (value) form.append(key, String(value));
+    return request("/admin/agents/channel/posts", { method: "POST", body: form, token });
+  },
   adminBotChats: (token) => request("/admin/agents/bot/chats", { token }),
   adminLeadMessages: (token, id) => request(`/admin/agents/leads/${id}/messages`, { token }),
   adminReplyToLead: (token, id, body) => request(`/admin/agents/leads/${id}/messages`, { ...json("POST", { body }), token }),
