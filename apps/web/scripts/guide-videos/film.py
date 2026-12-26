@@ -3,6 +3,9 @@
     pip install playwright opencv-python-headless kokoro-onnx soundfile numpy
     python apps/web/scripts/guide-videos/film.py ring-up-your-first-sale
 
+Add ``--dry`` to run a scene and save one checking sheet instead of filming, or
+``--time`` to print its length.
+
 Needs the local API and web dev server plus the demo seed
 (``chmabapos_api/scripts/seed_guides_demo.py``) and ffmpeg. The voice is the
 open Kokoro model; set KOKORO_DIR to the folder holding ``kokoro-v1.0.onnx`` and
@@ -43,7 +46,7 @@ API = os.environ.get("GUIDE_API", "http://127.0.0.1:8001/api/v1")
 OUT = Path(__file__).resolve().parents[2] / "public" / "guide-videos"
 FPS = 30
 SCREEN = (1280, 720)  # CSS pixels the app is laid out in
-W, H = 1920, 1080  # video size
+W, H = 1600, 900  # video size
 SCALE = 2  # captured at 2560x1440 so a zoomed shot stays sharp
 RATE = 24000
 LEAD, TAIL = 0.15, 0.35  # silence around each sentence
@@ -59,7 +62,7 @@ class Beat:
     act: Callable[[Page], Awaitable[None]] | None = None
     click: bool = True
     zoom: float = 1.0
-    typed: str | None = None
+    typed: str | Callable[[], str] | None = None
     settle: int = 700
     card: str | None = None  # HTML title card instead of the app
     hold: float = 0.0  # extra seconds after the sentence
@@ -72,6 +75,8 @@ class Scene:
     beats: list[Beat]
     start: str = "dashboard"
     prepare: Callable[[Callable], None] | None = None
+    signed_out: bool = False
+    watch: Callable[[Page], None] | None = None  # attach listeners before the first beat
 
 
 @dataclass
@@ -79,6 +84,12 @@ class Shot:
     before: np.ndarray
     frames: list[np.ndarray] = field(default_factory=list)
     box: tuple[float, float, float, float] | None = None
+    typed: str | None = None
+
+    @property
+    def pace(self) -> int:
+        """Video frames per typed character: readable for a price, brisk for an address."""
+        return max(1, min(4, 44 // max(1, len(self.typed or ""))))
 
 
 def call(method: str, path: str, token: str | None = None, store: str | None = None, body: Any = None) -> Any:
@@ -98,62 +109,79 @@ async def picture(page: Page) -> np.ndarray:
 
 
 async def perform(scene: Scene) -> list[Shot]:
-    token = call("POST", "/auth/login", body={"email": scene.email, "password": scene.password})["access_token"]
-    call("PATCH", "/auth/me/preferences", token, body={"preferences": {"setup_journey_dismissed": True}})
-    store = call("GET", "/workspaces/current", token)["store"]["id"]
+    token = None
+    if not scene.signed_out:
+        token = call("POST", "/auth/login", body={"email": scene.email, "password": scene.password})["access_token"]
+        call("PATCH", "/auth/me/preferences", token, body={"preferences": {"setup_journey_dismissed": True}})
     if scene.prepare:
+        store = call("GET", "/workspaces/current", token)["store"]["id"]
         scene.prepare(lambda method, path, body=None: call(method, path, token, store, body))
     shots: list[Shot] = []
     async with async_playwright() as playwright:
         browser = await playwright.chromium.launch(executable_path=os.environ.get("CHROMIUM") or None)
         context = await browser.new_context(viewport={"width": SCREEN[0], "height": SCREEN[1]}, device_scale_factor=SCALE, timezone_id="Asia/Phnom_Penh")
-        await context.add_init_script(f"localStorage.setItem('chmaba.access_token', {json.dumps(token)})")
+        if token:
+            await context.add_init_script(f"localStorage.setItem('chmaba.access_token', {json.dumps(token)})")
         page = await context.new_page()
-        page.set_default_timeout(8000)
-        await page.goto(f"{APP}/{scene.email.split('@')[0]}/{scene.start}")
+        page.set_default_timeout(6000)
+        if scene.watch:
+            scene.watch(page)
+        await page.goto(f"{APP}/{scene.start}" if scene.signed_out else f"{APP}/{scene.email.split('@')[0]}/{scene.start}")
         await page.wait_for_timeout(2500)
-        # The help button floats over the page and is not part of any lesson.
-        await page.add_style_tag(content="button:has(> svg) { caret-color: transparent } [aria-label='Ask the assistant'] { visibility: hidden !important } [data-setup-reminder] { display: none !important }")
+        # The help button floats over the page and is not part of any lesson. The app is
+        # one page, so the rule lasts for the whole film.
+        await page.add_style_tag(content="[data-coach-overlay], [data-coach-pill] { display: none !important } button:has(> svg) { caret-color: transparent } [aria-label='Ask the assistant'] { visibility: hidden !important } [data-setup-reminder] { display: none !important }")
         card_page = await context.new_page()
         await card_page.goto(f"{APP}/guides")
         await card_page.wait_for_timeout(1200)
         for number, beat in enumerate(scene.beats, 1):
-            if beat.card:
-                await card_page.evaluate("html => { document.body.innerHTML = html }", beat.card)
-                await card_page.evaluate("document.fonts.ready")
-                await card_page.wait_for_timeout(300)
-                shots.append(Shot(before=await picture(card_page)))
-                continue
-            await page.bring_to_front()
-            shot = Shot(before=await picture(page))
-            if beat.target:
-                locator = beat.target(page)
-                await locator.scroll_into_view_if_needed()
-                await page.wait_for_timeout(150)
-                shot.before = await picture(page)
-                area = await locator.bounding_box()
-                assert area, f"beat {number}: nothing to point at"
-                shot.box = (area["x"], area["y"], area["width"], area["height"])
-                if beat.typed is not None:
-                    await locator.click(click_count=3)
-                    for character in beat.typed:
-                        await page.keyboard.type(character)
-                        await page.wait_for_timeout(60)
-                        shot.frames.append(await picture(page))
-                elif beat.click and not beat.act:
-                    await locator.click()
-            if beat.act:
-                await beat.act(page)
-            if beat.act or (beat.target and beat.click and beat.typed is None):
-                await page.wait_for_timeout(beat.settle)
-                # Move the real pointer away so no hover style is filmed.
-                await page.mouse.move(2, 2)
-                await page.wait_for_timeout(120)
-                shot.frames.append(await picture(page))
-            shots.append(shot)
-            print(f"  {number}/{len(scene.beats)} {beat.say[:60]}")
+            try:
+                await one(page, card_page, number, beat, shots)
+            except Exception as error:
+                await page.screenshot(path="/tmp/guide-video-error.png")
+                raise SystemExit(f"beat {number} ({beat.say}): {str(error).splitlines()[0]}")
         await browser.close()
     return shots
+
+
+async def one(page: Page, card_page: Page, number: int, beat: Beat, shots: list[Shot]) -> None:
+    if beat.card:
+        await card_page.evaluate("html => { document.body.innerHTML = html }", beat.card)
+        await card_page.evaluate("document.fonts.ready")
+        await card_page.wait_for_timeout(300)
+        shots.append(Shot(before=await picture(card_page)))
+        return
+    await page.bring_to_front()
+    shot = Shot(before=await picture(page))
+    if beat.target:
+        locator = beat.target(page)
+        await locator.scroll_into_view_if_needed()
+        await page.wait_for_timeout(200)
+        shot.before = await picture(page)
+        area = await locator.bounding_box()
+        assert area, f"beat {number}: nothing to point at"
+        shot.box = (area["x"], area["y"], area["width"], area["height"])
+        if beat.typed is not None:
+            shot.typed = beat.typed() if callable(beat.typed) else beat.typed
+            await locator.click(click_count=3)
+            for character in shot.typed:
+                await page.keyboard.type(character)
+                await page.wait_for_timeout(40)
+                shot.frames.append(await picture(page))
+            if beat.settle != 700:
+                await page.wait_for_timeout(beat.settle)
+                shot.frames.append(await picture(page))
+        elif beat.click and not beat.act:
+            await locator.click()
+    if beat.act:
+        await beat.act(page)
+    if beat.act or (beat.target and beat.click and beat.typed is None):
+        await page.wait_for_timeout(beat.settle)
+        # Move the real pointer away so no hover style is filmed.
+        await page.mouse.move(2, 2)
+        await page.wait_for_timeout(120)
+        shot.frames.append(await picture(page))
+    shots.append(shot)
 
 
 def ease(value: float) -> float:
@@ -210,6 +238,28 @@ def press_frame(samples: int) -> int:
 CLICK = (np.exp(-np.arange(int(RATE * 0.035)) / (RATE * 0.004)) * np.sin(2 * np.pi * 1900 * np.arange(int(RATE * 0.035)) / RATE) * 0.22).astype(np.float32)
 
 
+def proof(slug: str, scene: Scene, shots: list[Shot]) -> None:
+    """One sheet with every beat, its control marked, to check a scene without filming it."""
+    tiles = []
+    for number, (beat, shot) in enumerate(zip(scene.beats, shots), 1):
+        frame = cv2.warpAffine(shot.before, matrix(view_for(shot, beat.zoom)), (W, H), flags=cv2.INTER_AREA)
+        if shot.box:
+            zoom, cx, cy = view_for(shot, beat.zoom)
+            factor = W / SCREEN[0] * zoom
+            left, top = int((shot.box[0] - cx) * factor + W / 2), int((shot.box[1] - cy) * factor + H / 2)
+            cv2.rectangle(frame, (left, top), (left + int(shot.box[2] * factor), top + int(shot.box[3] * factor)), (0, 0, 255), 6)
+        frame = cv2.resize(frame, (480, 270), interpolation=cv2.INTER_AREA)
+        cv2.putText(frame, f"{number} {beat.say[:52]}", (6, 262), cv2.FONT_HERSHEY_SIMPLEX, 0.42, (0, 0, 255), 1, cv2.LINE_AA)
+        tiles.append(frame)
+    tiles.append(cv2.resize(shots[-2].frames[-1] if len(shots) > 1 and shots[-2].frames else shots[-1].before, (480, 270)))
+    while len(tiles) % 5:
+        tiles.append(np.zeros_like(tiles[0]))
+    folder = Path(os.environ.get("GUIDE_PROOFS", "/tmp/guide-proofs"))
+    folder.mkdir(parents=True, exist_ok=True)
+    cv2.imwrite(str(folder / f"{slug}.png"), np.vstack([np.hstack(tiles[i:i + 5]) for i in range(0, len(tiles), 5)]))
+    print(f"{slug}: ok, {len(scene.beats)} beats")
+
+
 def stamp(seconds: float) -> str:
     return f"{int(seconds // 3600):02d}:{int(seconds // 60 % 60):02d}:{seconds % 60:06.3f}"
 
@@ -220,6 +270,9 @@ def captions(cues: list[tuple[float, float, str]]) -> str:
 
 def film(slug: str, scene: Scene) -> None:
     OUT.mkdir(parents=True, exist_ok=True)
+    if "--dry" in sys.argv:
+        proof(slug, scene, asyncio.run(perform(scene)))
+        return
     folder = Path(os.environ.get("KOKORO_DIR", "."))
     voice = Kokoro(str(folder / "kokoro-v1.0.onnx"), str(folder / "voices-v1.0.bin"))
     speech = []
@@ -228,14 +281,15 @@ def film(slug: str, scene: Scene) -> None:
         assert rate == RATE
         speech.append(samples)
     acts = [bool(beat.act or (beat.target and beat.click)) for beat in scene.beats]
-    lengths = [
-        LEAD + len(samples) / RATE + (ACT + len(beat.typed or "") * 4 / FPS if act else TAIL) + beat.hold
-        for samples, beat, act in zip(speech, scene.beats, acts)
-    ]
-    print(f"{slug}: {sum(lengths):.1f} s")
     if "--time" in sys.argv:
+        print(f"{slug}: about {sum(LEAD + len(samples) / RATE + (ACT + 0.3 if act else TAIL) + beat.hold for samples, beat, act in zip(speech, scene.beats, acts)):.0f} s")
         return
     shots = asyncio.run(perform(scene))
+    lengths = [
+        LEAD + len(samples) / RATE + (ACT + len(shot.typed or "") * shot.pace / FPS if act else TAIL) + beat.hold
+        for samples, beat, act, shot in zip(speech, scene.beats, acts, shots)
+    ]
+    print(f"{slug}: {sum(lengths):.1f} s, {sum(acts)} taps")
 
     with tempfile.TemporaryDirectory() as work:
         track, cues_en, cues_km, clock, taps = [], [], [], 0.0, []
@@ -246,9 +300,9 @@ def film(slug: str, scene: Scene) -> None:
             part[lead:lead + len(samples)] = samples[: count - lead]
             if act:
                 moment = press_frame(len(samples))
-                for click in range(len(beat.typed or " ")):
-                    at = (moment + click * 4) * RATE // FPS
-                    tick = CLICK if beat.typed is None else CLICK * 0.5
+                for click in range(len(shot.typed or " ")):
+                    at = (moment + click * shot.pace) * RATE // FPS
+                    tick = CLICK if shot.typed is None else CLICK * 0.4
                     part[at:at + len(tick)] += tick[: max(0, count - at)]
                 scale, cx, cy = view_for(shot, beat.zoom)
                 left = (shot.box[0] - cx) * scale / SCREEN[0] + 0.5
@@ -258,7 +312,8 @@ def film(slug: str, scene: Scene) -> None:
                     "at": round(clock + (moment - 1) / FPS, 3),
                     "x": round(left * 100, 2), "y": round(top * 100, 2),
                     "w": round(shot.box[2] * scale / SCREEN[0] * 100, 2), "h": round(shot.box[3] * scale / SCREEN[1] * 100, 2),
-                    **({"type": beat.typed} if beat.typed is not None else {}),
+                    # Only a short amount is worth typing by hand; the film types the rest.
+                    **({"type": shot.typed} if shot.typed and len(shot.typed) <= 4 else {}),
                     "en": beat.say, "km": beat.km,
                 })
             track.append(part)
@@ -269,8 +324,8 @@ def film(slug: str, scene: Scene) -> None:
         target = OUT / f"{slug}.tmp.mp4"
         encoder = subprocess.Popen(
             ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-", "-i", f"{work}/voice.wav",
-             "-af", "loudnorm=I=-16:TP=-1.5:LRA=11", "-ar", "48000", "-c:v", "libx264", "-preset", "slow", "-crf", "25", "-tune", "animation", "-g", "150",
-             "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "80k", "-movflags", "+faststart", str(target)],
+             "-af", "loudnorm=I=-16:TP=-1.5:LRA=11", "-ar", "48000", "-c:v", "libx264", "-preset", "slow", "-crf", "28", "-tune", "animation", "-g", "150",
+             "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "56k", "-ac", "1", "-movflags", "+faststart", str(target)],
             stdin=subprocess.PIPE,
         )
         view = (1.0, SCREEN[0] / 2, SCREEN[1] / 2)
@@ -290,7 +345,7 @@ def film(slug: str, scene: Scene) -> None:
                 source = shot.before
                 fade = None
                 if index >= press and shot.frames:
-                    step = (index - press) / 4 if beat.typed is not None else index - press
+                    step = (index - press) / shot.pace if beat.typed is not None else index - press
                     source = shot.frames[min(len(shot.frames) - 1, int(step))] if beat.typed is not None else shot.frames[-1]
                     if beat.typed is None and index - press < 5:
                         fade = (shot.before, (index - press + 1) / 6)

@@ -4,7 +4,7 @@
 // control can be used right now, so it follows the merchant without tracking
 // clicks: Charge only becomes usable once the cart has an item, and "Complete
 // sale" only exists once the payment window is open. A hint with `whileEmpty`
-// steps aside as soon as its field has a value.
+// steps aside as soon as its field has a value, or when `unless` is on the page.
 //
 // Pure data and logic: no React, so it runs under node:test.
 
@@ -24,6 +24,7 @@ export const SETUP_TOUR = {
       { key: "tour.add-product.1", selector: '[data-coach="catalog-add-product"]' },
       { key: "tour.add-product.2", selector: '[data-coach="product-form"] input[name="name"]', whileEmpty: true },
       { key: "tour.add-product.3", selector: '[data-coach="product-form"] input[name="price"]', whileEmpty: true },
+      { key: "tour.add-product.5", selector: '[data-coach="product-form"] input[name="opening_stock"]', whileEmpty: true, unless: '[data-coach="product-form"] input[name="track_inventory"]:not(:checked)' },
       { key: "tour.add-product.4", selector: '[data-coach="product-save"]' },
     ],
   },
@@ -96,7 +97,7 @@ export function currentHint(stepId, doc, isUsable = usable) {
   let fallback = null;
   // A field still waiting for a value wins over the button that needs it.
   for (const hint of hints) {
-    if (!hint.whileEmpty || hint.optional) continue;
+    if (!hint.whileEmpty || hint.optional || (hint.unless && doc.querySelector(hint.unless))) continue;
     const element = doc.querySelector(hint.selector);
     if (element && !String(element.value || "").trim() && isUsable(element, doc)) return { hint, element };
   }

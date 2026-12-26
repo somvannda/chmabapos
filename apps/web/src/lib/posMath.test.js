@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { computeDiscount, serialCandidatesFor, enabledCompanyCurrencies, matchScan, normalizeScanTerm, roundMoney, storeTaxPercent, toggleOption } from "./posMath.js";
+import { computeDiscount, serialCandidatesFor, enabledCompanyCurrencies, matchScan, normalizeScanTerm, roundMoney, storeTaxPercent, toggleOption, sellableStock } from "./posMath.js";
 
 test("discount: percent mode multiplies the subtotal", () => {
   assert.equal(computeDiscount(600, "percent", "30"), 180);
@@ -120,4 +120,12 @@ test("a multi-choice group stops at its limit", () => {
   assert.deepEqual(toggleOption(["Syrup"], "Cream", extras), ["Syrup", "Cream"]);
   assert.deepEqual(toggleOption(["Syrup", "Cream"], "Shot", extras), ["Syrup", "Cream"]);
   assert.deepEqual(toggleOption(["Syrup", "Cream"], "Cream", extras), ["Syrup"]);
+});
+
+test("an untracked item has no stock limit, a tracked one does", () => {
+  assert.equal(sellableStock({ track_inventory: false }, 0), undefined);
+  assert.equal(sellableStock({ track_inventory: true }, 0), 0);
+  assert.equal(sellableStock({}, 3), 3);
+  // Serial units are always counted, whatever the flag says.
+  assert.equal(sellableStock({ track_inventory: false, track_serials: true }, 0), 0);
 });

@@ -27,6 +27,12 @@ test("an empty field comes before the button that needs it", () => {
   assert.equal(key("add-product", { ...save, [name]: { value: "Latte" }, [price]: { value: "2" } }), "tour.add-product.4");
 });
 
+test("an item without stock is caught before it is saved, unless it is made to order", () => {
+  const form = { '[data-coach="product-save"]': {}, [name]: { value: "Rice" }, [price]: { value: "2" }, '[data-coach="product-form"] input[name="opening_stock"]': { value: "" } };
+  assert.equal(key("add-product", form), "tour.add-product.5");
+  assert.equal(key("add-product", { ...form, '[data-coach="product-form"] input[name="track_inventory"]:not(:checked)': {} }), "tour.add-product.4");
+});
+
 test("a screen without the control gives no hint", () => {
   assert.equal(key("first-sale", {}), null);
   assert.equal(key("unknown-step", { [charge]: {} }), null);
