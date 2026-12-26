@@ -595,3 +595,8 @@ section[id],
 @media (prefers-reduced-motion: reduce) {
   .guide-step-in, .guide-spotlight, .guide-check-pop, .guide-bar { animation: none; }
 }
+
+/* Fullscreen captions: the system fallback breaks Khmer clusters apart. */
+.guide-video::cue {
+  font-family: Inter, "Niradei", "Noto Sans Khmer Web", sans-serif;
+}

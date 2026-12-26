@@ -53,3 +53,14 @@ export function matchScan(term, { products = [], serials = [] } = {}) {
   if (product) return { kind: "product", product };
   return null;
 }
+
+/**
+ * Tap an option in a modifier group, within the group's limit. A choose-one group
+ * swaps: picking oat milk replaces whole milk instead of charging for both.
+ */
+export function toggleOption(selected, name, group) {
+  const limit = Number(group?.max_select) || Infinity;
+  if (limit === 1) return selected.includes(name) && !group?.is_required ? [] : [name];
+  if (selected.includes(name)) return selected.filter((value) => value !== name);
+  return selected.length >= limit ? selected : [...selected, name];
+}

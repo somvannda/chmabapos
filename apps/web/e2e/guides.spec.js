@@ -113,3 +113,17 @@ for (const category of GUIDE_CATEGORIES) {
     }
   });
 }
+
+test("guides: the one-minute video plays with captions in both languages", async ({ page }) => {
+  await page.goto("/guides/coffee-shop/ring-up-your-first-sale");
+  const video = page.locator("video");
+  await expect(video).toBeVisible();
+  await video.evaluate((element) => { element.muted = true; return element.play(); });
+  await expect.poll(() => video.evaluate((element) => element.currentTime)).toBeGreaterThan(0.2);
+  const caption = page.getByTestId("guide-video-caption");
+  await expect(caption).toContainText("first sale");
+  await page.getByRole("button", { name: "ខ្មែរ" }).click();
+  await expect(caption).toContainText(/[\u1780-\u17FF]{4}/);
+  await video.evaluate((element) => { element.currentTime = element.duration - 1; });
+  await expect(caption).toContainText("ដោយជោគជ័យ");
+});

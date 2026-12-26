@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Banknote, BarChart3, Bookmark, ChevronLeft, ChevronRight, CircleDollarSign, Clock3, Copy, Download, Eye, LineChart, Lightbulb, Package, PieChart, QrCode, Receipt, RefreshCw, RotateCcw, Save, Settings2, Sparkles, Table, Tag, TrendingUp, Trash2, WalletCards, X } from "lucide-react";
+import { Banknote, BarChart3, Bookmark, Check, ChevronLeft, ChevronRight, CircleDollarSign, Clock3, Copy, Download, Eye, LineChart, Lightbulb, Package, PieChart, QrCode, Receipt, RefreshCw, RotateCcw, Save, Settings2, Sparkles, Table, Tag, TrendingUp, Trash2, WalletCards, X } from "lucide-react";
 import { api } from "../api";
 import { formatDateTime } from "../lib/dateFormat";
 import { Button, Badge, formatCurrencyAmount, IconButton } from "../components/ui";

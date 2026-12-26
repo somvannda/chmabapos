@@ -17,11 +17,13 @@ import {
   ShoppingCart,
   Smartphone,
   Store,
-  UtensilsCrossed,
-} from "lucide-react";
+  UtensilsCrossed, Play } from "lucide-react";
 import { api } from "../api";
 import { Button } from "../components/ui";
 import { MarketingHeader, SiteFooter } from "./marketing";
+import { GuideVideo } from "../components/GuideVideo";
+import { guideVideo } from "../lib/guideVideos";
+import { getStoredLanguage, setStoredLanguage } from "../lib/i18n";
 import { GuideScreen } from "./guideScreens";
 
 // The public User Guides library.
@@ -757,6 +759,32 @@ function GuidePathTimeline({ guide, onOpenGuide }) {
   );
 }
 
+// The whole guide in a minute, on the first step where a reader decides how to
+// learn. Later steps keep it one tap away instead of pushing the step down.
+function GuideVideoBlock({ slug, open }) {
+  const [shown, setShown] = useState(open);
+  const [language, setLanguage] = useState(() => getStoredLanguage());
+  useEffect(() => { setShown(open); }, [open, slug]);
+  const video = guideVideo(slug);
+  if (!video) return null;
+  const length = `${Math.floor(video.seconds / 60)}:${String(video.seconds % 60).padStart(2, "0")}`;
+  if (!shown) {
+    return <button type="button" onClick={() => setShown(true)} className="mt-6 inline-flex items-center gap-2 rounded-xl border border-[#dcd9fb] bg-white px-4 py-2.5 text-sm font-bold text-[#5b4be3] transition hover:border-[#6957f5] lg:mt-0 dark:border-[#3b3866] dark:bg-[#1a1b20] dark:text-[#b9afff]"><Play size={15} /> Watch the video ({length})</button>;
+  }
+  return (
+    <div className="mt-6 lg:mt-0">
+      <GuideVideo slug={slug} language={language} />
+      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#686974] dark:text-[#a9aab3]">
+        <span>Watch it in the real app · {length}</span>
+        <span className="flex items-center gap-1" role="group" aria-label="Caption language">
+          <span className="mr-1">Captions</span>
+          {[["en", "English"], ["km", "ខ្មែរ"]].map(([code, label]) => <button key={code} type="button" lang={code} aria-pressed={language === code} onClick={() => { setStoredLanguage(code); setLanguage(code); }} className={`rounded-lg px-2.5 py-1 font-bold transition ${language === code ? "bg-[#6957f5] text-white" : "text-[#5b4be3] hover:bg-[#f0efff] dark:text-[#b9afff] dark:hover:bg-[#262343]"}`}>{label}</button>)}
+        </span>
+      </div>
+    </div>
+  );
+}
+
 function GuidePlayer({ guide, onOpenGuide, onSignUp, onProgressChange }) {
   const steps = guide.sections || [];
   const saved = progressFor(guide.slug);
@@ -898,7 +926,8 @@ function GuidePlayer({ guide, onOpenGuide, onSignUp, onProgressChange }) {
       </aside>
 
       <section id="guide-player" className="min-w-0 scroll-mt-24">
-        <div className="lg:hidden">
+        {!finished && <GuideVideoBlock slug={guide.slug} open={stepIndex === 0} />}
+        <div className={guideVideo(guide.slug) && !finished ? "mt-6 lg:hidden" : "lg:hidden"}>
           <div className="flex items-center justify-between text-[11px] font-bold text-[#747580] dark:text-[#9c9ca6]">
             <span>Step {finished ? steps.length : stepIndex + 1} of {steps.length}</span>
             <span>{percent}%</span>
