@@ -224,6 +224,8 @@ class Settings(BaseSettings):
     # chat). Both must be set to enable; when blank every send is a safe no-op.
     telegram_bot_token: str | None = None
     telegram_chat_id: str | None = None
+    # The public channel. Only posts an admin publishes by hand go there, never alerts.
+    telegram_channel: str = "@chmabapos"
     # Local day boundary used by the daily Telegram digest job.
     telegram_digest_timezone: str = "Asia/Phnom_Penh"
     # Product images are stored on disk and served under media_url_prefix.

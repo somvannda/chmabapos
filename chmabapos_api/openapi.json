@@ -28860,6 +28860,80 @@
         ]
       }
     },
+    "/api/v1/admin/agents/channel": {
+      "get": {
+        "tags": [
+          "platform-agents"
+        ],
+        "summary": "Read Channel",
+        "description": "The public channel, and whether the bot may post there.",
+        "operationId": "read_channel_api_v1_admin_agents_channel_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelRead"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/agents/channel/posts": {
+      "post": {
+        "tags": [
+          "platform-agents"
+        ],
+        "summary": "Post To Channel",
+        "description": "Publish one post, written by the admin, to the public channel. Anyone can read it.",
+        "operationId": "post_to_channel_api_v1_admin_agents_channel_posts_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_post_to_channel_api_v1_admin_agents_channel_posts_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelPostRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/admin/agents/bot/chats": {
       "get": {
         "tags": [
@@ -36873,6 +36947,77 @@
         ],
         "title": "Body_import_admin_contacts_api_v1_admin_contacts_import_post"
       },
+      "Body_post_to_channel_api_v1_admin_agents_channel_posts_post": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 4096,
+            "minLength": 1,
+            "title": "Text"
+          },
+          "silent": {
+            "type": "boolean",
+            "title": "Silent",
+            "default": true
+          },
+          "video": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "binary"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video"
+          },
+          "width": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 10000.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width"
+          },
+          "height": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 10000.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height"
+          },
+          "duration": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 36000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "Body_post_to_channel_api_v1_admin_agents_channel_posts_post"
+      },
       "Body_public_chat_upload_api_v1_public_store__company_slug___store_slug__chat_upload_post": {
         "properties": {
           "file": {
@@ -37328,6 +37473,48 @@
           "new_password"
         ],
         "title": "ChangePasswordRequest"
+      },
+      "ChannelPostRead": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "title": "Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "title": "ChannelPostRead"
+      },
+      "ChannelRead": {
+        "properties": {
+          "channel": {
+            "type": "string",
+            "title": "Channel"
+          },
+          "ready": {
+            "type": "boolean",
+            "title": "Ready"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem"
+          }
+        },
+        "type": "object",
+        "required": [
+          "channel",
+          "ready"
+        ],
+        "title": "ChannelRead"
       },
       "ChmabaPaySecretRevealRead": {
         "properties": {

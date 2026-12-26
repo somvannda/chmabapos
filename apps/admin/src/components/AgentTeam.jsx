@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Copy, ExternalLink, MapPin, Play, Plus, Search, Send, Trash2, Upload, X } from "lucide-react";
 import { api } from "../api";
 import { BotChats, BotSettings, EmailSeries, GroupApprovals } from "./AgentTeamBot";
+import { ChannelPosts } from "./ChannelPosts";
 
 // The AI team page: approve what agents drafted, work the lead list, and
 // switch agents on or off. Only support and the Telegram bot can answer by
@@ -553,6 +554,7 @@ export function AgentTeam({ token, notify, onNavigate, ui }) {
     { key: "ready", label: "Ready to send", count: team?.ready },
     { key: "bot", label: "Bot chats", count: team?.bot_waiting },
     { key: "leads", label: "Leads", count: Object.values(team?.leads || {}).reduce((sum, value) => sum + value, 0) },
+    { key: "channel", label: "Channel" },
     { key: "history", label: "History" },
     { key: "team", label: "Agents and settings" },
   ];
@@ -575,6 +577,7 @@ export function AgentTeam({ token, notify, onNavigate, ui }) {
       {tab === "ready" && <Drafts key="ready" status="ready" empty="Approved lead messages appear here for you to send by hand." {...shared} />}
       {tab === "bot" && team && <BotChats team={team} onSetup={() => setTab("team")} {...shared} />}
       {tab === "leads" && <Leads {...shared} />}
+      {tab === "channel" && <ChannelPosts {...shared} />}
       {tab === "history" && <History {...shared} />}
       {tab === "team" && team && <Settings team={team} onRun={onRun} running={running} {...shared} />}
     </div>

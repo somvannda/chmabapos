@@ -8017,6 +8017,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/agents/channel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Channel
+         * @description The public channel, and whether the bot may post there.
+         */
+        get: operations["read_channel_api_v1_admin_agents_channel_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/agents/channel/posts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post To Channel
+         * @description Publish one post, written by the admin, to the public channel. Anyone can read it.
+         */
+        post: operations["post_to_channel_api_v1_admin_agents_channel_posts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/agents/bot/chats": {
         parameters: {
             query?: never;
@@ -11508,6 +11548,24 @@ export interface components {
              */
             consent_confirmed: boolean;
         };
+        /** Body_post_to_channel_api_v1_admin_agents_channel_posts_post */
+        Body_post_to_channel_api_v1_admin_agents_channel_posts_post: {
+            /** Text */
+            text: string;
+            /**
+             * Silent
+             * @default true
+             */
+            silent: boolean;
+            /** Video */
+            video?: string | null;
+            /** Width */
+            width?: number | null;
+            /** Height */
+            height?: number | null;
+            /** Duration */
+            duration?: number | null;
+        };
         /** Body_public_chat_upload_api_v1_public_store__company_slug___store_slug__chat_upload_post */
         Body_public_chat_upload_api_v1_public_store__company_slug___store_slug__chat_upload_post: {
             /**
@@ -11695,6 +11753,20 @@ export interface components {
             current_password: string;
             /** New Password */
             new_password: string;
+        };
+        /** ChannelPostRead */
+        ChannelPostRead: {
+            /** Url */
+            url: string;
+        };
+        /** ChannelRead */
+        ChannelRead: {
+            /** Channel */
+            channel: string;
+            /** Ready */
+            ready: boolean;
+            /** Problem */
+            problem?: string | null;
         };
         /** ChmabaPaySecretRevealRead */
         ChmabaPaySecretRevealRead: {
@@ -37379,6 +37451,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TelegramLinkRead"];
+                };
+            };
+        };
+    };
+    read_channel_api_v1_admin_agents_channel_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelRead"];
+                };
+            };
+        };
+    };
+    post_to_channel_api_v1_admin_agents_channel_posts_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_post_to_channel_api_v1_admin_agents_channel_posts_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelPostRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
