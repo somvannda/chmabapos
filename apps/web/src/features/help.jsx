@@ -65,7 +65,7 @@ function HelpCenterView({ token, workspace, onNavigate }) {
     api.setupChecklist(token, storeId)
       .then((row) => { if (active) setChecklist(row); })
       .catch(() => { if (active) setChecklist(null); });
-    api.inventory(token, storeId, true)
+    api.inventory(token, storeId, { lowStock: true })
       .then((rows) => { if (active) setLowStock(rows || []); })
       .catch(() => { if (active) setLowStock([]); });
     return () => { active = false; };

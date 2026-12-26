@@ -34,7 +34,7 @@ test.describe("Overview dashboard", () => {
     storeId = workspace.store.id;
     username = sanitizeUsername(email);
     // One product so the inventory-derived panels have data to shape.
-    await call(request, "post", "/products", { token, storeId, data: { name: "E2E Overview Item", sku: `E2E-OV-${Date.now()}`, price: "12.50" } });
+    await call(request, "post", "/products", { token, storeId, data: { name: "E2E Overview Item", sku: `E2E-OV-${Date.now()}`, price: "12.50", cost_price: "5.00", track_inventory: true, opening_stock: "40", reorder_point: 5 } });
   });
 
   test.beforeEach(async ({ page }) => {
@@ -78,5 +78,21 @@ test.describe("Overview dashboard", () => {
     await expect(page.getByRole("button", { name: "Last 7 days" })).toBeVisible();
     await expect(page.getByText(/happening at your store/)).toContainText("last 7 days");
     await expect(page.getByText("Page could not render")).toHaveCount(0);
+  });
+
+  // A missing import only fails when its page renders, so the build stays green
+  // while the page is down. Open every page instead.
+  test("every workspace page renders", async ({ page }) => {
+    test.setTimeout(120000);
+    for (const view of ["pos", "orders", "customers", "catalog", "categories", "inventory", "repairs", "expenses", "bills", "reports", "team", "activity", "billing", "settings", "help", "support"]) {
+      await page.goto(`/${username}/${view}`);
+      await expect(page.getByRole("button", { name: "Sign out" }).first(), `${view} should render`).toBeAttached();
+      await expect(page.getByText("Page could not render"), `${view} should not crash`).toHaveCount(0);
+    }
+  });
+
+  test("the inventory page lists healthy stock, not only low stock", async ({ page }) => {
+    await page.goto(`/${username}/inventory`);
+    await expect(page.getByRole("row", { name: /E2E Overview Item/ })).toContainText("40");
   });
 });

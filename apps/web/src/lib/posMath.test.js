@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { computeDiscount, serialCandidatesFor, enabledCompanyCurrencies, matchScan, normalizeScanTerm } from "./posMath.js";
+import { computeDiscount, serialCandidatesFor, enabledCompanyCurrencies, matchScan, normalizeScanTerm, roundMoney, storeTaxPercent } from "./posMath.js";
 
 test("discount: percent mode multiplies the subtotal", () => {
   assert.equal(computeDiscount(600, "percent", "30"), 180);
@@ -88,4 +88,22 @@ test("scan match: partial and blank terms do not resolve", () => {
   assert.equal(matchScan("SKU", { products }), null);
   assert.equal(matchScan("", { products }), null);
   assert.equal(matchScan("   ", { products }), null);
+});
+
+test("money rounds half up like the API, not like toFixed", () => {
+  // A $4.25 drink at 10%: the API charges 0.43 tax and 4.68 in total.
+  assert.equal(roundMoney(4.25 * 10 / 100), 0.43);
+  assert.equal(roundMoney(4.25 + roundMoney(4.25 * 10 / 100)), 4.68);
+  // Every price to $50 against exact integer half-up rounding.
+  for (let cents = 1; cents <= 5000; cents += 1) {
+    assert.equal(roundMoney((cents / 100) * 10 / 100), Math.floor((cents + 5) / 10) / 100, `${cents}`);
+  }
+});
+
+test("a zero tax rate stays zero", () => {
+  assert.equal(storeTaxPercent(0), 0);
+  assert.equal(storeTaxPercent("0.00"), 0);
+  assert.equal(storeTaxPercent("7.5"), 7.5);
+  assert.equal(storeTaxPercent(null), 10);
+  assert.equal(storeTaxPercent(undefined), 10);
 });

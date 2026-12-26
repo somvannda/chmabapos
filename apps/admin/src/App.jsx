@@ -101,7 +101,7 @@ const ADMIN_NAV_GROUPS = [
   },
 ];
 const ADMIN_NAV_ITEMS = ADMIN_NAV_GROUPS.flatMap((group) => group.items);
-const money = (value, currency = "USD") => {  if (currency === "KHR") return `${Math.round(value * 4000).toLocaleString()}áŸ›`;  return `$${value.toFixed(2)}`;};
+const money = (value, currency = "USD") => {  if (currency === "KHR") return `${Math.round(value * 4000).toLocaleString()}៛`;  return `$${value.toFixed(2)}`;};
 
 // Shared title row for admin pages: title/description left, actions right.
 // The action group is not allowed to shrink, so a primary button can never be

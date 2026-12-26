@@ -1,10 +1,25 @@
 // Pure POS helpers, kept free of React/JSX so they can be unit-tested with node:test.
 
+/**
+ * Round to cents the way the API does (half up). `toFixed` rounds the binary value,
+ * so 0.425 became 0.42 while the API charged 0.43, and an exact cash payment was
+ * refused as one cent short.
+ */
+export function roundMoney(value) {
+  return Math.round(Number(((Number(value) || 0) * 100).toPrecision(12))) / 100;
+}
+
+/** The store's tax rate. 0 is a real rate; only a missing one falls back to 10. */
+export function storeTaxPercent(rate) {
+  const value = rate === null || rate === undefined || rate === "" ? NaN : Number(rate);
+  return Number.isFinite(value) ? value : 10;
+}
+
 /** Cart discount: `amount` mode is a flat value clamped to the subtotal, otherwise a percentage (max 100). */
 export function computeDiscount(subtotal, mode, input) {
   const value = Math.max(0, Number(input) || 0);
-  if (mode === "amount") return Number(Math.min(value, subtotal).toFixed(2));
-  return Number((subtotal * Math.min(100, value) / 100).toFixed(2));
+  if (mode === "amount") return roundMoney(Math.min(value, subtotal));
+  return roundMoney(subtotal * Math.min(100, value) / 100);
 }
 
 /** Keep serials that are sellable for this store/variant: unattributed (null store/variant) units are allowed. */

@@ -201,7 +201,15 @@ export const api = {
   deleteCombo: (token, id) => request(`/combos/${id}`, { method: "DELETE", token }),
   deleteProduct: (token, storeId, id) => request(`/products/${id}`, { method: "DELETE", token, storeId }),
   clearSampleProducts: (token) => request("/workspace/sample-products/clear", { ...json("POST", {}), token }),
-  inventory: (token, storeId, lowStock = false) => request(`/inventory${lowStock ? "?low_stock=true" : ""}`, { token, storeId }),
+  // Options are named: a bare truthy argument once meant "low stock only", so the
+  // paging object passed by the workspace silently hid every healthy item.
+  inventory: (token, storeId, { lowStock = false, limit, offset } = {}) => {
+    const query = new URLSearchParams();
+    if (lowStock) query.set("low_stock", "true");
+    if (limit) query.set("limit", String(limit));
+    if (offset) query.set("offset", String(offset));
+    return request(`/inventory${query.toString() ? `?${query}` : ""}`, { token, storeId });
+  },
   inventoryMovements: (token, storeId, params = {}) => {
     const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== undefined && value !== null && value !== ""));
     return request(`/inventory/movements${query.toString() ? `?${query}` : ""}`, { token, storeId });
