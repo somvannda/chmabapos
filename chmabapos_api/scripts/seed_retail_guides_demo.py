@@ -102,6 +102,8 @@ def main() -> None:
                 {"sku": "APP-001-M", "name": "Medium", "price": "18.00", "cost_price": "8.00", "opening_stock": "18"},
                 {"sku": "APP-001-L", "name": "Large", "price": "20.00", "cost_price": "8.50", "opening_stock": "10"},
             ]})
+            products_now = call(client, "GET", "/products", token=token, store=store_id)
+            variants = next(row for row in products_now if row["id"] == tshirt["id"])["variants"]
 
         try:
             call(client, "GET", "/shifts/open", token=token, store=store_id)

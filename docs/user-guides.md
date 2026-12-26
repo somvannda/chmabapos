@@ -13,7 +13,7 @@ have a workspace yet, and it is managed like a blog through the platform admin.
 | `/guides/<category-slug>/<guide-slug>` | The step player. |
 
 The library ships five business paths: **Coffee shop** (12 guides), **Restaurant**
-(8), **Mart / grocery** (5), **Electronics store** (4) and **General retail** (4,
+(8), **Mart / grocery** (5), **Electronics store** (5) and **General retail** (4,
 covering the retail shop and the catch-all “Other / general” business type).
 
 It also ships one shared group, **Every shop** (4), for the setups that are not
@@ -78,6 +78,36 @@ hard delete; archive it when the history matters.
   publish status.
 - Category manager: create, edit, reorder, hide and delete categories.
 - Public preview links (drafts stay private until published).
+
+## Videos
+
+A guide can carry a one-minute video of the real app. It plays on the first step,
+with English and Khmer captions; the same file opens from the setup steps on
+Overview. Files live in `apps/web/public/guide-videos/` and are listed in
+`apps/web/src/lib/guideVideos.js`. A guide that is not listed shows no player.
+
+Videos are filmed, not edited by hand:
+
+1. Seed the demo shop as below and start the API and web dev server.
+2. Write or change the beats in `apps/web/scripts/guide-videos/scenes.py`. Name
+   every button exactly as the app shows it.
+3. `python apps/web/scripts/guide-videos/film.py <guide-slug>` drives the app,
+   records the voice and writes the video, poster and both caption files.
+
+The reader chooses **Watch** or **Try it yourself**. When trying, the film stops at
+each action and waits for the viewer to tap that control, open that menu or type that
+amount. Nothing is sold: the taps are places on the film, written to `<slug>.json`
+while filming, so they always match the picture.
+
+The voice is the open Kokoro model, run locally. It speaks English only, so Khmer
+is in the captions. When a filmed screen changes, film that guide again.
+
+## First login
+
+A new owner lands on Overview with the setup steps open (`SetupGuide.jsx`). On the
+other screens the coach (`SetupJourney.jsx`) rings one control at a time. The hints
+are in `apps/web/src/lib/setupTour.js`; each points at a `data-coach` attribute.
+Steps come from `GET /setup/checklist`, which only offers what the plan includes.
 
 ## Screenshots
 

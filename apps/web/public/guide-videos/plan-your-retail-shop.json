@@ -1,0 +1,41 @@
+{
+ "seconds": 39,
+ "taps": [
+  {
+   "at": 6.567,
+   "x": 2.06,
+   "y": 46.67,
+   "w": 19.5,
+   "h": 6.67,
+   "en": "First, your sections. Open Categories.",
+   "km": "ដំបូង ផ្នែកនៃហាង។ ចុច Categories។"
+  },
+  {
+   "at": 13.9,
+   "x": 2.06,
+   "y": 46.67,
+   "w": 19.5,
+   "h": 6.67,
+   "en": "Next, the items. Open Products.",
+   "km": "បន្ទាប់ ទំនិញ។ ចុច Products។"
+  },
+  {
+   "at": 25.267,
+   "x": 2.06,
+   "y": 46.67,
+   "w": 19.5,
+   "h": 6.67,
+   "en": "How much is enough? Open Inventory.",
+   "km": "ប៉ុន្មានទើបគ្រប់? ចុច Inventory។"
+  },
+  {
+   "at": 31.633,
+   "x": 2.06,
+   "y": 46.67,
+   "w": 19.5,
+   "h": 6.67,
+   "en": "Who will sell? Open Team access.",
+   "km": "អ្នកណាលក់? ចុច Team access។"
+  }
+ ]
+}

@@ -1,0 +1,68 @@
+{
+ "seconds": 47,
+ "taps": [
+  {
+   "at": 6.8,
+   "x": 2.06,
+   "y": 46.67,
+   "w": 19.5,
+   "h": 6.67,
+   "en": "One: your menu groups. Open Categories.",
+   "km": "ទីមួយ៖ ក្រុមម៉ឺនុយ។ ចុច Categories។"
+  },
+  {
+   "at": 14.867,
+   "x": 2.06,
+   "y": 46.67,
+   "w": 19.5,
+   "h": 6.67,
+   "en": "Two: price and cost. Open Products.",
+   "km": "ទីពីរ៖ តម្លៃលក់ និងថ្លៃដើម។ ចុច Products។"
+  },
+  {
+   "at": 17.367,
+   "x": 87.13,
+   "y": 58.75,
+   "w": 3.37,
+   "h": 6.0,
+   "en": "Look inside one drink.",
+   "km": "មើលភេសជ្ជៈមួយ។"
+  },
+  {
+   "at": 25.667,
+   "x": 21.48,
+   "y": 86.3,
+   "w": 33.26,
+   "h": 6.11,
+   "en": "Close it.",
+   "km": "ចុច Cancel ដើម្បីបិទ។"
+  },
+  {
+   "at": 29.467,
+   "x": 2.06,
+   "y": 48.83,
+   "w": 19.5,
+   "h": 6.67,
+   "en": "Three: how customers pay. Open Settings.",
+   "km": "ទីបី៖ របៀបបង់ប្រាក់។ ចុច Settings។"
+  },
+  {
+   "at": 32.267,
+   "x": 27.47,
+   "y": 47.0,
+   "w": 19.88,
+   "h": 6.0,
+   "en": "Choose Bank and KHQR.",
+   "km": "ជ្រើសរើស Bank & KHQR។"
+  },
+  {
+   "at": 39.233,
+   "x": 27.47,
+   "y": 47.0,
+   "w": 19.88,
+   "h": 6.0,
+   "en": "Four: your receipt. Choose Receipts.",
+   "km": "ទីបួន៖ វិក្កយបត្រ។ ជ្រើសរើស Receipts។"
+  }
+ ]
+}

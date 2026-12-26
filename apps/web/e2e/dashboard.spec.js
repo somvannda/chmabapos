@@ -95,4 +95,38 @@ test.describe("Overview dashboard", () => {
     await page.goto(`/${username}/inventory`);
     await expect(page.getByRole("row", { name: /E2E Overview Item/ })).toContainText("40");
   });
+
+  test("a new category can be used in the product form without a reload", async ({ page }) => {
+    await page.goto(`/${username}/categories`);
+    await page.getByRole("button", { name: "Add category" }).click();
+    await page.getByLabel("Name").last().fill("Frappe");
+    await page.getByRole("button", { name: "Add category" }).last().click();
+    await expect(page.getByRole("row", { name: /Frappe/ })).toBeVisible();
+    await page.locator("aside").getByRole("button", { name: "Products" }).click();
+    await page.locator('[data-coach="catalog-add-product"]').click();
+    await page.locator("label", { hasText: "Category" }).getByRole("button").click();
+    await expect(page.getByRole("option", { name: "Frappe" })).toBeVisible();
+  });
+
+  test("a made-to-order item can be sold without any stock", async ({ page, request }) => {
+    await call(request, "post", "/products", { token, storeId, data: { name: "E2E Fresh Juice", sku: `E2E-JU-${Date.now()}`, price: "3.00", track_inventory: false } });
+    await page.goto(`/${username}/pos`);
+    await page.getByRole("button", { name: /E2E Fresh Juice/ }).click();
+    await page.getByRole("button", { name: /^Charge/ }).click();
+    await page.getByRole("button", { name: "Complete sale" }).click();
+    await expect(page.getByText(/completed/)).toBeVisible();
+  });
+
+  test("searching does not repeat a product's sizes on the register", async ({ page, request }) => {
+    const shirt = await call(request, "post", "/products", { token, storeId, data: { name: "E2E Shirt", sku: `E2E-SH-${Date.now()}`, price: "9.00" } });
+    await call(request, "put", `/products/${shirt.id}/variants`, { token, storeId, data: { variants: ["S", "M", "L"].map((name) => ({ name, sku: `${shirt.sku}-${name}`, price: "9.00", opening_stock: "5" })) } });
+    await page.goto(`/${username}/pos`);
+    const sizes = page.locator('[data-coach="pos-product"]', { hasText: "E2E Shirt" });
+    await expect(sizes).toHaveCount(3);
+    const search = page.getByPlaceholder(/Search or scan name/);
+    await search.fill("no such product");
+    await expect(sizes).toHaveCount(0);
+    await search.fill("");
+    await expect(sizes).toHaveCount(3);
+  });
 });

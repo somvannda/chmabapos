@@ -31,7 +31,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.billing import FREE_PLAN_CODE, is_in_force, load_entitlement, plan_from_terms, plan_terms, recommend_plan
+from app.billing import FREE_PLAN_CODE, STORE_COUNT_BANDS, is_in_force, load_entitlement, plan_from_terms, plan_terms, recommend_plan
 from app.analytics import emit
 from app import support_content
 from pathlib import Path
@@ -2412,8 +2412,9 @@ _FIRST_STEP_TITLES = {
     "general": "Add your first product",
 }
 
-# Onboarding bands that imply the merchant runs more than one store.
-_MULTI_STORE_BANDS = {"2-5", "6-50", "50+"}
+# Onboarding bands that imply the merchant runs more than one store. Read from the
+# shared table so a renamed band cannot silently drop the step.
+_MULTI_STORE_BANDS = {band for band, stores in STORE_COUNT_BANDS.items() if stores > 1}
 
 
 async def _build_setup_steps(db: AsyncSession, company: Company, store: Store) -> list[SetupChecklistStepRead]:
@@ -2424,7 +2425,7 @@ async def _build_setup_steps(db: AsyncSession, company: Company, store: Store) -
     paid_orders = await db.scalar(select(func.count(Order.id)).where(Order.store_id == store.id, Order.status == "paid")) or 0
     shifts = await db.scalar(select(func.count(Shift.id)).where(Shift.store_id == store.id)) or 0
     members = await db.scalar(select(func.count(Membership.id)).where(Membership.company_id == company.id, Membership.status == "active")) or 0
-    payment_ready = bool(company.aba_payway_link)
+    payment_ready = bool(company.aba_payway_link or store.aba_payway_link)
     store_count = await db.scalar(select(func.count(Store.id)).where(Store.company_id == company.id)) or 0
     table_count = await db.scalar(select(func.count(DiningTable.id)).where(DiningTable.store_id == store.id)) or 0
     profile = store.preferences.get("onboarding_profile") if isinstance(store.preferences, dict) else None
@@ -2451,12 +2452,12 @@ async def _build_setup_steps(db: AsyncSession, company: Company, store: Store) -
             article_id="getting-started.add-products",
         ),
         SetupChecklistStepRead(
-            id="open-shift",
-            title="Open a shift",
-            description="Start a register session for accurate cash tracking.",
-            done=shifts > 0,
-            href="dashboard",
-            anchor="pos-open-shift",
+            id="store-details",
+            title="Fill in your shop details",
+            description="The address and tax that print on your receipts.",
+            done=bool((store.address or "").strip()),
+            href="settings",
+            anchor="store-address",
         ),
         SetupChecklistStepRead(
             id="payments",
@@ -2467,11 +2468,14 @@ async def _build_setup_steps(db: AsyncSession, company: Company, store: Store) -
             anchor="settings-khqr",
         ),
     ]
+    # Only offer what the plan includes. A step the API refuses can never be
+    # finished, which used to leave every Free shop stuck below 100%.
+    plan = (await load_entitlement(db, company.id)).plan
+    capabilities = plan.capabilities or {}
     # A restaurant's floor is part of setup, not only the onboarding seed: the
     # journey points at it while the plan actually offers tables.
     if company.vertical == "restaurant":
-        entitlement = await load_entitlement(db, company.id)
-        if entitlement.plan.capabilities.get("table_management"):
+        if capabilities.get("table_management"):
             steps.insert(
                 2,
                 SetupChecklistStepRead(
@@ -2484,9 +2488,20 @@ async def _build_setup_steps(db: AsyncSession, company: Company, store: Store) -
                     article_id="restaurant.tables",
                 ),
             )
+    if capabilities.get("shift_management"):
+        steps.append(
+            SetupChecklistStepRead(
+                id="open-shift",
+                title="Open a shift",
+                description="Count the drawer once, so the cash adds up at closing.",
+                done=shifts > 0,
+                href="pos",
+                anchor="pos-open-shift",
+            )
+        )
     # Branch on the onboarding answers: only a merchant who told us they run more
     # than one store sees the multi-store step.
-    if store_band in _MULTI_STORE_BANDS:
+    if store_band in _MULTI_STORE_BANDS and plan.max_stores > 1:
         steps.append(
             SetupChecklistStepRead(
                 id="add-store",
@@ -2499,7 +2514,7 @@ async def _build_setup_steps(db: AsyncSession, company: Company, store: Store) -
         )
     # Solo merchants are never nudged to invite anyone. Workspaces created before
     # the onboarding questions have no profile, so they keep the step as before.
-    if not isinstance(profile, dict) or team_band != "1":
+    if capabilities.get("roles_permissions") and (not isinstance(profile, dict) or team_band != "1"):
         steps.append(
             SetupChecklistStepRead(
                 id="team",

@@ -1,0 +1,41 @@
+{
+ "seconds": 39,
+ "taps": [
+  {
+   "at": 6.033,
+   "x": 2.06,
+   "y": 33.17,
+   "w": 19.5,
+   "h": 6.67,
+   "en": "Start with the room. Open Floor.",
+   "km": "ចាប់ផ្តើមពីបន្ទប់។ ចុច Floor។"
+  },
+  {
+   "at": 15.833,
+   "x": 2.06,
+   "y": 57.17,
+   "w": 19.5,
+   "h": 6.67,
+   "en": "Next, the menu. Open Categories.",
+   "km": "បន្ទាប់ ម៉ឺនុយ។ ចុច Categories។"
+  },
+  {
+   "at": 22.567,
+   "x": 2.06,
+   "y": 40.5,
+   "w": 19.5,
+   "h": 6.67,
+   "en": "Then the kitchen. Open Kitchen.",
+   "km": "បន្ទាប់ ផ្ទះបាយ។ ចុច Kitchen។"
+  },
+  {
+   "at": 29.867,
+   "x": 2.06,
+   "y": 46.67,
+   "w": 19.5,
+   "h": 6.67,
+   "en": "Do you deliver? Open Deliveries.",
+   "km": "មានដឹកជញ្ជូនទេ? ចុច Deliveries។"
+  }
+ ]
+}

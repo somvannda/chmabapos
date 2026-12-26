@@ -1,0 +1,78 @@
+{
+ "seconds": 37,
+ "taps": [
+  {
+   "at": 5.567,
+   "x": 27.47,
+   "y": 94.0,
+   "w": 19.88,
+   "h": 6.0,
+   "en": "In Settings, choose Tables.",
+   "km": "ក្នុង Settings ជ្រើសរើស Tables។"
+  },
+  {
+   "at": 8.5,
+   "x": 32.78,
+   "y": 46.67,
+   "w": 53.62,
+   "h": 6.67,
+   "en": "First the area. Balcony.",
+   "km": "ដំបូង តំបន់។ Balcony។"
+  },
+  {
+   "at": 11.333,
+   "x": 87.15,
+   "y": 47.0,
+   "w": 7.13,
+   "h": 6.0,
+   "en": "Add area.",
+   "km": "ចុច Add area។"
+  },
+  {
+   "at": 14.133,
+   "x": 39.16,
+   "y": 64.25,
+   "w": 21.68,
+   "h": 6.67,
+   "type": "T7",
+   "en": "Now the table. T7.",
+   "km": "ឥឡូវ តុ។ T7។"
+  },
+  {
+   "at": 16.367,
+   "x": 86.83,
+   "y": 64.25,
+   "w": 7.45,
+   "h": 6.0,
+   "en": "Add table.",
+   "km": "ចុច Add table។"
+  },
+  {
+   "at": 20.633,
+   "x": 27.47,
+   "y": 82.0,
+   "w": 19.88,
+   "h": 6.0,
+   "en": "Want guests to order by phone? Choose Online ordering.",
+   "km": "ចង់ឲ្យភ្ញៀវកម្ម៉ង់តាមទូរសព្ទ? ជ្រើសរើស Online ordering។"
+  },
+  {
+   "at": 22.6,
+   "x": 32.78,
+   "y": 44.67,
+   "w": 61.5,
+   "h": 9.67,
+   "en": "Turn it on.",
+   "km": "បើកវា។"
+  },
+  {
+   "at": 29.9,
+   "x": 2.06,
+   "y": 33.17,
+   "w": 19.5,
+   "h": 6.67,
+   "en": "See the room. Open Floor.",
+   "km": "មើលបន្ទប់។ ចុច Floor។"
+  }
+ ]
+}

@@ -33,7 +33,9 @@ async def test_setup_checklist_reflects_vertical_and_progress() -> None:
             res = await client.get("/api/v1/setup/checklist", headers=headers)
             assert res.status_code == 200
             body = res.json()
-            assert body["total"] == 5
+            # Free has no shifts or staff accounts, so neither may be asked for: a
+            # step the API refuses would keep the shop below 100% forever.
+            assert [step["id"] for step in body["steps"]] == ["first-sale", "add-product", "store-details", "payments"]
             assert body["completed"] == 0
             assert body["goal"] == "first_sale"
             assert body["next_step_id"] == "first-sale"
@@ -174,9 +176,9 @@ async def test_setup_checklist_adapts_to_onboarding_answers() -> None:
 
             body = (await client.get("/api/v1/setup/checklist", headers=headers)).json()
             ids = [step["id"] for step in body["steps"]]
-            # A multi-store merchant sees the second-store step; a solo merchant is
-            # not nudged to invite a team.
-            assert "add-store" in ids
+            # Free is one store, so a second one is not a setup step until they
+            # upgrade; a solo merchant is not nudged to invite a team.
+            assert "add-store" not in ids
             assert "team" not in ids
             assert body["goal"] == "first_sale"
             assert body["next_step_id"] == "first-sale"
@@ -204,3 +206,36 @@ async def test_setup_checklist_adapts_to_onboarding_answers() -> None:
             await db.execute(text("DELETE FROM email_verification_tokens WHERE user_id IN (SELECT id FROM users WHERE email=:email)"), {"email": email})
             await db.execute(text("DELETE FROM users WHERE email=:email"), {"email": email})
             await db.commit()
+
+
+@pytest.mark.asyncio
+async def test_setup_steps_follow_the_plan_and_the_store_bands(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    from app.api import v1
+    from app.billing import STORE_COUNT_BANDS
+
+    async def steps_for(capabilities: dict, max_stores: int, store_band: str, address: str | None) -> dict[str, bool]:
+        async def entitlement(_db, _company_id):
+            return SimpleNamespace(plan=SimpleNamespace(capabilities=capabilities, max_stores=max_stores))
+
+        monkeypatch.setattr(v1, "load_entitlement", entitlement)
+        company = SimpleNamespace(id=uuid.uuid4(), vertical="shop", aba_payway_link=None)
+        store = SimpleNamespace(
+            id=uuid.uuid4(), address=address, aba_payway_link="https://link.payway.com.kh/x",
+            preferences={"onboarding_profile": {"store_count_band": store_band, "team_size_band": "2-8"}},
+        )
+        async with SessionLocal() as db:
+            return {step.id: step.done for step in await v1._build_setup_steps(db, company, store)}
+
+    paid = {"shift_management": True, "roles_permissions": True}
+    # Every band the signup form can send that means "more than one" shows the step.
+    for band, stores in STORE_COUNT_BANDS.items():
+        assert ("add-store" in await steps_for(paid, 10, band, None)) is (stores > 1), band
+    full = await steps_for(paid, 2, "2", "12 Street 240")
+    assert {"open-shift", "team", "add-store"} <= full.keys()
+    assert full["store-details"] is True
+    assert full["payments"] is True, "a store's own link counts too"
+    free = await steps_for({}, 1, "3-5", "   ")
+    assert list(free) == ["first-sale", "add-product", "store-details", "payments"]
+    assert free["store-details"] is False

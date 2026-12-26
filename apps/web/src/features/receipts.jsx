@@ -339,6 +339,10 @@ function itemDetailRows(item, prefs, classes) {
   const rows = [];
   if (prefs.receipt_show_sku !== false && item.sku) rows.push({ key: "sku", className: classes.sku, text: item.sku });
   if (prefs.receipt_show_variant !== false && item.variant_name) rows.push({ key: "variant", className: classes.detail, text: item.variant_name });
+  // The chosen options are what the kitchen or barista makes, so they always print.
+  if (Array.isArray(item.modifiers) && item.modifiers.length > 0) {
+    rows.push({ key: "modifiers", className: classes.detail, text: item.modifiers.map((modifier) => modifier.name).filter(Boolean).join(", ") });
+  }
   if (item.condition_grade) rows.push({ key: "condition", className: classes.detail, text: `Condition: ${item.condition_grade}` });
   if (Array.isArray(item.combo_components) && item.combo_components.length > 0) {
     rows.push({ key: "combo", className: classes.detail, text: item.combo_components.map((component) => `${component.name}${Number(component.quantity) > 1 ? ` × ${Number(component.quantity)}` : ""}`).join(", ") });

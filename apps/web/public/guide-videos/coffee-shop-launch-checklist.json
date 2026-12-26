@@ -1,0 +1,86 @@
+{
+ "seconds": 39,
+ "taps": [
+  {
+   "at": 6.333,
+   "x": 2.06,
+   "y": 46.67,
+   "w": 19.5,
+   "h": 6.67,
+   "en": "Check one: the menu. Open Products.",
+   "km": "ទីមួយ៖ ម៉ឺនុយ។ ចុច Products។"
+  },
+  {
+   "at": 12.9,
+   "x": 2.06,
+   "y": 25.83,
+   "w": 19.5,
+   "h": 6.67,
+   "en": "Check two: a test sale. Open Point of sale.",
+   "km": "ទីពីរ៖ សាកលក់។ ចុច Point of sale។"
+  },
+  {
+   "at": 14.9,
+   "x": 24.06,
+   "y": 62.78,
+   "w": 11.73,
+   "h": 24.81,
+   "en": "Tap a drink.",
+   "km": "ចុចភេសជ្ជៈមួយ។"
+  },
+  {
+   "at": 16.7,
+   "x": 62.52,
+   "y": 83.57,
+   "w": 35.45,
+   "h": 8.67,
+   "en": "Charge.",
+   "km": "ចុច Charge។"
+  },
+  {
+   "at": 18.533,
+   "x": 34.79,
+   "y": 77.3,
+   "w": 30.43,
+   "h": 7.22,
+   "en": "Complete.",
+   "km": "ចុច Complete sale។"
+  },
+  {
+   "at": 22.1,
+   "x": 2.06,
+   "y": 33.17,
+   "w": 19.5,
+   "h": 6.67,
+   "en": "Check three: the receipt. Open Orders.",
+   "km": "ទីបី៖ វិក្កយបត្រ។ ចុច Orders។"
+  },
+  {
+   "at": 25.5,
+   "x": 81.62,
+   "y": 63.89,
+   "w": 3.66,
+   "h": 6.5,
+   "en": "Press the eye, and read it like a customer.",
+   "km": "ចុចរូបភ្នែក រួចអានដូចអតិថិជន។"
+  },
+  {
+   "at": 28.1,
+   "x": 40.5,
+   "y": 65.47,
+   "w": 18.99,
+   "h": 7.22,
+   "en": "Close it.",
+   "km": "បិទវា។"
+  },
+  {
+   "at": 31.867,
+   "x": 89.74,
+   "y": 63.89,
+   "w": 3.66,
+   "h": 6.5,
+   "en": "It was only a test, so open More actions.",
+   "km": "វាគ្រាន់តែសាកល្បង ដូច្នេះចុច More actions។"
+  }
+ ]
+}

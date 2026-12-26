@@ -1,0 +1,114 @@
+{
+ "seconds": 43,
+ "taps": [
+  {
+   "at": 5.667,
+   "x": 2.06,
+   "y": 46.67,
+   "w": 19.5,
+   "h": 6.67,
+   "en": "Open Products.",
+   "km": "ចុច Products។"
+  },
+  {
+   "at": 10.233,
+   "x": 79.63,
+   "y": 49.58,
+   "w": 3.37,
+   "h": 6.0,
+   "en": "Sizes first. Press Manage variants on Hot Latte.",
+   "km": "ទំហំជាមុន។ ចុច Manage variants លើ Hot Latte។"
+  },
+  {
+   "at": 12.267,
+   "x": 25.39,
+   "y": 48.56,
+   "w": 7.92,
+   "h": 2.89,
+   "en": "Add a variant.",
+   "km": "ចុច Add variant។"
+  },
+  {
+   "at": 14.3,
+   "x": 26.71,
+   "y": 46.39,
+   "w": 37.88,
+   "h": 7.22,
+   "en": "Call it large.",
+   "km": "ដាក់ឈ្មោះ Large។"
+  },
+  {
+   "at": 17.667,
+   "x": 26.71,
+   "y": 46.39,
+   "w": 24.98,
+   "h": 7.22,
+   "type": "4.75",
+   "en": "Give this size its own price.",
+   "km": "ដាក់តម្លៃសម្រាប់ទំហំនេះ។"
+  },
+  {
+   "at": 20.267,
+   "x": 35.51,
+   "y": 73.01,
+   "w": 39.1,
+   "h": 7.22,
+   "en": "Save variants.",
+   "km": "ចុច Save variants។"
+  },
+  {
+   "at": 23.867,
+   "x": 49.58,
+   "y": 22.03,
+   "w": 16.85,
+   "h": 7.22,
+   "en": "Now the milk. Open Modifier groups.",
+   "km": "ឥឡូវ ទឹកដោះគោ។ ចុច Modifier groups។"
+  },
+  {
+   "at": 29.133,
+   "x": 61.81,
+   "y": 46.75,
+   "w": 3.66,
+   "h": 6.5,
+   "en": "Close it, and open the drink.",
+   "km": "បិទវា រួចបើកភេសជ្ជៈ។"
+  },
+  {
+   "at": 31.433,
+   "x": 87.13,
+   "y": 49.58,
+   "w": 3.37,
+   "h": 6.0,
+   "en": "Press Edit product.",
+   "km": "ចុច Edit product។"
+  },
+  {
+   "at": 33.967,
+   "x": 37.2,
+   "y": 46.03,
+   "w": 25.59,
+   "h": 7.94,
+   "en": "Open Modifier group.",
+   "km": "បើក Modifier group។"
+  },
+  {
+   "at": 35.967,
+   "x": 41.37,
+   "y": 47.55,
+   "w": 17.27,
+   "h": 5.78,
+   "en": "Choose Milk.",
+   "km": "ជ្រើសរើស Milk។"
+  },
+  {
+   "at": 37.8,
+   "x": 35.51,
+   "y": 83.89,
+   "w": 39.1,
+   "h": 7.22,
+   "en": "And save.",
+   "km": "រួចរក្សាទុក។"
+  }
+ ]
+}

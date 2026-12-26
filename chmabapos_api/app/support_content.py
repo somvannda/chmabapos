@@ -180,8 +180,8 @@ SUPPORT_SECTIONS: Final[list[dict[str, Any]]] = [
                 "roles": ["owner", "manager", "inventory_manager"],
                 "steps": [
                     "Open Inventory and find the product.",
-                    "Choose Restock and enter the quantity received.",
-                    "Add a reason such as Delivery or Stock count.",
+                    "Choose Receive stock and enter the quantity.",
+                    "Add the supplier and a reference if you have them.",
                     "Save. On-hand stock updates immediately for every register in this store.",
                 ],
             },
@@ -203,8 +203,8 @@ SUPPORT_SECTIONS: Final[list[dict[str, Any]]] = [
                 "roles": ["owner", "manager", "inventory_manager"],
                 "steps": [
                     "Open Inventory and find the product or variant.",
-                    "Choose Adjust and enter the change; use a minus to remove stock.",
-                    "Pick a reason such as Damage, Theft or Stock count.",
+                    "Choose Adjust stock and enter the new counted quantity.",
+                    "Type a reason such as Damage, Theft or Stock count.",
                     "Save. The movement is recorded in stock history.",
                 ],
             },
@@ -245,7 +245,7 @@ SUPPORT_SECTIONS: Final[list[dict[str, Any]]] = [
                 "roles": ["owner", "manager", "inventory_manager"],
                 "steps": [
                     "Turn on Track serials when creating or editing a product.",
-                    "Open the product and use Add serials to enter each unit's serial number.",
+                    "On the product row choose Manage serials, type one serial or IMEI per line, then choose Add serials.",
                     "Record the IMEI and cost price per unit for accurate resale and warranty.",
                     "At checkout, pick the exact unit being sold so its warranty clock starts.",
                 ],
@@ -301,7 +301,7 @@ SUPPORT_SECTIONS: Final[list[dict[str, Any]]] = [
                 "verticals": list(ALL_VERTICALS),
                 "roles": ["owner"],
                 "steps": [
-                    "Open Team access and choose Invite.",
+                    "Open Team access and choose Invite teammate.",
                     "Enter their email and pick a role - manager, inventory manager or cashier.",
                     "Choose which stores they can work in.",
                     "They receive an email and join once they accept.",
@@ -423,7 +423,7 @@ SUPPORT_SECTIONS: Final[list[dict[str, Any]]] = [
                 "verticals": list(ALL_VERTICALS),
                 "roles": ["owner", "manager", "cashier"],
                 "steps": [
-                    "With items in the cart, choose Hold and add an optional label such as a name or table.",
+                    "With items in the cart, choose Hold order and add an optional label such as a name or table.",
                     "The order is parked and the register is free for the next customer.",
                     "Choose Held to see parked orders, then resume the one you want.",
                     "Resume loads the items back into the cart; discard removes it for good.",
@@ -558,7 +558,7 @@ SUPPORT_SECTIONS: Final[list[dict[str, Any]]] = [
                 "verticals": list(ALL_VERTICALS),
                 "roles": ["owner", "manager", "cashier"],
                 "steps": [
-                    "Open Orders, find the sale and choose Refund.",
+                    "Open Orders, find the sale, open More actions and choose Refund.",
                     "Choose the quantity to refund for each line, and pick the exact serials for tracked items.",
                     "Choose the refund method and add a reason.",
                     "Confirm. Stock is returned, serials are released and the refund is recorded.",
@@ -841,7 +841,7 @@ SUPPORT_SECTIONS: Final[list[dict[str, Any]]] = [
                 "verticals": list(ALL_VERTICALS),
                 "roles": ["owner", "manager", "inventory_manager"],
                 "steps": [
-                    "Open Reports and choose the Margin report.",
+                    "Open Reports and scroll to Profit margin.",
                     "It compares your sales against the cost price recorded on each product.",
                     "Set a cost price on every product so the numbers are complete.",
                 ],

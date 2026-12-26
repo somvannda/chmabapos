@@ -13,6 +13,13 @@ BAD = [
     "Choose Fire for the course",
     "Add batch and expiry on receipt",
     "Set unit cost and supplier warranty",
+    "per-course firing is not available",
+    "choose whether to replace or merge",
+    "Use Restock",
+    "Open the Margin report",
+    "Open the table row and print its QR code",
+    "choose Invite.",
+    "Choose Refund.",
 ]
 
 

@@ -126,9 +126,12 @@ def main() -> None:
             terrace = call(client, "POST", "/dining/areas", token=token, store=store_id, json={"name": "Terrace", "position": 2})
 
         existing_tables = call(client, "GET", "/dining/tables", token=token, store=store_id)
-        if not existing_tables:
-            for name, area, seats in [("T1", ground, 2), ("T2", ground, 4), ("T3", ground, 4), ("T4", ground, 6), ("T5", terrace, 4), ("T6", terrace, 2)]:
-                call(client, "POST", "/dining/tables", token=token, store=store_id, json={"name": name, "area_id": area["id"], "seats": seats})
+        # Onboarding already seeds T1, so add whatever is missing by name.
+        have = {row["name"] for row in existing_tables}
+        for name, area, seats in [("T1", ground, 2), ("T2", ground, 4), ("T3", ground, 4), ("T4", ground, 6), ("T5", terrace, 4), ("T6", terrace, 2)]:
+            if name in have:
+                continue
+            call(client, "POST", "/dining/tables", token=token, store=store_id, json={"name": name, "area_id": area["id"], "seats": seats})
         tables = call(client, "GET", "/dining/tables", token=token, store=store_id)
         t2 = next(row for row in tables if row["name"] == "T2")
         t4 = next(row for row in tables if row["name"] == "T4")

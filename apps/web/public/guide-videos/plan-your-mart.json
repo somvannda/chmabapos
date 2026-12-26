@@ -1,0 +1,41 @@
+{
+ "seconds": 43,
+ "taps": [
+  {
+   "at": 7.567,
+   "x": 2.06,
+   "y": 46.67,
+   "w": 19.5,
+   "h": 6.67,
+   "en": "Start with the aisles. Open Categories.",
+   "km": "ចាប់ផ្តើមពីជួរធ្នើ។ ចុច Categories។"
+  },
+  {
+   "at": 15.267,
+   "x": 2.06,
+   "y": 46.67,
+   "w": 19.5,
+   "h": 6.67,
+   "en": "Then the list. Open Products.",
+   "km": "បន្ទាប់ បញ្ជីទំនិញ។ ចុច Products។"
+  },
+  {
+   "at": 27.3,
+   "x": 2.06,
+   "y": 49.83,
+   "w": 19.5,
+   "h": 6.67,
+   "en": "What can go bad? Open Inventory.",
+   "km": "អ្វីអាចខូច? ចុច Inventory។"
+  },
+  {
+   "at": 35.067,
+   "x": 2.06,
+   "y": 64.5,
+   "w": 19.5,
+   "h": 6.67,
+   "en": "And who delivers? Open Suppliers.",
+   "km": "អ្នកណាដឹកមក? ចុច Suppliers។"
+  }
+ ]
+}
