@@ -22,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.models import AgentAction, AuditLog, Company, SalesLead, User, utcnow
 from app.services import sales_bot
-from app.telegram import alerts_enabled
+from app.telegram import alerts_enabled, private_destination
 
 logger = logging.getLogger("chmaba.agents")
 
@@ -122,6 +122,10 @@ async def sync(db: AsyncSession, *, enabled: bool) -> int:
         return 0
     token = (await sales_bot.load_bot(db)).get(sales_bot.TOKEN_KEY)
     if not token:
+        return 0
+    target = str(settings.telegram_chat_id).strip()
+    if not await private_destination(target, lambda: sales_bot.call(token, "getChat", {"chat_id": target})):
+        _paused_until = time.monotonic() + BACKOFF_SECONDS
         return 0
     changed = and_(AgentAction.telegram_message_id.is_not(None), AgentAction.telegram_status.is_distinct_from(AgentAction.status))
     fresh = and_(AgentAction.telegram_message_id.is_(None), AgentAction.status == "pending")

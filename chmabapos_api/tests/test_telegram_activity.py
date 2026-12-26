@@ -133,6 +133,10 @@ async def test_production_still_posts_to_the_chat(monkeypatch) -> None:
         def raise_for_status(self) -> None:
             return None
 
+        def json(self) -> dict:
+            # What getChat says about a private group.
+            return {"ok": True, "result": {"type": "supergroup", "title": "Operations"}}
+
     class FakeClient:
         def __init__(self, *args, **kwargs) -> None:  # noqa: ANN002, ANN003
             pass

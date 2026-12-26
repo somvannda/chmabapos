@@ -138,6 +138,9 @@ or a draft that expires, updates the group message within seconds.
 - Drafts over 3,300 characters can only be approved in the admin panel.
 - The connected bot must be a member of the group. The platform bot already is.
 - Like all group alerts, this works only with `ENVIRONMENT=production`.
+- Alerts and drafts go to a private group only. The server asks Telegram what
+  `TELEGRAM_CHAT_ID` is and sends nothing to a channel or to a group with a public
+  @name, so the public channel `@chmabapos` cannot receive them by mistake.
 
 ## Emails to shops that agreed
 

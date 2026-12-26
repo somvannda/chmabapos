@@ -60,6 +60,8 @@ class Telegram:
         self.calls.append((method, payload or {}))
         if method == "sendMessage" and str(payload["chat_id"]).startswith("-"):
             return {"message_id": 9000 + len(self.calls)}
+        if method == "getChat":
+            return {"type": "supergroup", "title": "Chmaba"}
         if method == "getWebhookInfo":
             return {"url": self.webhook}
         return {"username": "chmaba_test_bot"} if method == "getMe" else True
