@@ -53,3 +53,12 @@ export function matchScan(term, { products = [], serials = [] } = {}) {
   if (product) return { kind: "product", product };
   return null;
 }
+
+/**
+ * How many the register may sell. An item that is not stock-tracked (a made-to-order
+ * drink, a service) has no limit, so it is undefined rather than its unused count:
+ * a latte showed "0 left" and could not be sold.
+ */
+export function sellableStock(product, onHand) {
+  return product?.track_inventory === false && !product?.track_serials ? undefined : onHand;
+}

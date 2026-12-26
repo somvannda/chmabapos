@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { computeDiscount, serialCandidatesFor, enabledCompanyCurrencies, matchScan, normalizeScanTerm, roundMoney, storeTaxPercent } from "./posMath.js";
+import { computeDiscount, serialCandidatesFor, enabledCompanyCurrencies, matchScan, normalizeScanTerm, roundMoney, storeTaxPercent, sellableStock } from "./posMath.js";
 
 test("discount: percent mode multiplies the subtotal", () => {
   assert.equal(computeDiscount(600, "percent", "30"), 180);
@@ -106,4 +106,12 @@ test("a zero tax rate stays zero", () => {
   assert.equal(storeTaxPercent("7.5"), 7.5);
   assert.equal(storeTaxPercent(null), 10);
   assert.equal(storeTaxPercent(undefined), 10);
+});
+
+test("an untracked item has no stock limit, a tracked one does", () => {
+  assert.equal(sellableStock({ track_inventory: false }, 0), undefined);
+  assert.equal(sellableStock({ track_inventory: true }, 0), 0);
+  assert.equal(sellableStock({}, 3), 3);
+  // Serial units are always counted, whatever the flag says.
+  assert.equal(sellableStock({ track_inventory: false, track_serials: true }, 0), 0);
 });
