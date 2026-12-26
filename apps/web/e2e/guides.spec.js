@@ -114,16 +114,36 @@ for (const category of GUIDE_CATEGORIES) {
   });
 }
 
-test("guides: the one-minute video plays with captions in both languages", async ({ page }) => {
+test("guides: the video plays with its words in both languages", async ({ page }) => {
   await page.goto("/guides/coffee-shop/ring-up-your-first-sale");
   const video = page.locator("video");
-  await expect(video).toBeVisible();
-  await video.evaluate((element) => { element.muted = true; return element.play(); });
+  await page.getByRole("button", { name: /^Watch/ }).click();
   await expect.poll(() => video.evaluate((element) => element.currentTime)).toBeGreaterThan(0.2);
   const caption = page.getByTestId("guide-video-caption");
   await expect(caption).toContainText("first sale");
   await page.getByRole("button", { name: "ខ្មែរ" }).click();
   await expect(caption).toContainText(/[\u1780-\u17FF]{4}/);
-  await video.evaluate((element) => { element.currentTime = element.duration - 1; });
-  await expect(caption).toContainText("ដោយជោគជ័យ");
+});
+
+test("guides: a viewer makes the sale themselves in the video", async ({ page }) => {
+  test.setTimeout(150000);
+  await page.goto("/guides/coffee-shop/ring-up-your-first-sale");
+  const { taps } = await (await page.request.get("/guide-videos/ring-up-your-first-sale.json")).json();
+  const video = page.locator("video");
+  await page.getByRole("button", { name: /^Try it yourself/ }).click();
+  const target = page.locator(".guide-tap");
+  await expect(target).toBeVisible({ timeout: 20000 });
+
+  // It waits, and a tap somewhere else does not count.
+  const waiting = await video.evaluate((element) => element.currentTime);
+  await video.click({ position: { x: 300, y: 12 }, force: true });
+  await expect(page.getByText("Not there. Tap the glowing box.")).toBeVisible();
+  expect(await video.evaluate((element) => element.currentTime)).toBe(waiting);
+
+  for (const [index, tap] of taps.entries()) {
+    await expect(page.getByText(`Tap ${index + 1} of ${taps.length}`)).toBeVisible({ timeout: 20000 });
+    if (tap.type) await page.getByLabel(`Type ${tap.type}`).fill(tap.type, { timeout: 20000 });
+    else await page.locator("button.guide-tap").click({ timeout: 20000, force: true });
+  }
+  await expect(page.getByText("You did it yourself!")).toBeVisible({ timeout: 20000 });
 });

@@ -22,7 +22,7 @@ export function SetupGuide({ checklist, dismissed, onDismiss, onResume, onOpenSt
 
   if (dismissed) {
     return (
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#e6e5f3] bg-white px-4 py-3 dark:border-[#33343a] dark:bg-[#1f2025]">
+      <div data-setup-reminder className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#e6e5f3] bg-white px-4 py-3 dark:border-[#33343a] dark:bg-[#1f2025]">
         <p className="text-xs font-semibold text-[#4d4e57] dark:text-[#d0d0d5]">{t("setup.resumeBody")} <span className="text-[#777883] dark:text-[#a9aab3]">{t("setup.done", { done: completed, total })}</span></p>
         <Button size="sm" variant="outline" onClick={onResume}>{t("setup.resume")} <ArrowRight size={13} /></Button>
       </div>
@@ -85,7 +85,7 @@ export function SetupGuide({ checklist, dismissed, onDismiss, onResume, onOpenSt
         <a href={TELEGRAM_CHANNEL_URL} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#5b4be3] hover:underline dark:text-[#b9afff]"><Send size={13} /> {t("setup.telegram")}</a>
         <button type="button" onClick={onDismiss} className="text-xs font-semibold text-[#777883] hover:text-[#303139] dark:text-[#a9aab3] dark:hover:text-[#e4e4e8]">{t("setup.hide")}</button>
       </div>
-      <Modal open={Boolean(videoSlug)} onClose={() => setVideoSlug(null)} title={t("setup.watch")} width="max-w-[920px]"><GuideVideo slug={videoSlug} language={language} autoPlay /></Modal>
+      <Modal open={Boolean(videoSlug)} onClose={() => setVideoSlug(null)} title={t("setup.watch")} width="max-w-[920px]"><GuideVideo slug={videoSlug} language={language} /></Modal>
     </section>
   );
 }

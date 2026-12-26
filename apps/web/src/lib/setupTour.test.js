@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from "node:fs";
 
 import { SETUP_TOUR, currentHint, outlineFor } from "./setupTour.js";
 import { translate } from "./i18n.js";
-import { guideForStep, guideVideo } from "./guideVideos.js";
+import { GUIDE_VIDEOS, dueTap, guideForStep, guideVideo } from "./guideVideos.js";
 
 const page = (elements) => ({ querySelector: (selector) => elements[selector] || null });
 const always = (element) => !element.disabled;
@@ -59,4 +59,28 @@ test("a step links to the guide of its business type", () => {
   assert.equal(guideForStep("add-product", "other").slug, "build-your-retail-catalogue");
   assert.equal(guideForStep("nope"), null);
   assert.equal(guideVideo("no-such-guide"), null);
+});
+
+test("practice waits for the next tap, in order", () => {
+  const taps = [{ at: 2 }, { at: 5 }];
+  assert.equal(dueTap(taps, 1.5, 0), null);
+  assert.equal(dueTap(taps, 2, 0), taps[0]);
+  assert.equal(dueTap(taps, 2.1, 1), null);
+  assert.equal(dueTap(taps, 9, 2), null);
+});
+
+test("every listed video has its files, and its taps are on the picture", () => {
+  const folder = new URL("../../public/guide-videos/", import.meta.url);
+  const files = readdirSync(folder);
+  for (const slug of Object.keys(GUIDE_VIDEOS)) {
+    for (const ending of ["mp4", "jpg", "json", "en.vtt", "km.vtt"]) assert.ok(files.includes(`${slug}.${ending}`), `${slug}.${ending}`);
+    const { seconds, taps } = JSON.parse(readFileSync(new URL(`${slug}.json`, folder), "utf8"));
+    assert.equal(GUIDE_VIDEOS[slug].seconds, seconds, `${slug} length`);
+    assert.ok(taps.length > 0, slug);
+    taps.forEach((tap, index) => {
+      assert.ok(tap.at < seconds && (index === 0 || tap.at > taps[index - 1].at), `${slug} tap ${index + 1} order`);
+      assert.ok(tap.x + tap.w / 2 > 0 && tap.x + tap.w / 2 < 100 && tap.y + tap.h / 2 > 0 && tap.y + tap.h / 2 < 100, `${slug} tap ${index + 1} place`);
+      assert.ok(tap.en && /[\u1780-\u17FF]/.test(tap.km), `${slug} tap ${index + 1} words`);
+    });
+  }
 });

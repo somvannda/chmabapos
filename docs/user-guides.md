@@ -94,6 +94,11 @@ Videos are filmed, not edited by hand:
 3. `python apps/web/scripts/guide-videos/film.py <guide-slug>` drives the app,
    records the voice and writes the video, poster and both caption files.
 
+The reader chooses **Watch** or **Try it yourself**. When trying, the film stops at
+each action and waits for the viewer to tap that control, open that menu or type that
+amount. Nothing is sold: the taps are places on the film, written to `<slug>.json`
+while filming, so they always match the picture.
+
 The voice is the open Kokoro model, run locally. It speaks English only, so Khmer
 is in the captions. When a filmed screen changes, film that guide again.
 

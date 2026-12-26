@@ -12,8 +12,12 @@ Each video is a list of beats in ``scenes.py``. A beat says one sentence, points
 at one real control and does one thing. The screen is captured before and after,
 so nothing is mocked up: when a screen changes, film the guide again.
 
+Every action happens just after its sentence ends, and where it happens is written
+to ``<slug>.json``. That is what "Try it yourself" uses: the player stops there and
+waits for the viewer to tap the same spot.
+
 Output, in ``apps/web/public/guide-videos/``: ``<slug>.mp4``, ``.jpg`` (poster),
-``.en.vtt`` and ``.km.vtt``.
+``.json`` (where to tap, and when), ``.en.vtt`` and ``.km.vtt``.
 """
 from __future__ import annotations
 
@@ -42,7 +46,8 @@ SCREEN = (1280, 720)  # CSS pixels the app is laid out in
 W, H = 1920, 1080  # video size
 SCALE = 2  # captured at 2560x1440 so a zoomed shot stays sharp
 RATE = 24000
-LEAD, TAIL = 0.15, 0.4  # silence around each sentence
+LEAD, TAIL = 0.15, 0.35  # silence around each sentence
+ACT = 0.75  # time to see the result of a click
 
 
 @dataclass
@@ -108,7 +113,7 @@ async def perform(scene: Scene) -> list[Shot]:
         await page.goto(f"{APP}/{scene.email.split('@')[0]}/{scene.start}")
         await page.wait_for_timeout(2500)
         # The help button floats over the page and is not part of any lesson.
-        await page.add_style_tag(content="button:has(> svg) { caret-color: transparent } [aria-label='Ask the assistant'] { visibility: hidden !important }")
+        await page.add_style_tag(content="button:has(> svg) { caret-color: transparent } [aria-label='Ask the assistant'] { visibility: hidden !important } [data-setup-reminder] { display: none !important }")
         card_page = await context.new_page()
         await card_page.goto(f"{APP}/guides")
         await card_page.wait_for_timeout(1200)
@@ -197,6 +202,14 @@ def draw_ring(frame: np.ndarray, box: tuple[float, float, float, float], strengt
     frame[top:bottom, left:right] = cv2.addWeighted(patch, strength, frame[top:bottom, left:right], 1 - strength, 0)
 
 
+def press_frame(samples: int) -> int:
+    return max(34, round((LEAD + samples / RATE + 0.08) * FPS))
+
+
+# A soft mouse click: a short, quickly fading tap.
+CLICK = (np.exp(-np.arange(int(RATE * 0.035)) / (RATE * 0.004)) * np.sin(2 * np.pi * 1900 * np.arange(int(RATE * 0.035)) / RATE) * 0.22).astype(np.float32)
+
+
 def stamp(seconds: float) -> str:
     return f"{int(seconds // 3600):02d}:{int(seconds // 60 % 60):02d}:{seconds % 60:06.3f}"
 
@@ -214,19 +227,40 @@ def film(slug: str, scene: Scene) -> None:
         samples, rate = voice.create(beat.say, voice=os.environ.get("GUIDE_VOICE", "af_heart"), speed=0.88, lang="en-us")
         assert rate == RATE
         speech.append(samples)
-    lengths = [LEAD + len(samples) / RATE + TAIL + beat.hold for samples, beat in zip(speech, scene.beats)]
+    acts = [bool(beat.act or (beat.target and beat.click)) for beat in scene.beats]
+    lengths = [
+        LEAD + len(samples) / RATE + (ACT + len(beat.typed or "") * 4 / FPS if act else TAIL) + beat.hold
+        for samples, beat, act in zip(speech, scene.beats, acts)
+    ]
     print(f"{slug}: {sum(lengths):.1f} s")
     if "--time" in sys.argv:
         return
     shots = asyncio.run(perform(scene))
 
     with tempfile.TemporaryDirectory() as work:
-        track, cues_en, cues_km, clock = [], [], [], 0.0
-        for beat, samples, length in zip(scene.beats, speech, lengths):
+        track, cues_en, cues_km, clock, taps = [], [], [], 0.0, []
+        for beat, samples, length, act, shot in zip(scene.beats, speech, lengths, acts, shots):
             count = round(length * FPS) * RATE // FPS
             part = np.zeros(count, np.float32)
             lead = int(LEAD * RATE)
             part[lead:lead + len(samples)] = samples[: count - lead]
+            if act:
+                moment = press_frame(len(samples))
+                for click in range(len(beat.typed or " ")):
+                    at = (moment + click * 4) * RATE // FPS
+                    tick = CLICK if beat.typed is None else CLICK * 0.5
+                    part[at:at + len(tick)] += tick[: max(0, count - at)]
+                scale, cx, cy = view_for(shot, beat.zoom)
+                left = (shot.box[0] - cx) * scale / SCREEN[0] + 0.5
+                top = (shot.box[1] - cy) * scale / SCREEN[1] + 0.5
+                taps.append({
+                    # One frame before the click, so a paused picture still shows the control.
+                    "at": round(clock + (moment - 1) / FPS, 3),
+                    "x": round(left * 100, 2), "y": round(top * 100, 2),
+                    "w": round(shot.box[2] * scale / SCREEN[0] * 100, 2), "h": round(shot.box[3] * scale / SCREEN[1] * 100, 2),
+                    **({"type": beat.typed} if beat.typed is not None else {}),
+                    "en": beat.say, "km": beat.km,
+                })
             track.append(part)
             cues_en.append((clock + 0.05, clock + count / RATE - 0.05, beat.say))
             cues_km.append((clock + 0.05, clock + count / RATE - 0.05, beat.km))
@@ -242,16 +276,14 @@ def film(slug: str, scene: Scene) -> None:
         view = (1.0, SCREEN[0] / 2, SCREEN[1] / 2)
         pointer = (SCREEN[0] * 0.62, SCREEN[1] * 0.62)
         previous: np.ndarray | None = None
-        for beat, shot, length in zip(scene.beats, shots, lengths):
+        for beat, shot, length, samples in zip(scene.beats, shots, lengths, speech):
             total = round(length * FPS)
             goal = view_for(shot, beat.zoom)
             x, y, width, height = shot.box or (*pointer, 0, 0)
             # On a tall tile aim above its label, so the pointer does not cover the name.
             aim = (x + width / 2, y + (height * 0.36 if height > 90 else height * 0.62)) if shot.box else pointer
-            # Look first, then act: the click lands after the sentence names the control.
-            press = min(total - 14, max(int(total * 0.62), 24)) if shot.frames else total + 1
-            if beat.typed is not None:
-                press = int(total * 0.35)
+            # Look first, then act: the click lands once the sentence has been heard.
+            press = press_frame(len(samples)) if shot.frames else total + 1
             for index in range(total):
                 move = ease(index / 20)
                 now = tuple(a + (b - a) * move for a, b in zip(view, goal))
@@ -292,6 +324,7 @@ def film(slug: str, scene: Scene) -> None:
             raise SystemExit("ffmpeg failed")
     target.rename(OUT / f"{slug}.mp4")
     cv2.imwrite(str(OUT / f"{slug}.jpg"), cv2.resize(shots[0].before, (1280, 720), interpolation=cv2.INTER_AREA), [cv2.IMWRITE_JPEG_QUALITY, 82])
+    (OUT / f"{slug}.json").write_text(json.dumps({"seconds": round(sum(lengths)), "taps": taps}, ensure_ascii=False, indent=1), encoding="utf-8")
     (OUT / f"{slug}.en.vtt").write_text(captions(cues_en), encoding="utf-8")
     (OUT / f"{slug}.km.vtt").write_text(captions(cues_km), encoding="utf-8")
 

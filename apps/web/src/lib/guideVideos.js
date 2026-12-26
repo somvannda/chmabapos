@@ -2,14 +2,20 @@
 // Keyed by guide slug. A guide without an entry simply shows no player, so a
 // new video only needs its files and one line here.
 export const GUIDE_VIDEOS = {
-  "ring-up-your-first-sale": { seconds: 55 },
+  "ring-up-your-first-sale": { seconds: 52 },
 };
 
 export function guideVideo(slug) {
   const entry = slug ? GUIDE_VIDEOS[slug] : null;
   if (!entry) return null;
   const base = `/guide-videos/${slug}`;
-  return { ...entry, slug, src: `${base}.mp4`, poster: `${base}.jpg`, captions: { en: `${base}.en.vtt`, km: `${base}.km.vtt` } };
+  return { ...entry, slug, src: `${base}.mp4`, poster: `${base}.jpg`, taps: `${base}.json`, captions: { en: `${base}.en.vtt`, km: `${base}.km.vtt` } };
+}
+
+/** The tap the viewer owes: the next one, once the video has reached it. */
+export function dueTap(taps, time, done) {
+  const tap = taps[done];
+  return tap && time >= tap.at - 0.02 ? tap : null;
 }
 
 // The setup steps are the same everywhere, but some are filmed per business.
