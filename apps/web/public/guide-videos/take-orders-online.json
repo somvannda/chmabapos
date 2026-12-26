@@ -1,0 +1,95 @@
+{
+ "seconds": 40,
+ "taps": [
+  {
+   "at": 5.533,
+   "x": 27.47,
+   "y": 85.17,
+   "w": 19.88,
+   "h": 6.0,
+   "en": "Choose Online ordering.",
+   "km": "ជ្រើសរើស Online ordering។"
+  },
+  {
+   "at": 14.067,
+   "x": 86.17,
+   "y": 84.5,
+   "w": 6.52,
+   "h": 6.67,
+   "en": "Copy your link, and share it on Facebook.",
+   "km": "ចុច Copy រួចចែករំលែកលើ Facebook។"
+  },
+  {
+   "at": 17.133,
+   "x": 27.47,
+   "y": 91.17,
+   "w": 19.88,
+   "h": 6.0,
+   "en": "Make it pretty. Choose Store page.",
+   "km": "ធ្វើឲ្យស្អាត។ ជ្រើសរើស Store page។"
+  },
+  {
+   "at": 19.933,
+   "x": 32.78,
+   "y": 46.67,
+   "w": 61.5,
+   "h": 6.67,
+   "en": "Say who you are, in one line.",
+   "km": "ប្រាប់ថាអ្នកជាអ្នកណា ក្នុងមួយបន្ទាត់។"
+  },
+  {
+   "at": 22.767,
+   "x": 45.79,
+   "y": 86.5,
+   "w": 8.43,
+   "h": 5.42,
+   "en": "Pick a colour.",
+   "km": "ជ្រើសរើសពណ៌។"
+  },
+  {
+   "at": 25.0,
+   "x": 43.4,
+   "y": 83.08,
+   "w": 13.19,
+   "h": 6.67,
+   "en": "Save store page.",
+   "km": "ចុច Save store page។"
+  },
+  {
+   "at": 27.967,
+   "x": 2.06,
+   "y": 33.17,
+   "w": 19.5,
+   "h": 6.67,
+   "en": "Ding! An order. Open Orders.",
+   "km": "ឌីង! មានការកម្ម៉ង់។ ចុច Orders។"
+  },
+  {
+   "at": 31.3,
+   "x": 89.74,
+   "y": 63.89,
+   "w": 3.66,
+   "h": 6.5,
+   "en": "Sophea came to pay. More actions.",
+   "km": "សុភាមកបង់លុយ។ ចុច More actions។"
+  },
+  {
+   "at": 33.367,
+   "x": 71.59,
+   "y": 75.26,
+   "w": 11.72,
+   "h": 5.78,
+   "en": "Mark as paid.",
+   "km": "ចុច Mark as paid។"
+  },
+  {
+   "at": 36.267,
+   "x": 40.61,
+   "y": 53.87,
+   "w": 18.79,
+   "h": 7.22,
+   "en": "Money in hand? Confirm.",
+   "km": "បានលុយហើយ? ចុច Mark as paid ម្តងទៀត។"
+  }
+ ]
+}

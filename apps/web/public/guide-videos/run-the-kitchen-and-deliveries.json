@@ -1,0 +1,68 @@
+{
+ "seconds": 37,
+ "taps": [
+  {
+   "at": 9.4,
+   "x": 38.37,
+   "y": 27.88,
+   "w": 23.26,
+   "h": 44.24,
+   "en": "Open table two.",
+   "km": "បើកតុទីពីរ។"
+  },
+  {
+   "at": 13.267,
+   "x": 38.59,
+   "y": 70.53,
+   "w": 11.77,
+   "h": 7.22,
+   "en": "Cook the starters first. Press Fire starters.",
+   "km": "ចម្អិនអាហារសម្រន់មុន។ ចុច Fire starters។"
+  },
+  {
+   "at": 16.667,
+   "x": 38.59,
+   "y": 70.53,
+   "w": 10.51,
+   "h": 7.22,
+   "en": "Guests are ready for more. Fire mains.",
+   "km": "ភ្ញៀវរួចរាល់ហើយ។ ចុច Fire mains។"
+  },
+  {
+   "at": 19.7,
+   "x": 49.33,
+   "y": 83.89,
+   "w": 12.08,
+   "h": 7.22,
+   "en": "On the table! Press Mark served.",
+   "km": "ដល់តុហើយ! ចុច Mark served។"
+  },
+  {
+   "at": 23.033,
+   "x": 2.06,
+   "y": 46.67,
+   "w": 19.5,
+   "h": 6.67,
+   "en": "Now a delivery. Open Deliveries.",
+   "km": "ឥឡូវ ការដឹកជញ្ជូន។ ចុច Deliveries។"
+  },
+  {
+   "at": 29.133,
+   "x": 83.99,
+   "y": 47.83,
+   "w": 6.04,
+   "h": 4.33,
+   "en": "It just left the shop. Press Advance.",
+   "km": "វាទើបចេញពីហាង។ ចុច Advance។"
+  },
+  {
+   "at": 32.4,
+   "x": 80.98,
+   "y": 47.83,
+   "w": 9.05,
+   "h": 4.33,
+   "en": "And it arrived! Press Mark delivered.",
+   "km": "មកដល់ហើយ! ចុច Mark delivered។"
+  }
+ ]
+}

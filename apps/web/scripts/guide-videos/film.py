@@ -130,7 +130,7 @@ async def perform(scene: Scene) -> list[Shot]:
         await page.wait_for_timeout(2500)
         # The help button floats over the page and is not part of any lesson. The app is
         # one page, so the rule lasts for the whole film.
-        await page.add_style_tag(content="[data-coach-overlay], [data-coach-pill] { display: none !important } button:has(> svg) { caret-color: transparent } [aria-label='Ask the assistant'] { visibility: hidden !important } [data-setup-reminder] { display: none !important }")
+        await page.add_style_tag(content="[data-coach-overlay], [data-coach-pill] { display: none !important } button:has(> svg) { caret-color: transparent } [aria-label='Ask the assistant'] { visibility: hidden !important } [data-setup-reminder], .animate-fade-up.fixed { display: none !important }")
         card_page = await context.new_page()
         await card_page.goto(f"{APP}/guides")
         await card_page.wait_for_timeout(1200)
@@ -163,7 +163,10 @@ async def one(page: Page, card_page: Page, number: int, beat: Beat, shots: list[
         shot.box = (area["x"], area["y"], area["width"], area["height"])
         if beat.typed is not None:
             shot.typed = beat.typed() if callable(beat.typed) else beat.typed
-            await locator.click(click_count=3)
+            if await locator.get_attribute("type") == "date":
+                await locator.click(position={"x": 14, "y": area["height"] / 2})  # month, day, year: digits only
+            else:
+                await locator.click(click_count=3)
             for character in shot.typed:
                 await page.keyboard.type(character)
                 await page.wait_for_timeout(40)
@@ -220,6 +223,8 @@ def draw_ring(frame: np.ndarray, box: tuple[float, float, float, float], strengt
     x0, y0, x1, y1 = int(box[0] - pad), int(box[1] - pad), int(box[0] + box[2] + pad), int(box[1] + box[3] + pad)
     radius = min(radius, (x1 - x0) // 2, (y1 - y0) // 2)
     top, bottom, left, right = max(0, y0 - 8), min(H, y1 + 8), max(0, x0 - 8), min(W, x1 + 8)
+    if bottom <= top or right <= left:
+        return  # still outside the picture while the view moves
     patch = frame[top:bottom, left:right].copy()
     colour, shift = (245, 87, 105), np.array([left, top])
     outline = np.concatenate([

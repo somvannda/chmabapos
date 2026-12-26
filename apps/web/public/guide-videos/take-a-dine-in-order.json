@@ -1,0 +1,104 @@
+{
+ "seconds": 38,
+ "taps": [
+  {
+   "at": 5.5,
+   "x": 40.7,
+   "y": 40.08,
+   "w": 18.61,
+   "h": 18.69,
+   "en": "Tap T3.",
+   "km": "ចុច T3។"
+  },
+  {
+   "at": 7.9,
+   "x": 36.82,
+   "y": 70.12,
+   "w": 11.73,
+   "h": 24.81,
+   "en": "Spring rolls to start.",
+   "km": "ចាប់ផ្តើមដោយ Spring Rolls។"
+  },
+  {
+   "at": 10.067,
+   "x": 44.13,
+   "y": 43.47,
+   "w": 11.73,
+   "h": 24.81,
+   "en": "And grilled chicken.",
+   "km": "និង Grilled Chicken។"
+  },
+  {
+   "at": 13.6,
+   "x": 48.03,
+   "y": 30.72,
+   "w": 3.94,
+   "h": 7.0,
+   "en": "Send it to the kitchen. Press Hold order.",
+   "km": "ផ្ញើទៅផ្ទះបាយ។ ចុច Hold order។"
+  },
+  {
+   "at": 15.4,
+   "x": 39.59,
+   "y": 56.76,
+   "w": 20.82,
+   "h": 7.22,
+   "en": "Hold it.",
+   "km": "ចុច Hold order ម្តងទៀត។"
+  },
+  {
+   "at": 18.533,
+   "x": 2.06,
+   "y": 40.5,
+   "w": 19.5,
+   "h": 6.67,
+   "en": "Did the cook get it? Open Kitchen.",
+   "km": "ចុងភៅទទួលបានទេ? ចុច Kitchen។"
+  },
+  {
+   "at": 24.933,
+   "x": 2.06,
+   "y": 25.83,
+   "w": 19.5,
+   "h": 6.67,
+   "en": "They ask for the bill. Open Point of sale.",
+   "km": "គេសុំគិតលុយ។ ចុច Point of sale។"
+  },
+  {
+   "at": 27.2,
+   "x": 48.03,
+   "y": 30.72,
+   "w": 3.94,
+   "h": 7.0,
+   "en": "Open Held orders.",
+   "km": "ចុច Held orders។"
+  },
+  {
+   "at": 29.567,
+   "x": 30.67,
+   "y": 47.11,
+   "w": 38.66,
+   "h": 5.78,
+   "en": "Resume table three.",
+   "km": "ចុច Resume តុទីបី។"
+  },
+  {
+   "at": 31.4,
+   "x": 62.52,
+   "y": 83.57,
+   "w": 35.45,
+   "h": 8.67,
+   "en": "Charge.",
+   "km": "ចុច Charge។"
+  },
+  {
+   "at": 33.533,
+   "x": 34.79,
+   "y": 77.3,
+   "w": 30.43,
+   "h": 7.22,
+   "en": "Complete the sale.",
+   "km": "ចុច Complete sale។"
+  }
+ ]
+}

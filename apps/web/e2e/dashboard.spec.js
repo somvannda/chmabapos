@@ -116,4 +116,17 @@ test.describe("Overview dashboard", () => {
     await page.getByRole("button", { name: "Complete sale" }).click();
     await expect(page.getByText(/completed/)).toBeVisible();
   });
+
+  test("searching does not repeat a product's sizes on the register", async ({ page, request }) => {
+    const shirt = await call(request, "post", "/products", { token, storeId, data: { name: "E2E Shirt", sku: `E2E-SH-${Date.now()}`, price: "9.00" } });
+    await call(request, "put", `/products/${shirt.id}/variants`, { token, storeId, data: { variants: ["S", "M", "L"].map((name) => ({ name, sku: `${shirt.sku}-${name}`, price: "9.00", opening_stock: "5" })) } });
+    await page.goto(`/${username}/pos`);
+    const sizes = page.locator('[data-coach="pos-product"]', { hasText: "E2E Shirt" });
+    await expect(sizes).toHaveCount(3);
+    const search = page.getByPlaceholder(/Search or scan name/);
+    await search.fill("no such product");
+    await expect(sizes).toHaveCount(0);
+    await search.fill("");
+    await expect(sizes).toHaveCount(3);
+  });
 });

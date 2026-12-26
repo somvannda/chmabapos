@@ -50,6 +50,11 @@ def clear_held(api) -> None:
         api("DELETE", f"/held-orders/{order['id']}")
 
 
+def found(text: str):
+    """A hit in the list that drops down under the register's search box."""
+    return lambda page: page.locator("main button:not([data-coach])", has_text=text).first
+
+
 def option(name: str):
     return lambda page: page.get_by_role("option", name=name, exact=True).first
 
@@ -94,6 +99,40 @@ def section(name: str):
 def words(text: str, up: int = 0):
     """Some text on the page, or the box around it."""
     return lambda page: page.get_by_text(text, exact=True).last.locator("xpath=" + "/".join([".."] * up) if up else "xpath=.")
+
+
+def hint(placeholder: str):
+    """A box in the open dialog, by the grey text inside it."""
+    return lambda page: window(page).get_by_placeholder(placeholder).last
+
+
+def box(label: str):
+    return lambda page: page.locator("label", has_text=label).first
+
+
+def line(number: int = 1):
+    return lambda page: page.get_by_role("row").nth(number)
+
+
+def pay() -> list[Beat]:
+    return [
+        tap("Charge.", "ចុច Charge។", coach("pos-charge")),
+        tap("Complete the sale.", "ចុច Complete sale។", coach("pos-new-sale"), settle=1800),
+    ]
+
+
+def refund(reason: str) -> list[Beat]:
+    return [
+        tap("Press More actions.", "ចុច More actions។", button("More actions")),
+        tap("Choose Refund.", "ជ្រើសរើស Refund។", lambda page: page.get_by_text("Refund", exact=True).last),
+        fill("Say why.", "សរសេរមូលហេតុ។", lambda page: window(page).locator("textarea, input[type=text], input:not([type])").last, reason),
+        tap("And refund. The stock goes back too.", "រួចចុច Refund។ ស្តុកត្រឡប់មកវិញដែរ។", lambda page: window(page).get_by_role("button", name=re.compile(r"^Refund \$")).last, settle=1500),
+    ]
+
+
+def open_shift(api) -> None:
+    if not api("GET", "/shifts/open"):
+        api("POST", "/shifts/open", {"opening_float": "50"})
 
 
 # Beats that recur in many videos.

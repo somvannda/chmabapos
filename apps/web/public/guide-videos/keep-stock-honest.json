@@ -1,0 +1,97 @@
+{
+ "seconds": 40,
+ "taps": [
+  {
+   "at": 5.167,
+   "x": 2.06,
+   "y": 49.83,
+   "w": 19.5,
+   "h": 6.67,
+   "en": "Open Inventory.",
+   "km": "ចុច Inventory។"
+  },
+  {
+   "at": 8.267,
+   "x": 81.91,
+   "y": 77.58,
+   "w": 3.37,
+   "h": 6.0,
+   "en": "Press Receive stock on the croissants.",
+   "km": "ចុច Receive stock លើនំ Croissant។"
+  },
+  {
+   "at": 11.233,
+   "x": 23.59,
+   "y": 46.03,
+   "w": 52.81,
+   "h": 7.94,
+   "type": "24",
+   "en": "Twenty-four arrived. Type it.",
+   "km": "មកដល់ ២៤។ វាយលេខ។"
+  },
+  {
+   "at": 13.5,
+   "x": 37.2,
+   "y": 46.03,
+   "w": 25.59,
+   "h": 7.94,
+   "en": "Who brought them?",
+   "km": "អ្នកណាដឹកមក?"
+  },
+  {
+   "at": 16.667,
+   "x": 37.05,
+   "y": 71.56,
+   "w": 25.9,
+   "h": 7.22,
+   "en": "Receive.",
+   "km": "ចុច Receive stock។"
+  },
+  {
+   "at": 19.667,
+   "x": 89.78,
+   "y": 77.58,
+   "w": 3.37,
+   "h": 6.0,
+   "en": "Dropped some? Press Adjust stock.",
+   "km": "ធ្លាក់ខ្លះ? ចុច Adjust stock។"
+  },
+  {
+   "at": 23.3,
+   "x": 26.03,
+   "y": 46.03,
+   "w": 47.94,
+   "h": 7.94,
+   "type": "120",
+   "en": "Count what is left. One hundred and twenty.",
+   "km": "រាប់អ្វីដែលនៅសល់។ 120។"
+  },
+  {
+   "at": 25.933,
+   "x": 26.03,
+   "y": 49.53,
+   "w": 47.94,
+   "h": 7.94,
+   "en": "Always say why.",
+   "km": "សរសេរមូលហេតុជានិច្ច។"
+  },
+  {
+   "at": 29.367,
+   "x": 38.27,
+   "y": 61.09,
+   "w": 23.46,
+   "h": 7.22,
+   "en": "Save the adjustment.",
+   "km": "ចុច Save adjustment។"
+  },
+  {
+   "at": 32.967,
+   "x": 51.18,
+   "y": 20.33,
+   "w": 13.72,
+   "h": 6.67,
+   "en": "Who changed what? Open Stock history.",
+   "km": "អ្នកណាកែអ្វី? ចុច Stock history។"
+  }
+ ]
+}
