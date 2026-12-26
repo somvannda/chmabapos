@@ -33,6 +33,20 @@ test("a new owner is guided to the first sale, one tap at a time", async ({ page
   await expect(coach).toContainText("Done: Ring up your first sale");
   await expect(coach).toContainText("Add your menu items");
 
+  // On a phone the card must not sit on a screen it has nothing to say about.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(coach).toBeHidden();
+  await expect(page.locator("[data-coach-pill]")).toBeVisible();
+  await page.locator("[data-coach-pill]").click();
+  await expect(coach).toContainText("Press Add product");
+  await page.locator('[data-coach="catalog-add-product"]').click();
+  await expect(coach).toContainText("Type the product name");
+  const cardBox = await coach.boundingBox();
+  const field = await page.locator('[data-coach="product-form"] input[name="name"]').boundingBox();
+  expect(cardBox.y > field.y + field.height || cardBox.y + cardBox.height < field.y).toBe(true);
+  await page.reload();
+  await page.setViewportSize({ width: 1280, height: 800 });
+
   // Khmer applies to the steps, and hiding the guide keeps a way back to it.
   await page.getByRole("button", { name: "Overview" }).first().click();
   await expect(guide.getByText("1 of 4 done")).toBeVisible();

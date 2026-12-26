@@ -29,7 +29,8 @@ function SetupJourney({ checklist, dismissed, onDismiss, onOpenStep, onRefresh, 
   const completed = checklist?.completed || 0;
   const complete = total > 0 && completed >= total;
   const current = steps.find((step) => step.id === checklist?.next_step_id) || steps.find((step) => !step.done);
-  const hidden = dismissed || !total || complete || activeView === "dashboard";
+  // Overview shows the whole list itself, and a conversation needs its full height.
+  const hidden = dismissed || !total || complete || activeView === "dashboard" || activeView === "inbox";
   const [hint, setHint] = useState(null);
   const [box, setBox] = useState(null);
   const scrolledTo = useRef("");
@@ -76,9 +77,10 @@ function SetupJourney({ checklist, dismissed, onDismiss, onOpenStep, onRefresh, 
 
   if (dismissed || !total) return null;
 
-  // Below every dialog on a phone the card would cover the form, so it sits at
-  // the top there and in the corner on a wide screen.
-  const place = "fixed left-3 right-3 top-2 z-[55] rounded-2xl border bg-white p-3.5 shadow-panel sm:bottom-6 sm:left-6 sm:right-auto sm:top-auto sm:w-[310px] sm:p-4 dark:bg-[#1a1b20]";
+  // In the corner on a wide screen. A phone has no spare corner, so the card takes
+  // the half of the screen that does not hold the control it points at.
+  const lower = !box || box.top + box.height / 2 < window.innerHeight / 2;
+  const place = `fixed left-3 right-3 z-[55] rounded-2xl border bg-white p-3.5 shadow-panel sm:bottom-6 sm:left-6 sm:right-auto sm:top-auto sm:w-[310px] sm:p-4 dark:bg-[#1a1b20] ${lower ? "bottom-3" : "top-2"}`;
 
   if (complete) {
     return createPortal(
@@ -97,8 +99,10 @@ function SetupJourney({ checklist, dismissed, onDismiss, onOpenStep, onRefresh, 
 
   return createPortal(
     <>
+      {/* The merchant chose another screen: on a phone, offer the way back without covering it. */}
+      {!hint && current?.href && <button type="button" data-coach-pill onClick={() => onOpenStep(current)} className="fixed bottom-5 left-4 z-40 inline-flex h-11 max-w-[46vw] items-center gap-1.5 rounded-full border border-[#dcd9fb] bg-white px-4 text-xs font-bold text-[#5b4be3] shadow-panel sm:hidden dark:border-[#3b3866] dark:bg-[#1a1b20] dark:text-[#b9afff]"><span className="truncate">{t("coach.next")} · {completed + 1}/{total}</span> <ArrowRight size={13} className="shrink-0" /></button>}
       {box && <div data-coach-overlay aria-hidden="true" className="pointer-events-none fixed z-[54] rounded-xl ring-4 ring-[#6957f5] motion-safe:animate-pulse" style={{ top: box.top - 5, left: box.left - 5, width: box.width + 10, height: box.height + 10 }} />}
-      <div data-coach-overlay lang={language} className={`${place} border-[#dcd9fb] dark:border-[#3b3866]`}>
+      <div data-coach-overlay lang={language} className={`${place} border-[#dcd9fb] dark:border-[#3b3866] ${hint ? "" : "hidden sm:block"}`}>
         {justDone && <p className="mb-2 flex items-center gap-1.5 text-xs font-bold text-[#3f7424] dark:text-[#a5d880]"><Check size={14} /> {t("setup.finished")}: {justDone}</p>}
         <div className="flex items-center justify-between gap-3">
           <p className="text-[11px] font-bold text-[#62636e] dark:text-[#a9aab3]">{t("coach.next")} · {completed + 1}/{total}</p>
