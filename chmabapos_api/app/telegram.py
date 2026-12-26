@@ -12,6 +12,8 @@ tell which deployment sent it.
 from __future__ import annotations
 
 import logging
+import time
+from typing import Any, Awaitable, Callable
 
 import httpx
 
@@ -52,6 +54,44 @@ def alerts_enabled() -> bool:
     return settings.environment == "production"
 
 
+# chat id -> (allowed, checked at). A chat can be made public later, so ask again.
+_destinations: dict[str, tuple[bool, float]] = {}
+RECHECK_SECONDS = 600
+
+
+def is_public_chat(chat: dict[str, Any]) -> bool:
+    """A channel, or any chat with a public @name, which anyone can open and read."""
+    return chat.get("type") == "channel" or bool(chat.get("username")) or bool(chat.get("active_usernames"))
+
+
+async def private_destination(target: str, get_chat: Callable[[], Awaitable[dict[str, Any]]]) -> bool:
+    """Whether internal messages may go to ``target``.
+
+    Alerts carry customer emails, sales and payments, and drafts carry lead
+    details. The same bot is also an admin of the public ``@chmabapos`` channel, so
+    one wrong ``TELEGRAM_CHAT_ID`` would publish all of it. Telegram is asked what
+    the chat is, and anything public, or that cannot be checked, is refused.
+    """
+    if target.startswith("@"):
+        logger.error("Refusing to send internal Telegram messages to the public chat %s", target)
+        return False
+    known = _destinations.get(target)
+    if known and time.monotonic() - known[1] < RECHECK_SECONDS:
+        return known[0]
+    try:
+        chat = await get_chat()
+    except Exception:
+        logger.warning("Could not check the Telegram destination, so nothing was sent", exc_info=True)
+        return False
+    if not isinstance(chat, dict) or not chat.get("type"):
+        return False
+    allowed = not is_public_chat(chat)
+    if not allowed:
+        logger.error("TELEGRAM_CHAT_ID points at a public chat; internal messages are blocked")
+    _destinations[target] = (allowed, time.monotonic())
+    return allowed
+
+
 def with_source(text: str) -> str:
     """Append the deployment signature, staying inside Telegram's size limit."""
     suffix = f"\n\nSource: {source_label()}"
@@ -69,6 +109,14 @@ async def send_telegram_message(text: str, *, chat_id: str | None = None) -> boo
         return False
     try:
         async with httpx.AsyncClient(timeout=8) as client:
+
+            async def get_chat() -> dict[str, Any]:
+                reply = await client.post(f"{TELEGRAM_API_BASE}/bot{token}/getChat", json={"chat_id": target})
+                reply.raise_for_status()
+                return reply.json().get("result") or {}
+
+            if not await private_destination(target, get_chat):
+                return False
             response = await client.post(
                 f"{TELEGRAM_API_BASE}/bot{token}/sendMessage",
                 json={
