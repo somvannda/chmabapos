@@ -13,7 +13,7 @@ const [error, setError] = useState("");  const submit = async () => { if (!form.
 function PurchaseOrderCreateModal({ token, storeId, onClose, onSaved, notify }) {
   const [products, setProducts] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
-  const [form, setForm] = useState({ product_id: "", variant_id: "", quantity: "1", supplier_id: "", unit_cost: "", note: "" });
+  const [form, setForm] = useState({ product_id: "", variant_id: "", quantity: "1", supplier_id: "", unit_cost: "", selling_price: "", note: "" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -34,13 +34,15 @@ function PurchaseOrderCreateModal({ token, storeId, onClose, onSaved, notify }) 
     const selected = products.find((p) => String(p.product_id) === form.product_id);
     if (selected?.variants?.length && !form.variant_id) { setError("Choose a variant"); return; }
     if (tracksSerials && String(form.unit_cost).trim() === "") { setError("Enter the unit cost for serialized stock so each received unit has a cost basis"); return; }
+    const rawSelling = String(form.selling_price).trim();
+    if (rawSelling !== "" && (!Number.isFinite(Number(rawSelling)) || Number(rawSelling) < 0)) { setError("Enter a valid selling price or leave it blank"); return; }
     setBusy(true);
     setError("");
     try {
       await api.createPurchase(token, storeId, {
         supplier_id: form.supplier_id || null,
         note: form.note.trim() || null,
-        items: [{ product_id: form.product_id, variant_id: form.variant_id || null, quantity: Number(form.quantity), unit_cost: form.unit_cost === "" ? null : Number(form.unit_cost) }],
+        items: [{ product_id: form.product_id, variant_id: form.variant_id || null, quantity: Number(form.quantity), unit_cost: form.unit_cost === "" ? null : Number(form.unit_cost), selling_price: rawSelling === "" ? null : Number(rawSelling) }],
       });
       notify("Purchase order created");
       onSaved();
@@ -59,9 +61,10 @@ function PurchaseOrderCreateModal({ token, storeId, onClose, onSaved, notify }) 
         return variants.length ? <label className="block"><span className="mb-1.5 block text-xs font-semibold text-[#4f5059]">Variant</span><Dropdown value={form.variant_id} onChange={(v) => setForm({ ...form, variant_id: v })} placeholder="Select variant" options={variants.map((variant) => ({ value: String(variant.variant_id), label: variant.name + (variant.sku ? " \u00b7 " + variant.sku : "") }))} /></label> : null;
       })()}
       <label className="block"><span className="mb-1.5 block text-xs font-semibold text-[#4f5059]">Supplier</span><Dropdown value={form.supplier_id} onChange={(v) => setForm({ ...form, supplier_id: v })} options={[{ value: "", label: "No supplier" }, ...suppliers.map((supplier) => ({ value: String(supplier.id), label: supplier.name }))]} /></label>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-3">
         <Field label="Quantity" type="number" min="1" value={form.quantity} onChange={(event) => setForm({ ...form, quantity: event.target.value })} />
         <Field label="Unit cost" type="number" min="0" step="0.01" placeholder="What you pay per unit" value={form.unit_cost} onChange={(event) => setForm({ ...form, unit_cost: event.target.value })} hint={costHint} />
+        <Field label="Selling price (optional)" type="number" min="0" step="0.01" placeholder="Defaults to catalog price" value={form.selling_price} onChange={(event) => setForm({ ...form, selling_price: event.target.value })} hint="Applies only to stock received from this order; the variant price is not changed." />
       </div>
       <Field label="Note (optional)" value={form.note} onChange={(event) => setForm({ ...form, note: event.target.value })} />
       {error && <p className="rounded-xl border border-[#ffd7d2] bg-[#fff5f3] px-3 py-2 text-xs text-[#c2564b]">{error}</p>}
@@ -83,9 +86,10 @@ function PurchaseOrderEditModal({ token, storeId, order, onClose, onSaved, notif
     sku: item.sku || "",
     quantity: String(item.quantity),
     unit_cost: item.unit_cost == null ? "" : String(item.unit_cost),
+    selling_price: item.selling_price == null ? "" : String(item.selling_price),
     received_quantity: Number(item.received_quantity || 0),
   })));
-  const [draft, setDraft] = useState({ product_id: "", variant_id: "", quantity: "1", unit_cost: "" });
+  const [draft, setDraft] = useState({ product_id: "", variant_id: "", quantity: "1", unit_cost: "", selling_price: "" });
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -129,6 +133,8 @@ function PurchaseOrderEditModal({ token, storeId, order, onClose, onSaved, notif
     const rawCost = String(draft.unit_cost).trim();
     if (draftTracksSerials && rawCost === "") { setError("Enter the unit cost for serialized stock."); return; }
     if (rawCost !== "" && (!Number.isFinite(Number(rawCost)) || Number(rawCost) < 0)) { setError("Enter a valid unit cost."); return; }
+    const rawSelling = String(draft.selling_price).trim();
+    if (rawSelling !== "" && (!Number.isFinite(Number(rawSelling)) || Number(rawSelling) < 0)) { setError("Enter a valid selling price or leave it blank."); return; }
     const key = `${draft.product_id}|${draft.variant_id || ""}`;
     if (rows.some((row) => row.key === key)) { setError("That product and variant is already on the order; change its quantity instead."); return; }
     const variant = draftVariants.find((item) => String(item.variant_id) === String(draft.variant_id));
@@ -141,9 +147,10 @@ function PurchaseOrderEditModal({ token, storeId, order, onClose, onSaved, notif
       sku: variant?.sku || product?.sku || "",
       quantity: String(quantity),
       unit_cost: rawCost,
+      selling_price: rawSelling,
       received_quantity: 0,
     }]);
-    setDraft({ product_id: "", variant_id: "", quantity: "1", unit_cost: "" });
+    setDraft({ product_id: "", variant_id: "", quantity: "1", unit_cost: "", selling_price: "" });
   };
   const submit = async () => {
     setError("");
@@ -155,7 +162,9 @@ function PurchaseOrderEditModal({ token, storeId, order, onClose, onSaved, notif
       if (quantity < row.received_quantity) { setError(`${row.product_name} cannot be less than the ${row.received_quantity} unit(s) already received.`); return; }
       const rawCost = String(row.unit_cost).trim();
       if (rawCost === "" || !Number.isFinite(Number(rawCost)) || Number(rawCost) < 0) { setError(`Enter a valid unit cost for ${row.product_name}.`); return; }
-      items.push({ product_id: row.product_id, variant_id: row.variant_id || null, quantity, unit_cost: Number(rawCost) });
+      const rawSelling = String(row.selling_price).trim();
+      if (rawSelling !== "" && (!Number.isFinite(Number(rawSelling)) || Number(rawSelling) < 0)) { setError(`Enter a valid selling price for ${row.product_name} or leave it blank.`); return; }
+      items.push({ product_id: row.product_id, variant_id: row.variant_id || null, quantity, unit_cost: Number(rawCost), selling_price: rawSelling === "" ? null : Number(rawSelling) });
     }
     setBusy(true);
     try {
@@ -190,9 +199,10 @@ function PurchaseOrderEditModal({ token, storeId, order, onClose, onSaved, notif
               </div>
               <button type="button" aria-label={`Remove ${row.product_name}`} title={row.received_quantity > 0 ? "A line with received units cannot be removed" : "Remove line"} disabled={row.received_quantity > 0} onClick={() => removeRow(row)} className="rounded-lg p-2 text-[#92939d] transition hover:bg-[#fff4f2] hover:text-[#c2564b] disabled:cursor-not-allowed disabled:opacity-35"><Trash2 size={14} /></button>
             </div>
-            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <div className="mt-3 grid gap-3 sm:grid-cols-3">
               <label className="block"><span className="mb-1 block text-[11px] font-semibold text-[#4f5059]">Ordered quantity</span><input type="number" min={Math.max(1, row.received_quantity)} step="1" value={row.quantity} onChange={(event) => updateRow(row.key, { quantity: event.target.value })} className="h-9 w-full rounded-lg border border-[#dfdfe8] px-2 text-xs outline-none focus:border-[#887bf3]" /></label>
               <label className="block"><span className="mb-1 block text-[11px] font-semibold text-[#4f5059]">Unit cost</span><input type="number" min="0" step="0.01" value={row.unit_cost} disabled={row.received_quantity > 0} title={row.received_quantity > 0 ? "Use Correct cost on the received line" : undefined} onChange={(event) => updateRow(row.key, { unit_cost: event.target.value })} className="h-9 w-full rounded-lg border border-[#dfdfe8] px-2 text-xs outline-none focus:border-[#887bf3] disabled:bg-[#f5f5f8] disabled:text-[#92939d]" /></label>
+              <label className="block"><span className="mb-1 block text-[11px] font-semibold text-[#4f5059]">Selling price</span><input type="number" min="0" step="0.01" placeholder="Catalog price" value={row.selling_price} disabled={row.received_quantity > 0} title={row.received_quantity > 0 ? "Received units keep the selling price they arrived with" : "Optional; applies only to stock received from this order"} onChange={(event) => updateRow(row.key, { selling_price: event.target.value })} className="h-9 w-full rounded-lg border border-[#dfdfe8] px-2 text-xs outline-none focus:border-[#887bf3] disabled:bg-[#f5f5f8] disabled:text-[#92939d]" /></label>
             </div>
           </div>)}
         </div>
@@ -204,6 +214,7 @@ function PurchaseOrderEditModal({ token, storeId, order, onClose, onSaved, notif
           {draftVariants.length > 0 && <label className="block"><span className="mb-1 block text-[11px] font-semibold text-[#4f5059]">Variant</span><Dropdown value={draft.variant_id} onChange={(v) => setDraft({ ...draft, variant_id: v })} placeholder="Select variant" options={draftVariants.map((variant) => ({ value: String(variant.variant_id), label: variant.name }))} /></label>}
           <label className="block"><span className="mb-1 block text-[11px] font-semibold text-[#4f5059]">Quantity</span><input type="number" min="1" step="1" value={draft.quantity} onChange={(event) => setDraft({ ...draft, quantity: event.target.value })} className="h-9 w-full rounded-lg border border-[#dfdfe8] bg-white px-2 text-xs outline-none focus:border-[#887bf3]" /></label>
           <label className="block"><span className="mb-1 block text-[11px] font-semibold text-[#4f5059]">Unit cost</span><input type="number" min="0" step="0.01" placeholder={draftTracksSerials ? "Required" : "Optional"} value={draft.unit_cost} onChange={(event) => setDraft({ ...draft, unit_cost: event.target.value })} className="h-9 w-full rounded-lg border border-[#dfdfe8] bg-white px-2 text-xs outline-none focus:border-[#887bf3]" /></label>
+          <label className="block"><span className="mb-1 block text-[11px] font-semibold text-[#4f5059]">Selling price</span><input type="number" min="0" step="0.01" placeholder="Catalog price" value={draft.selling_price} onChange={(event) => setDraft({ ...draft, selling_price: event.target.value })} className="h-9 w-full rounded-lg border border-[#dfdfe8] bg-white px-2 text-xs outline-none focus:border-[#887bf3]" /></label>
         </div>
         <div className="mt-3 flex justify-end"><Button size="sm" variant="outline" onClick={addLine}><Plus size={14} /> Add line</Button></div>
       </section>
@@ -391,9 +402,9 @@ function PurchaseOrderDetailModal({ order, onClose, baseCurrency = "USD", token,
     </div>
     <div className="app-scrollbar mt-4 overflow-x-auto rounded-xl border border-[#e9e9ef]">
       <table className="mobile-table w-full border-collapse text-left">
-        <thead><tr className="border-b border-[#f0f0f3] bg-[#fcfcfd] text-[10px] font-bold uppercase tracking-wide text-[#a1a2ab]"><th className="px-3 py-2.5 font-bold">Product</th><th className="px-3 py-2.5 font-bold">SKU</th><th className="px-3 py-2.5 text-right font-bold">Ordered</th><th className="px-3 py-2.5 text-right font-bold">Received</th><th className="px-3 py-2.5 text-right font-bold">Unit cost</th><th className="px-3 py-2.5 text-right font-bold">Received cost</th></tr></thead>
+        <thead><tr className="border-b border-[#f0f0f3] bg-[#fcfcfd] text-[10px] font-bold uppercase tracking-wide text-[#a1a2ab]"><th className="px-3 py-2.5 font-bold">Product</th><th className="px-3 py-2.5 font-bold">SKU</th><th className="px-3 py-2.5 text-right font-bold">Ordered</th><th className="px-3 py-2.5 text-right font-bold">Received</th><th className="px-3 py-2.5 text-right font-bold">Unit cost</th><th className="px-3 py-2.5 text-right font-bold">Selling price</th><th className="px-3 py-2.5 text-right font-bold">Received cost</th></tr></thead>
         <tbody>
-          {items.length === 0 ? <tr><td colSpan="6" className="px-3 py-10 text-center text-xs text-[#92939d]">This order has no lines.</td></tr> : items.map((item, index) => {
+          {items.length === 0 ? <tr><td colSpan="7" className="px-3 py-10 text-center text-xs text-[#92939d]">This order has no lines.</td></tr> : items.map((item, index) => {
             const ordered = Number(item.quantity) || 0;
             const received = Number(item.received_quantity) || 0;
             const costed = hasLineCost(item);
@@ -415,9 +426,10 @@ function PurchaseOrderDetailModal({ order, onClose, baseCurrency = "USD", token,
                     {received > 0 && token && storeId && <button type="button" onClick={() => startCost(item)} title="Correct unit cost (stock quantity unchanged)" className="rounded-md p-1 text-[#aaabb4] transition hover:bg-[#f0eefe] hover:text-[#6957f5]"><Edit3 size={11} /></button>}
                   </span>}
                 </td>
+                <td className="px-3 py-3 text-right text-xs font-extrabold text-[#34353d]">{item.selling_price != null && item.selling_price !== "" ? amount(item.selling_price) : <span className="font-semibold text-[#a1a2ab]">Catalog</span>}</td>
                 <td className="px-3 py-3 text-right text-xs font-extrabold text-[#34353d]">{receivedLineCost(item) != null && received > 0 ? amount(receivedLineCost(item)) : "—"}</td>
               </tr>
-              {units.length > 0 && <tr className="border-b border-[#f2f2f5] bg-[#fcfcfd] last:border-0"><td colSpan="6" className="px-3 pb-3 pt-0">
+              {units.length > 0 && <tr className="border-b border-[#f2f2f5] bg-[#fcfcfd] last:border-0"><td colSpan="7" className="px-3 pb-3 pt-0">
                 <div className="rounded-lg border border-[#ececf2] bg-white p-2.5">
                   <p className="text-[10px] font-bold uppercase tracking-wide text-[#a1a2ab]">Units received</p>
                   <div className="mt-2 grid gap-1.5 sm:grid-cols-2">
@@ -425,6 +437,7 @@ function PurchaseOrderDetailModal({ order, onClose, baseCurrency = "USD", token,
                       <span className="font-extrabold text-[#34353d]">{serial.serial_number}</span>
                       <Badge tone={serial.status === "sold" ? "neutral" : serial.status === "reserved" ? "yellow" : "green"}>{String(serial.status || "in_stock").replace("_", " ")}</Badge>
                       <span className="font-extrabold text-[#4f5059]">{serial.cost_price != null ? amount(serial.cost_price) : costed ? amount(item.unit_cost) : "cost not recorded"}</span>
+                      {serial.selling_price != null && <span className="text-[#6957f5]">sells {amount(serial.selling_price)}</span>}
                       <span className="text-[#777883]">{serial.supplier_name || order.supplier || "No supplier"}</span>
                       {serial.imei && <span className="text-[#92939d]">IMEI {serial.imei}</span>}
                       {serial.condition_grade && <span className="text-[#92939d]">{serial.condition_grade}{serial.battery_health != null ? ` · ${serial.battery_health}% battery` : ""}</span>}
