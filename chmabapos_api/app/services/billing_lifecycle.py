@@ -349,6 +349,8 @@ async def expire_company_subscriptions(db: AsyncSession, company_id: UUID) -> di
             db,
             company_id,
             plan_name=expired_plan.name if expired_plan else overdue[0].plan_code.title(),
+            plan_code=overdue[0].plan_code,
+            billing_cycle=overdue[0].billing_cycle,
             paused_stores=len(paused_stores),
             paused_members=len(revoked_members),
         )

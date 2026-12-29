@@ -9,7 +9,8 @@ from sqlalchemy import select, text
 
 from app.db import SessionLocal
 from app.main import app
-from app.models import Membership, Notification, Plan, Subscription
+from app.models import EmailSend, Membership, Notification, Plan, Subscription
+from app.services.billing_emails import BILLING_EXPIRY_SOURCE
 from app.services.billing_lifecycle import restore_capacity, run_expiry_job
 
 OWNER_EMAIL_SUFFIX = "expiry-owner"
@@ -195,6 +196,21 @@ async def test_expiry_notifies_owner_of_free_fallback() -> None:
                     select(Notification).where(Notification.user_id == owner_id, Notification.type == "billing")
                 )
             ).scalars().all()
-            assert any("expired" in (notification.title or "").lower() for notification in notifications)
+            expired_notice = next(
+                (notification for notification in notifications if "expired" in (notification.title or "").lower()),
+                None,
+            )
+            assert expired_notice is not None
+            # The expiry nudge must open a ready-to-pay renewal, not the bare
+            # Free billing page with no pending payment to complete.
+            assert expired_notice.link == "billing?renew=pro&cycle=monthly&pay=1"
+            queued = (
+                await db.execute(
+                    select(EmailSend).where(EmailSend.recipient_email == owner_email, EmailSend.source == BILLING_EXPIRY_SOURCE)
+                )
+            ).scalars().all()
+            assert len(queued) == 1
+            assert "/billing?renew=pro&amp;cycle=monthly&amp;pay=1" in queued[0].body_html
+            assert "Renew Pro" in queued[0].body_html
     finally:
         await cleanup([owner_email], company_id)

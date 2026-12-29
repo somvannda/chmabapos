@@ -224,15 +224,31 @@ async def _deliver_reminder(db: AsyncSession, subscription: Subscription, offset
     db.add(BillingReminder(subscription_id=subscription.id, days_before=offset))
 
 
-async def notify_expired_fallback(db: AsyncSession, company_id: UUID, *, plan_name: str, paused_stores: int, paused_members: int) -> None:
-    """Tell owners their paid plan lapsed and what the Free fallback paused."""
+async def notify_expired_fallback(
+    db: AsyncSession,
+    company_id: UUID,
+    *,
+    plan_name: str,
+    plan_code: str,
+    billing_cycle: str,
+    paused_stores: int,
+    paused_members: int,
+) -> None:
+    """Tell owners their paid plan lapsed and what the Free fallback paused.
+
+    The expiry nudge carries the same renewal intent as a pre-expiry reminder
+    (plan, cycle, ``pay=1``) so tapping "Pay now" or the email CTA lands on
+    Billing and mints a fresh KHQR instead of opening a generic Free workspace
+    with no pending payment to complete.
+    """
     title = f"Your {plan_name} plan has expired"
     body = (
         f"Your workspace is now on the Free plan. "
         f"{paused_stores} store(s) and {paused_members} team member(s) are paused. "
-        "Your data is safe - upgrade to restore them."
+        "Your data is safe - renew to restore them."
     )
-    await _notify_owners(db, company_id, title, body, link="billing")
+    renew_path = f"billing?renew={plan_code}&cycle={billing_cycle}&pay=1"
+    await _notify_owners(db, company_id, title, body, link=renew_path)
     owners = (
         await db.execute(
             select(User.email).join(Membership, Membership.user_id == User.id).where(
@@ -243,17 +259,17 @@ async def notify_expired_fallback(db: AsyncSession, company_id: UUID, *, plan_na
     body_html = (
         '<p style="margin:0 0 12px 0;">Your workspace is now on the Free plan.</p>'
         f'<p style="margin:0 0 12px 0;">{paused_stores} store(s) and {paused_members} team member(s) are paused. '
-        "Your data is safe &mdash; upgrade to restore them.</p>"
+        "Your data is safe &mdash; renew to restore them.</p>"
     )
     for email in owners:
-        billing_url = app_url(username_for(email, None), "billing")
+        renew_url = app_url(username_for(email, None), renew_path)
         html = transactional_email(
             heading=title,
             preview="Your paid plan has expired. Your workspace is on the Free plan.",
             body=body_html,
             badge="Billing",
-            cta_label="Upgrade your plan",
-            cta_href=escape(billing_url),
+            cta_label=f"Renew {plan_name}",
+            cta_href=escape(renew_url),
         )
         queue_billing_notice(db, company_id=company_id, recipient_email=email, subject=title, html=html, source=BILLING_EXPIRY_SOURCE)
 
