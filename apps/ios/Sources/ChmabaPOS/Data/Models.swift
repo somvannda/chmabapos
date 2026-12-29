@@ -336,6 +336,7 @@ struct ProductRead: Codable, Hashable, Sendable, Identifiable {
     let trackSerials: Bool
     let isSample: Bool
     let price: APIDecimal
+    let sellingPrice: APIDecimal?
     let costPrice: APIDecimal?
     let taxRate: APIDecimal?
     let isActive: Bool
@@ -350,6 +351,10 @@ struct ProductRead: Codable, Hashable, Sendable, Identifiable {
     var stockUnits: Double {
         variants.isEmpty ? onHand : variants.reduce(0) { $0 + $1.onHand }
     }
+
+    /// POS price: the next received lot's purchase-order override when present,
+    /// otherwise the catalog price. The catalog price is never rewritten.
+    var effectivePrice: APIDecimal { sellingPrice ?? price }
 }
 
 /// One variant of a product, as `ProductRead` reports it.

@@ -56,6 +56,31 @@ class PurchaseBodyContractTest {
     }
 
     @Test
+    fun aLineWithSellingPriceSendsItOnlyForThatLine() {
+        val body = purchaseBody(
+            lines = listOf(
+                PoLine(
+                    productId = "ad179f5c-369a-41ff-9629-f43a1ed6c39f",
+                    name = "Phone",
+                    quantity = 1,
+                    unitCost = "900.00",
+                    sellingPrice = "1299.00",
+                ),
+                PoLine(
+                    productId = "6f1d5c8e-2222-4333-8444-555566667777",
+                    name = "Cable",
+                    quantity = 2,
+                    unitCost = "2.00",
+                ),
+            ),
+            supplierId = null,
+        )
+        val json = gson.toJson(body)
+        assertTrue(json.contains("\"selling_price\":\"1299.00\""))
+        assertEquals(1, Regex("\"selling_price\"").findAll(json).count())
+    }
+
+    @Test
     fun aLineWithNoCostSendsNoneRatherThanTheWordNull() {
         // The API reads a missing unit_cost as "no cost recorded" (v1.py:9308); the *string* "null"
         // would be a cost it tried to parse.

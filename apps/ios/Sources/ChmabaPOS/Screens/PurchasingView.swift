@@ -204,6 +204,7 @@ private struct EditablePurchaseLine: Identifiable {
     let variantName: String?
     var quantity: String
     var unitCost: String
+    var sellingPrice: String
     let receivedQuantity: Double
 }
 
@@ -406,6 +407,18 @@ private struct PurchaseOrderDetailSheet: View {
                                     .strokeBorder(ChmabaColor.border, lineWidth: 1)
                             }
                             .disabled(line.receivedQuantity > 0 || editSaving)
+
+                            TextField("Selling price (optional)", text: lineBinding.sellingPrice)
+                            .keyboardType(.decimalPad)
+                            .font(.system(size: 13))
+                            .padding(.horizontal, 12)
+                            .frame(height: 40)
+                            .background(ChmabaColor.surface, in: RoundedRectangle(cornerRadius: 12))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 12)
+                                    .strokeBorder(ChmabaColor.border, lineWidth: 1)
+                            }
+                            .disabled(line.receivedQuantity > 0 || editSaving)
                         }
                         .padding(12)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -461,6 +474,10 @@ private struct PurchaseOrderDetailSheet: View {
             if !cost.isEmpty, let problem = Self.unitCostProblem(cost) {
                 return problem
             }
+            let selling = line.sellingPrice.trimmingCharacters(in: .whitespaces)
+            if !selling.isEmpty, let problem = Self.unitCostProblem(selling) {
+                return "Selling price: \(problem)"
+            }
         }
         return nil
     }
@@ -477,6 +494,7 @@ private struct PurchaseOrderDetailSheet: View {
                 variantName: line.variantName,
                 quantity: String(line.quantity),
                 unitCost: line.unitCost ?? "",
+                sellingPrice: line.sellingPrice ?? "",
                 receivedQuantity: line.receivedUnits
             )
         }
@@ -499,11 +517,13 @@ private struct PurchaseOrderDetailSheet: View {
         let items = editLines.map { line in
             let quantity = Int(line.quantity.trimmingCharacters(in: .whitespaces)) ?? 0
             let cost = line.unitCost.trimmingCharacters(in: .whitespaces)
+            let selling = line.sellingPrice.trimmingCharacters(in: .whitespaces)
             return PurchaseOrderUpdateItemRequest(
                 productId: line.productId,
                 variantId: line.variantId,
                 quantity: quantity,
-                unitCost: cost.isEmpty ? nil : cost
+                unitCost: cost.isEmpty ? nil : cost,
+                sellingPrice: selling.isEmpty ? nil : selling
             )
         }
         let trimmedNote = editNote.trimmingCharacters(in: .whitespaces)
@@ -613,6 +633,9 @@ private struct PurchaseOrderDetailSheet: View {
         }
         if let raw = line.unitCost, !raw.isEmpty, let amount = Decimal(string: raw) {
             parts.append("\(money(amount, code: currencyCode)) each")
+        }
+        if let raw = line.sellingPrice, !raw.isEmpty, let amount = Decimal(string: raw) {
+            parts.append("sells \(money(amount, code: currencyCode))")
         }
         if let sku = line.sku, !sku.isEmpty {
             parts.append(sku)

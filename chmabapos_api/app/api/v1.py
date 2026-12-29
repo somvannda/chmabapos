@@ -469,7 +469,7 @@ from app.schemas import (
 from app.security import create_opaque_token, create_token, create_verification_code, decode_token, hash_opaque_token, hash_password, verify_password
 from app.services.billing_lifecycle import enforce_plan_capacity, pause_stores_over_capacity, record_capacity_actions, restore_capacity, revoke_staff_over_capacity
 from app.services.google_auth import GOOGLE_AUTH_URL, exchange_authorization_code, verify_google_id_token
-from app.services.orders import complete_order, consume_inventory_batches, ensure_transaction_available, hold_order_stock, release_order_stock, stock_unit_cost, transaction_usage, weighted_average_cost
+from app.services.orders import complete_order, consume_inventory_batches, ensure_transaction_available, hold_order_stock, next_received_lot_selling_price, received_lot_selling_prices, release_order_stock, stock_unit_cost, transaction_usage, weighted_average_cost
 from app.services.billing_emails import queue_billing_failure_email, queue_billing_receipt_email
 from app.services.email_layout import data_table, transactional_email
 from app.services.inventory import low_stock_items
@@ -603,7 +603,7 @@ def user_read(user: User) -> UserRead:
     return UserRead.model_validate(user)
 
 
-def product_read(product: Product, balance: InventoryBalance | None = None, variants: list[ProductVariantRead] | None = None) -> ProductRead:
+def product_read(product: Product, balance: InventoryBalance | None = None, variants: list[ProductVariantRead] | None = None, *, selling_price: Decimal | None = None) -> ProductRead:
     return ProductRead(
         id=product.id,
         company_id=product.company_id,
@@ -621,6 +621,7 @@ def product_read(product: Product, balance: InventoryBalance | None = None, vari
         attributes=product.attributes,
         modifier_group_id=product.modifier_group_id,
         price=product.price,
+        selling_price=selling_price,
         cost_price=product.cost_price,
         tax_rate=product.tax_rate,
         is_active=product.is_active,
@@ -633,7 +634,7 @@ def product_read(product: Product, balance: InventoryBalance | None = None, vari
     )
 
 
-def variant_read(variant: ProductVariant, balance: VariantInventoryBalance | None = None) -> ProductVariantRead:
+def variant_read(variant: ProductVariant, balance: VariantInventoryBalance | None = None, *, selling_price: Decimal | None = None) -> ProductVariantRead:
     return ProductVariantRead(
         id=variant.id,
         product_id=variant.product_id,
@@ -642,6 +643,7 @@ def variant_read(variant: ProductVariant, balance: VariantInventoryBalance | Non
         name=variant.name,
         image=variant.image,
         price=variant.price,
+        selling_price=selling_price,
         cost_price=variant.cost_price,
         attributes=variant.attributes,
         is_active=variant.is_active,
@@ -658,7 +660,14 @@ async def load_product_variants(db: AsyncSession, store_id: UUID, product: Produ
     variant_ids = [variant.id for variant in variants]
     balances_result = await db.execute(select(VariantInventoryBalance).where(VariantInventoryBalance.store_id == store_id, VariantInventoryBalance.variant_id.in_(variant_ids)))
     balances = {balance.variant_id: balance for balance in balances_result.scalars().all()}
-    return [variant_read(variant, balances.get(variant.id)) for variant in variants]
+    store = await db.get(Store, store_id)
+    _, sell_prices = await received_lot_selling_prices(
+        db,
+        store_id=store_id,
+        product_ids=[product.id],
+        costing_method=store.costing_method if store is not None else "wac",
+    )
+    return [variant_read(variant, balances.get(variant.id), selling_price=sell_prices.get(variant.id)) for variant in variants]
 
 
 async def serial_stock_counts(
@@ -4835,7 +4844,15 @@ async def list_products(
             balance_query = balance_query.where(InventoryBalance.product_id.in_(product_ids))
         balances = {balance.product_id: balance for balance in (await db.execute(balance_query)).scalars().all()}
     variants_by_product: dict[UUID, list[ProductVariantRead]] = {}
+    product_sell_prices: dict[UUID, Decimal | None] = {}
+    variant_sell_prices: dict[UUID, Decimal | None] = {}
     if product_ids:
+        product_sell_prices, variant_sell_prices = await received_lot_selling_prices(
+            db,
+            store_id=context.store.id,
+            product_ids=product_ids,
+            costing_method=context.store.costing_method,
+        )
         variant_query = (
             select(ProductVariant)
             .join(Product, Product.id == ProductVariant.product_id)
@@ -4851,8 +4868,13 @@ async def list_products(
             variant_balance_query = variant_balance_query.where(VariantInventoryBalance.variant_id.in_(variant_ids))
         variant_balances = {balance.variant_id: balance for balance in (await db.execute(variant_balance_query)).scalars().all()}
         for variant in variants:
-            variants_by_product.setdefault(variant.product_id, []).append(variant_read(variant, variant_balances.get(variant.id)))
-    reads = [product_read(product, balances.get(product.id), variants_by_product.get(product.id, [])) for product in products]
+            variants_by_product.setdefault(variant.product_id, []).append(
+                variant_read(variant, variant_balances.get(variant.id), selling_price=variant_sell_prices.get(variant.id))
+            )
+    reads = [
+        product_read(product, balances.get(product.id), variants_by_product.get(product.id, []), selling_price=product_sell_prices.get(product.id))
+        for product in products
+    ]
     # Serial-tracked stock is what the serial list says it is. One grouped query
     # for the company keeps the catalogue badge and the serial modal in agreement.
     if any(product.track_serials for product in products):
@@ -4934,18 +4956,31 @@ async def pos_search(
         if tracked_ids:
             serial_by_product, serial_by_variant = await serial_stock_counts(db, context.store.id, tracked_ids)
 
+    product_sell_prices: dict[UUID, Decimal | None] = {}
+    variant_sell_prices: dict[UUID, Decimal | None] = {}
+    if product_ids:
+        product_sell_prices, variant_sell_prices = await received_lot_selling_prices(
+            db,
+            store_id=context.store.id,
+            product_ids=product_ids,
+            costing_method=context.store.costing_method,
+        )
+
     product_hits: list[POSProductHit] = []
     for product in products:
         active_variants = [variant for variant in variants_by_product.get(product.id, []) if variant.is_active]
         if not active_variants:
             balance = balances.get(product.id)
             stock = float(serial_by_product.get(product.id, Decimal("0"))) if product.track_serials else (float(balance.on_hand) if balance else 0)
-            product_hits.append(POSProductHit(product_id=product.id, variant_id=None, name=product.name, variant_name=None, sku=product.sku, barcode=product.barcode, price=product.price, stock=stock, image=product.image, track_serials=product.track_serials))
+            hit_price = product_sell_prices.get(product.id)
+            product_hits.append(POSProductHit(product_id=product.id, variant_id=None, name=product.name, variant_name=None, sku=product.sku, barcode=product.barcode, price=hit_price if hit_price is not None else product.price, stock=stock, image=product.image, track_serials=product.track_serials))
             continue
         for variant in active_variants:
             balance = variant_balances.get(variant.id)
             stock = float(serial_by_variant.get(variant.id, Decimal("0"))) if product.track_serials else (float(balance.on_hand) if balance else 0)
-            product_hits.append(POSProductHit(product_id=product.id, variant_id=variant.id, name=product.name, variant_name=variant.name, sku=variant.sku or product.sku, barcode=variant.barcode or product.barcode, price=variant.price if variant.price is not None else product.price, stock=stock, image=variant.image or product.image, track_serials=product.track_serials))
+            catalog_price = variant.price if variant.price is not None else product.price
+            override_price = variant_sell_prices.get(variant.id)
+            product_hits.append(POSProductHit(product_id=product.id, variant_id=variant.id, name=product.name, variant_name=variant.name, sku=variant.sku or product.sku, barcode=variant.barcode or product.barcode, price=override_price if override_price is not None else catalog_price, stock=stock, image=variant.image or product.image, track_serials=product.track_serials))
 
     def product_rank(hit: POSProductHit) -> int:
         if lowered in {str(hit.sku).lower(), str(hit.barcode or "").lower()}:
@@ -4988,7 +5023,7 @@ async def pos_search(
             product_name=product_name,
             variant_name=variant_name,
             sku=variant_sku or product_sku,
-            price=variant_price if variant_price is not None else product_price,
+            price=serial.selling_price if serial.selling_price is not None else (variant_price if variant_price is not None else product_price),
             image=variant_image or product_image,
             condition_grade=serial.condition_grade,
             battery_health=serial.battery_health,
@@ -5291,7 +5326,7 @@ async def add_product_serials(product_id: UUID, payload: ProductSerialsSetReques
             supplier = (await db.execute(select(Supplier).where(Supplier.id == item.supplier_id, Supplier.company_id == membership.company_id))).scalar_one_or_none()
             if not supplier:
                 raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Supplier not found")
-        serial = ProductSerial(company_id=membership.company_id, product_id=product.id, variant_id=item.variant_id, store_id=context.store.id, serial_number=serial_number, imei=item.imei.strip() if item.imei else None, status="in_stock", cost_price=unit_cost, supplier_warranty_months=item.supplier_warranty_months, supplier_warranty_until=supplier_until, customer_warranty_months=customer_months, condition_grade=item.condition_grade, battery_health=item.battery_health, battery_cycle_count=item.battery_cycle_count, condition_report=item.condition_report, supplier_id=item.supplier_id)
+        serial = ProductSerial(company_id=membership.company_id, product_id=product.id, variant_id=item.variant_id, store_id=context.store.id, serial_number=serial_number, imei=item.imei.strip() if item.imei else None, status="in_stock", cost_price=unit_cost, selling_price=item.selling_price, supplier_warranty_months=item.supplier_warranty_months, supplier_warranty_until=supplier_until, customer_warranty_months=customer_months, condition_grade=item.condition_grade, battery_health=item.battery_health, battery_cycle_count=item.battery_cycle_count, condition_report=item.condition_report, supplier_id=item.supplier_id)
         db.add(serial)
         await db.flush()
         if item.condition_grade is not None or item.battery_health is not None or item.battery_cycle_count is not None or item.condition_report is not None:
@@ -7981,6 +8016,8 @@ async def update_product_serial(serial_id: UUID, payload: ProductSerialUpdateReq
         serial.imei = payload.imei.strip() or None
     if payload.cost_price is not None:
         serial.cost_price = payload.cost_price
+    if "selling_price" in payload.model_fields_set:
+        serial.selling_price = payload.selling_price
     if payload.supplier_id is not None:
         if payload.supplier_id:
             supplier = (await db.execute(select(Supplier).where(Supplier.id == payload.supplier_id, Supplier.company_id == membership.company_id))).scalar_one_or_none()
@@ -8106,7 +8143,7 @@ async def search_serials(query: str | None = Query(default=None, max_length=120)
         statement = statement.where(ProductSerial.serial_number.ilike(like) | ProductSerial.imei.ilike(like))
     rows = (await db.execute(statement)).all()
     return [
-        SerialLookupRead(id=serial.id, serial_number=serial.serial_number, imei=serial.imei, status=serial.status, product_id=serial.product_id, product_name=product_name, variant_id=serial.variant_id, variant_name=variant_name, store_id=serial.store_id, cost_price=serial.cost_price, supplier_warranty_months=serial.supplier_warranty_months, supplier_warranty_until=serial.supplier_warranty_until, customer_warranty_months=serial.customer_warranty_months, customer_warranty_until=serial.customer_warranty_until, sold_at=serial.sold_at, condition_grade=serial.condition_grade, battery_health=serial.battery_health, battery_cycle_count=serial.battery_cycle_count, supplier_id=serial.supplier_id, supplier_name=supplier_name, order_number=order_number, customer_name=customer_name, customer_id=customer_id, photos=[SerialPhotoRead.model_validate(photo) for photo in serial.photos], created_at=serial.created_at, updated_at=serial.updated_at)
+        SerialLookupRead(id=serial.id, serial_number=serial.serial_number, imei=serial.imei, status=serial.status, product_id=serial.product_id, product_name=product_name, variant_id=serial.variant_id, variant_name=variant_name, store_id=serial.store_id, cost_price=serial.cost_price, selling_price=serial.selling_price, supplier_warranty_months=serial.supplier_warranty_months, supplier_warranty_until=serial.supplier_warranty_until, customer_warranty_months=serial.customer_warranty_months, customer_warranty_until=serial.customer_warranty_until, sold_at=serial.sold_at, condition_grade=serial.condition_grade, battery_health=serial.battery_health, battery_cycle_count=serial.battery_cycle_count, supplier_id=serial.supplier_id, supplier_name=supplier_name, order_number=order_number, customer_name=customer_name, customer_id=customer_id, photos=[SerialPhotoRead.model_validate(photo) for photo in serial.photos], created_at=serial.created_at, updated_at=serial.updated_at)
         for serial, product_name, variant_name, supplier_name, order_number, customer_name, customer_id in rows
     ]
 
@@ -8519,6 +8556,7 @@ def batch_read(batch: ProductBatch) -> ProductBatchRead:
         expiry_date=batch.expiry_date,
         quantity_on_hand=batch.quantity_on_hand,
         cost_price=batch.cost_price,
+        selling_price=batch.selling_price,
         created_at=batch.created_at,
         updated_at=batch.updated_at,
     )
@@ -8540,7 +8578,7 @@ async def add_product_batches(product_id: UUID, payload: ProductBatchesSetReques
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Product not found")
     created: list[ProductBatch] = []
     for item in payload.batches:
-        batch = ProductBatch(company_id=membership.company_id, product_id=product.id, variant_id=item.variant_id, store_id=context.store.id, batch_code=(item.batch_code.strip() if item.batch_code else None), expiry_date=item.expiry_date, quantity_on_hand=item.quantity_on_hand, cost_price=item.cost_price)
+        batch = ProductBatch(company_id=membership.company_id, product_id=product.id, variant_id=item.variant_id, store_id=context.store.id, batch_code=(item.batch_code.strip() if item.batch_code else None), expiry_date=item.expiry_date, quantity_on_hand=item.quantity_on_hand, cost_price=item.cost_price, selling_price=item.selling_price)
         db.add(batch)
         created.append(batch)
     await db.commit()
@@ -8729,6 +8767,13 @@ async def inventory_for_product(db: AsyncSession, store_id: UUID, product: Produ
     reorder_point = balance.reorder_point if balance else 10
     variant_rows: list[InventoryVariantRead] = []
     variants = (await db.execute(select(ProductVariant).where(ProductVariant.product_id == product.id).order_by(ProductVariant.position, ProductVariant.name))).scalars().all()
+    store = await db.get(Store, store_id)
+    product_sell_prices, variant_sell_prices = await received_lot_selling_prices(
+        db,
+        store_id=store_id,
+        product_ids=[product.id],
+        costing_method=store.costing_method if store is not None else "wac",
+    )
     serial_by_product: dict[UUID, Decimal] = {}
     serial_by_variant: dict[UUID, Decimal] = {}
     if product.track_serials:
@@ -8741,7 +8786,7 @@ async def inventory_for_product(db: AsyncSession, store_id: UUID, product: Produ
             if product.track_serials:
                 variant_on_hand = serial_by_variant.get(variant.id, Decimal("0"))
             variant_reorder = variant_balance.reorder_point if variant_balance else 10
-            variant_rows.append(InventoryVariantRead(variant_id=variant.id, name=variant.name, sku=variant.sku, on_hand=float(variant_on_hand), reorder_point=variant_reorder, status=stock_state(variant_on_hand, variant_reorder), price=variant.price, cost_price=variant.cost_price))
+            variant_rows.append(InventoryVariantRead(variant_id=variant.id, name=variant.name, sku=variant.sku, on_hand=float(variant_on_hand), reorder_point=variant_reorder, status=stock_state(variant_on_hand, variant_reorder), price=variant.price, selling_price=variant_sell_prices.get(variant.id), cost_price=variant.cost_price))
         # A variant product keeps its stock per variant and leaves the product-level
         # balance at zero. Surface the summed variant stock at the product level so
         # every consumer (purchase order dropdown, inventory page, products page)
@@ -8750,7 +8795,7 @@ async def inventory_for_product(db: AsyncSession, store_id: UUID, product: Produ
     elif product.track_serials:
         # A tracked product without variants keeps its units on the product row.
         on_hand = serial_by_product.get(product.id, Decimal("0"))
-    return InventoryRead(store_id=store_id, product_id=product.id, product_name=product.name, sku=product.sku, price=product.price, cost_price=product.cost_price, on_hand=float(on_hand), reorder_point=reorder_point, status=stock_state(on_hand, reorder_point), updated_at=balance.updated_at if balance else product.updated_at, track_serials=product.track_serials, image=product.image, variants=variant_rows)
+    return InventoryRead(store_id=store_id, product_id=product.id, product_name=product.name, sku=product.sku, price=product.price, selling_price=product_sell_prices.get(product.id), cost_price=product.cost_price, on_hand=float(on_hand), reorder_point=reorder_point, status=stock_state(on_hand, reorder_point), updated_at=balance.updated_at if balance else product.updated_at, track_serials=product.track_serials, image=product.image, variants=variant_rows)
 
 
 @router.get("/inventory", response_model=list[InventoryRead], tags=["inventory"])
@@ -8795,6 +8840,12 @@ async def list_inventory(context: StoreContext = Depends(get_store_context), _vi
     serial_by_variant: dict[UUID, Decimal] = {}
     if any(product.track_serials for product in products):
         serial_by_product, serial_by_variant = await serial_stock_counts_for_company(db, context.store.id, context.membership.company_id, product_ids if scoped else None)
+    product_sell_prices, variant_sell_prices = await received_lot_selling_prices(
+        db,
+        store_id=context.store.id,
+        product_ids=product_ids,
+        costing_method=context.store.costing_method,
+    )
     inventory: list[InventoryRead] = []
     for product in products:
         balance = balances.get(product.id)
@@ -8809,11 +8860,11 @@ async def list_inventory(context: StoreContext = Depends(get_store_context), _vi
                 if product.track_serials:
                     variant_on_hand = serial_by_variant.get(variant.id, Decimal("0"))
                 variant_reorder = variant_balance.reorder_point if variant_balance else 10
-                variant_rows.append(InventoryVariantRead(variant_id=variant.id, name=variant.name, sku=variant.sku, on_hand=float(variant_on_hand), reorder_point=variant_reorder, status=stock_state(variant_on_hand, variant_reorder), price=variant.price, cost_price=variant.cost_price))
+                variant_rows.append(InventoryVariantRead(variant_id=variant.id, name=variant.name, sku=variant.sku, on_hand=float(variant_on_hand), reorder_point=variant_reorder, status=stock_state(variant_on_hand, variant_reorder), price=variant.price, selling_price=variant_sell_prices.get(variant.id), cost_price=variant.cost_price))
             on_hand = sum((Decimal(str(row.on_hand)) for row in variant_rows), Decimal("0"))
         elif product.track_serials:
             on_hand = serial_by_product.get(product.id, Decimal("0"))
-        inventory.append(InventoryRead(store_id=context.store.id, product_id=product.id, product_name=product.name, sku=product.sku, price=product.price, cost_price=product.cost_price, on_hand=float(on_hand), reorder_point=reorder_point, status=stock_state(on_hand, reorder_point), updated_at=balance.updated_at if balance else product.updated_at, track_serials=product.track_serials, image=product.image, variants=variant_rows))
+        inventory.append(InventoryRead(store_id=context.store.id, product_id=product.id, product_name=product.name, sku=product.sku, price=product.price, selling_price=product_sell_prices.get(product.id), cost_price=product.cost_price, on_hand=float(on_hand), reorder_point=reorder_point, status=stock_state(on_hand, reorder_point), updated_at=balance.updated_at if balance else product.updated_at, track_serials=product.track_serials, image=product.image, variants=variant_rows))
 
     def effective_status(item: InventoryRead) -> str:
         # on_hand already reflects summed variant stock for variant products,
@@ -8913,11 +8964,13 @@ async def create_received_serial(
     user_id: UUID,
     purchase_order_id: UUID | None = None,
     default_supplier_id: UUID | None = None,
+    default_selling_price: Decimal | None = None,
 ) -> ProductSerial:
     """Create one received unit, applying any per-unit override over batch defaults."""
     supplier_months = entry.supplier_warranty_months if entry and entry.supplier_warranty_months is not None else default_supplier_months
     customer_months = entry.customer_warranty_months if entry and entry.customer_warranty_months is not None else (default_customer_months if default_customer_months is not None else supplier_months)
     unit_cost = entry.unit_cost if entry and entry.unit_cost is not None else default_unit_cost
+    selling_price = entry.selling_price if entry and entry.selling_price is not None else default_selling_price
     supplier_until = add_months(utcnow(), supplier_months) if supplier_months else None
     serial = ProductSerial(
         company_id=company_id,
@@ -8928,6 +8981,7 @@ async def create_received_serial(
         imei=(entry.imei.strip() if entry and entry.imei else None),
         status="in_stock",
         cost_price=unit_cost,
+        selling_price=selling_price,
         supplier_warranty_months=supplier_months,
         supplier_warranty_until=supplier_until,
         customer_warranty_months=customer_months,
@@ -9538,7 +9592,6 @@ async def create_order(payload: OrderCreateRequest, context: StoreContext = Depe
             if requested.variant_id and any(serial.variant_id not in (None, requested.variant_id) for serial in serial_rows):
                 raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Serial does not match variant for {product.name}")
             serials_for_line = list(serial_rows)
-        line_serials.append(serials_for_line)
         modifier_delta = sum((entry.price_delta for entry in requested.modifiers), Decimal("0.00"))
         modifier_snapshot = []
         for entry in requested.modifiers:
@@ -9549,8 +9602,8 @@ async def create_order(payload: OrderCreateRequest, context: StoreContext = Depe
                 record["ingredient_quantity"] = meta.quantity
             modifier_snapshot.append(record)
         modifier_snapshot = modifier_snapshot or None
+        variant = variants.get(requested.variant_id) if requested.variant_id else None
         if requested.variant_id:
-            variant = variants.get(requested.variant_id)
             if not variant or variant.product_id != product.id:
                 raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Variant not available for {product.name}")
             for serial in serials_for_line:
@@ -9566,18 +9619,42 @@ async def create_order(payload: OrderCreateRequest, context: StoreContext = Depe
             # count to check.
             if product.track_inventory and not product.track_serials and (not variant_balance or variant_balance.on_hand < requested.quantity):
                 raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Insufficient stock for {product.name} · {variant.name}")
-            unit_price = (requested.unit_price if requested.unit_price is not None else (variant.price if variant.price is not None else product.price)) + modifier_delta
-            line_total = (unit_price * requested.quantity).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-            subtotal += line_total
-            item_rows.append(OrderItem(product_id=product.id, product_name=product.name, sku=variant.sku, variant_id=variant.id, variant_name=variant.name, attributes=dict(variant.attributes) if variant.attributes else None, modifiers=modifier_snapshot, unit_price=unit_price, quantity=requested.quantity, line_total=line_total, seat=requested.seat, course=requested.course))
+            catalog_base = variant.price if variant.price is not None else product.price
         else:
             balance = balances.get(product.id)
             if product.track_inventory and not product.track_serials and (not balance or balance.on_hand < requested.quantity):
                 raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Insufficient stock for {product.name}")
-            unit_price = (requested.unit_price if requested.unit_price is not None else product.price) + modifier_delta
-            line_total = (unit_price * requested.quantity).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            catalog_base = product.price
+        price_groups: list[tuple[Decimal, Decimal, list[ProductSerial]]] = []
+        if serials_for_line and requested.unit_price is None:
+            grouped: dict[Decimal, list[ProductSerial]] = {}
+            for serial in serials_for_line:
+                price = serial.selling_price if serial.selling_price is not None else catalog_base
+                grouped.setdefault(price, []).append(serial)
+            price_groups = [(price, Decimal(len(group)), group) for price, group in grouped.items()]
+        else:
+            base_price = requested.unit_price
+            if base_price is None:
+                # Non-serial stock is priced from the next received lot in rotation
+                # order; without a lot override the catalog price still applies.
+                override = await next_received_lot_selling_price(
+                    db,
+                    store_id=context.store.id,
+                    product_id=product.id,
+                    variant_id=variant.id if variant else None,
+                    costing_method=context.store.costing_method,
+                )
+                base_price = override if override is not None else catalog_base
+            price_groups = [(base_price, requested.quantity, serials_for_line)]
+        for base_price, group_quantity, group_serials in price_groups:
+            unit_price = base_price + modifier_delta
+            line_total = (unit_price * group_quantity).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
             subtotal += line_total
-            item_rows.append(OrderItem(product_id=product.id, product_name=product.name, sku=product.sku, attributes=dict(product.attributes) if product.attributes else None, modifiers=modifier_snapshot, unit_price=unit_price, quantity=requested.quantity, line_total=line_total, seat=requested.seat, course=requested.course))
+            if variant is not None:
+                item_rows.append(OrderItem(product_id=product.id, product_name=product.name, sku=variant.sku, variant_id=variant.id, variant_name=variant.name, attributes=dict(variant.attributes) if variant.attributes else None, modifiers=modifier_snapshot, unit_price=unit_price, quantity=group_quantity, line_total=line_total, seat=requested.seat, course=requested.course))
+            else:
+                item_rows.append(OrderItem(product_id=product.id, product_name=product.name, sku=product.sku, attributes=dict(product.attributes) if product.attributes else None, modifiers=modifier_snapshot, unit_price=unit_price, quantity=group_quantity, line_total=line_total, seat=requested.seat, course=requested.course))
+            line_serials.append(group_serials)
     # Loyalty redemption: deduct the customer's points and add their value to the
     # discount. The deduction rides this transaction, so an abandoned checkout
     # (which never creates an order) deducts nothing.
@@ -14405,8 +14482,20 @@ async def create_purchase(payload: dict, membership: Membership = purchasing_rol
             # Mirrors stock receiving: a product sold in variants must be ordered by variant.
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Choose a variant for {product.name}")
         raw_unit_cost = item.get("unit_cost")
-        unit_cost = Decimal(str(raw_unit_cost)) if raw_unit_cost not in (None, "") else None
-        snapshot.append({"product_id": str(product.id), "product_name": product.name, "sku": product.sku, "variant_id": str(variant.id) if variant else None, "variant_name": variant.name if variant else None, "quantity": qty, "unit_cost": str(unit_cost) if unit_cost is not None else None})
+        try:
+            unit_cost = Decimal(str(raw_unit_cost)) if raw_unit_cost not in (None, "") else None
+        except ArithmeticError:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid unit cost on the order") from None
+        raw_selling_price = item.get("selling_price")
+        try:
+            selling_price = Decimal(str(raw_selling_price)) if raw_selling_price not in (None, "") else None
+        except ArithmeticError:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid selling price on the order") from None
+        if unit_cost is not None and unit_cost < 0:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="unit_cost cannot be negative")
+        if selling_price is not None and selling_price < 0:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Selling price cannot be negative")
+        snapshot.append({"product_id": str(product.id), "product_name": product.name, "sku": product.sku, "variant_id": str(variant.id) if variant else None, "variant_name": variant.name if variant else None, "quantity": qty, "unit_cost": str(unit_cost) if unit_cost is not None else None, "selling_price": str(selling_price) if selling_price is not None else None})
     supplier_id = payload.get("supplier_id")
     if supplier_id:
         try:
@@ -14493,6 +14582,10 @@ async def update_purchase(purchase_id: UUID, payload: PurchaseOrderUpdateRequest
             previous_cost = Decimal(str(previous_raw)) if previous_raw not in (None, "") else None
             if item.unit_cost != previous_cost:
                 raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Change the cost of received units with the received-line cost correction")
+            previous_sell_raw = existing.get("selling_price")
+            previous_sell = Decimal(str(previous_sell_raw)) if previous_sell_raw not in (None, "") else None
+            if item.selling_price != previous_sell:
+                raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Selling price cannot be changed after units on the line are received")
         snapshot.append({
             "product_id": str(product.id),
             "product_name": product.name,
@@ -14501,6 +14594,7 @@ async def update_purchase(purchase_id: UUID, payload: PurchaseOrderUpdateRequest
             "variant_name": variant.name if variant else None,
             "quantity": item.quantity,
             "unit_cost": str(item.unit_cost) if item.unit_cost is not None else None,
+            "selling_price": str(item.selling_price) if item.selling_price is not None else None,
             **({"received_quantity": received_quantity} if received_quantity else {}),
         })
     for key, existing in existing_by_key.items():
@@ -14592,6 +14686,8 @@ async def receive_purchase(purchase_id: UUID, payload: PurchaseOrderReceiveReque
         variant_id = UUID(key[1]) if key[1] else None
         raw_unit_cost = line.get("unit_cost")
         unit_cost = Decimal(str(raw_unit_cost)) if raw_unit_cost not in (None, "", "0", "0.00") else None
+        raw_selling_price = line.get("selling_price")
+        line_selling_price = Decimal(str(raw_selling_price)) if raw_selling_price not in (None, "") else None
         serials = list(receipt.serials or [])
         if product is not None and product.track_serials:
             if len(serials) != quantity:
@@ -14626,9 +14722,26 @@ async def receive_purchase(purchase_id: UUID, payload: PurchaseOrderReceiveReque
                 await db.flush()
             balance.on_hand += quantity
             db.add(StockMovement(store_id=context.store.id, product_id=UUID(key[0]), quantity=quantity, movement_type="purchase", reason="received_po", reference_id=po.po_number, unit_cost=movement_unit_cost, created_by=context.user.id))
+        if product is not None and not product.track_serials and line_selling_price is not None:
+            # Freeze the PO line's selling price onto the stock it received as a
+            # lot. The POS prices from the next active lot, so identical variants
+            # bought at different costs can sell at different prices without
+            # rewriting the variant's catalog price.
+            db.add(
+                ProductBatch(
+                    company_id=context.membership.company_id,
+                    product_id=UUID(key[0]),
+                    variant_id=variant_id,
+                    store_id=context.store.id,
+                    batch_code=po.po_number,
+                    quantity_on_hand=Decimal(quantity),
+                    cost_price=movement_unit_cost,
+                    selling_price=line_selling_price,
+                )
+            )
         if product is not None and product.track_serials:
             for entry in serials:
-                await create_received_serial(db, company_id=context.membership.company_id, store_id=context.store.id, product=product, variant_id=variant_id, serial_number=entry.serial_number.strip(), entry=entry, default_unit_cost=unit_cost, default_supplier_months=None, default_customer_months=None, user_id=context.user.id, purchase_order_id=po.id, default_supplier_id=po.supplier_id)
+                await create_received_serial(db, company_id=context.membership.company_id, store_id=context.store.id, product=product, variant_id=variant_id, serial_number=entry.serial_number.strip(), entry=entry, default_unit_cost=unit_cost, default_supplier_months=None, default_customer_months=None, user_id=context.user.id, purchase_order_id=po.id, default_supplier_id=po.supplier_id, default_selling_price=line_selling_price)
         line["received_quantity"] = int(line.get("received_quantity") or 0) + quantity
     po.items = lines
     still_outstanding = sum(int(line["quantity"]) - int(line.get("received_quantity") or 0) for line in lines)

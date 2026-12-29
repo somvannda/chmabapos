@@ -276,6 +276,8 @@ struct PurchaseLine: Codable, Sendable {
     let variantName: String?
     let quantity: Int
     let unitCost: String?
+    /// Optional selling-price override frozen onto the stock this line receives.
+    let sellingPrice: String?
     /// What actually arrived on the line. Absent until the order is received or partly
     /// received, and the signal that the line carries a cost which can be corrected.
     let receivedQuantity: Double?
@@ -315,6 +317,7 @@ struct PurchaseOrderUpdateItemRequest: Encodable, Sendable {
     let variantId: String?
     let quantity: Int
     let unitCost: String?
+    let sellingPrice: String?
 }
 
 /// Body for `PATCH /purchases/{id}`: replaces supplier, note and lines on an open order.

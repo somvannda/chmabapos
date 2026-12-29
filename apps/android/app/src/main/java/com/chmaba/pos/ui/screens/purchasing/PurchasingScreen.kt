@@ -100,6 +100,8 @@ data class PurchaseLine(
     val sku: String,
     val quantity: Double,
     val unitCost: String?,
+    /** Optional selling-price override frozen onto the stock received from this line. */
+    val sellingPrice: String? = null,
     val productId: String = "",
     val variantId: String? = null,
     val receivedQuantity: Double = 0.0,
@@ -163,6 +165,7 @@ data class PoLine(
     val name: String,
     val quantity: Int,
     val unitCost: String? = null,
+    val sellingPrice: String? = null,
     val variantId: String? = null,
     val receivedQuantity: Double = 0.0,
 )
@@ -190,10 +193,11 @@ fun purchaseBody(
                 productId = it.productId,
                 variantId = it.variantId,
                 quantity = it.quantity,
-                // The API stores this with the line and reads it back when the order is received,
-                // where it becomes the cost basis of what arrives. A line with no cost sends none:
-                // Gson writes no nulls, and a missing unit_cost means "no cost recorded".
+                // The API stores these with the line and reads them back when the order is
+                // received. A blank value sends none: Gson writes no nulls, and a missing
+                // selling_price means the variant/product catalog price applies.
                 unitCost = it.unitCost,
+                sellingPrice = it.sellingPrice,
             )
         },
         supplierId = supplierId,
@@ -213,6 +217,7 @@ data class PoEditLine(
     val variant: String?,
     val quantity: String,
     val unitCost: String,
+    val sellingPrice: String = "",
     val receivedQuantity: Double,
 )
 
@@ -226,6 +231,7 @@ fun editLinesProblem(lines: List<PoEditLine>): String? {
             return "${line.name} cannot be less than the ${line.receivedQuantity.toInt()} already received."
         }
         unitCostProblem(line.unitCost)?.let { return it }
+        unitCostProblem(line.sellingPrice)?.let { return "Selling price: $it" }
     }
     return null
 }
@@ -238,6 +244,7 @@ fun editLinesToPoLines(lines: List<PoEditLine>): List<PoLine> =
             name = it.name,
             quantity = it.quantity.trim().toInt(),
             unitCost = it.unitCost.trim().ifBlank { null },
+            sellingPrice = it.sellingPrice.trim().ifBlank { null },
             variantId = it.variantId,
             receivedQuantity = it.receivedQuantity,
         )
@@ -288,6 +295,7 @@ fun withLine(lines: List<PoLine>, line: PoLine): List<PoLine> {
         it[existing] = merged.copy(
             quantity = merged.quantity + line.quantity,
             unitCost = line.unitCost ?: merged.unitCost,
+            sellingPrice = line.sellingPrice ?: merged.sellingPrice,
         )
     }
 }
@@ -442,6 +450,7 @@ private fun orderedLabel(line: PurchaseLine): String {
     val parts = mutableListOf(quantityText(line.quantity) + " ordered")
     if (line.receivedQuantity > 0) parts.add(quantityText(line.receivedQuantity) + " received")
     line.unitCost?.takeIf { it.isNotBlank() }?.let { parts.add(it + " each") }
+    line.sellingPrice?.takeIf { it.isNotBlank() }?.let { parts.add("sells " + it) }
     line.sku.takeIf { it.isNotBlank() }?.let { parts.add(it) }
     return parts.joinToString(" · ")
 }
@@ -469,6 +478,7 @@ fun PurchasingScreen(
     var pickedSupplier by remember { mutableStateOf("") }
     var quantity by remember { mutableStateOf("1") }
     var unitCost by remember { mutableStateOf("") }
+    var sellingPrice by remember { mutableStateOf("") }
     val lines = remember { androidx.compose.runtime.mutableStateListOf<PoLine>() }
     // The order whose Receive was tapped: receiving cannot be undone, so it is confirmed first.
     var receivingOrder by remember { mutableStateOf<PurchaseOrder?>(null) }
@@ -624,9 +634,20 @@ fun PurchasingScreen(
                     onValueChange = { unitCost = it },
                     label = if (pickedForCost?.trackSerials == true) "Unit cost (required)" else "Unit cost (optional)",
                 )
+                Spacer(Modifier.height(10.dp))
+                val sellingProblem = unitCostProblem(sellingPrice)
+                com.chmaba.pos.ui.components.ChmabaTextField(
+                    value = sellingPrice,
+                    onValueChange = { sellingPrice = it },
+                    label = "Selling price (optional)",
+                )
                 if (costProblem != null) {
                     Spacer(Modifier.height(6.dp))
                     Text(costProblem, color = ChmabaGray900, fontSize = 11.sp, lineHeight = 16.sp)
+                }
+                if (sellingProblem != null) {
+                    Spacer(Modifier.height(6.dp))
+                    Text("Selling price: $sellingProblem", color = ChmabaGray900, fontSize = 11.sp, lineHeight = 16.sp)
                 }
                 Spacer(Modifier.height(10.dp))
                 ChmabaButton(
@@ -641,6 +662,7 @@ fun PurchasingScreen(
                                     name = picked.name,
                                     quantity = count,
                                     unitCost = unitCost.trim().ifBlank { null },
+                                    sellingPrice = sellingPrice.trim().ifBlank { null },
                                 ),
                             )
                             lines.clear()
@@ -649,6 +671,7 @@ fun PurchasingScreen(
                             pickedProduct = ""
                             quantity = "1"
                             unitCost = ""
+                            sellingPrice = ""
                         }
                     },
                     text = "Add line",
@@ -658,6 +681,7 @@ fun PurchasingScreen(
                     enabled = pickedProduct.isNotBlank() &&
                         (quantity.toIntOrNull() ?: 0) > 0 &&
                         costProblem == null &&
+                        sellingProblem == null &&
                         !viewModel.creating,
                 )
                 if (lines.isNotEmpty()) {
@@ -673,7 +697,8 @@ fun PurchasingScreen(
                         ) {
                             Text(
                                 "${line.quantity} · ${line.name}" +
-                                    if (line.unitCost != null) " · @${line.unitCost}" else "",
+                                    (if (line.unitCost != null) " · @${line.unitCost}" else "") +
+                                    (if (line.sellingPrice != null) " · sells ${line.sellingPrice}" else ""),
                                 color = ChmabaGray900,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
@@ -860,6 +885,8 @@ fun PurchasingScreen(
                     pickedProduct = ""
                     pickedSupplier = ""
                     quantity = "1"
+                    unitCost = ""
+                    sellingPrice = ""
                     lines.clear()
                     raising = true
                 },
@@ -1090,6 +1117,7 @@ private fun PurchaseOrderEditSheet(
                     variant = line.variant,
                     quantity = quantityText(line.quantity),
                     unitCost = line.unitCost ?: "",
+                    sellingPrice = line.sellingPrice ?: "",
                     receivedQuantity = line.receivedQuantity,
                 )
             })
@@ -1191,6 +1219,13 @@ private fun PurchaseOrderEditSheet(
                     value = line.unitCost,
                     onValueChange = { value -> rows[index] = line.copy(unitCost = value); onClearError() },
                     label = if (line.receivedQuantity > 0) "Unit cost (received - locked)" else "Unit cost",
+                    enabled = line.receivedQuantity <= 0 && updating == null,
+                )
+                Spacer(Modifier.height(6.dp))
+                com.chmaba.pos.ui.components.ChmabaTextField(
+                    value = line.sellingPrice,
+                    onValueChange = { value -> rows[index] = line.copy(sellingPrice = value); onClearError() },
+                    label = if (line.receivedQuantity > 0) "Selling price (received - locked)" else "Selling price (optional)",
                     enabled = line.receivedQuantity <= 0 && updating == null,
                 )
             }

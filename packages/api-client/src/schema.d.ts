@@ -14757,6 +14757,8 @@ export interface components {
             sku: string;
             /** Price */
             price: string;
+            /** Selling Price */
+            selling_price?: string | null;
             /** Cost Price */
             cost_price?: string | null;
             /** On Hand */
@@ -14820,6 +14822,8 @@ export interface components {
             imei?: string | null;
             /** Unit Cost */
             unit_cost?: number | string | null;
+            /** Selling Price */
+            selling_price?: number | string | null;
             /** Supplier Id */
             supplier_id?: string | null;
             /** Supplier Warranty Months */
@@ -14861,6 +14865,8 @@ export interface components {
             price?: string | null;
             /** Cost Price */
             cost_price?: string | null;
+            /** Selling Price */
+            selling_price?: string | null;
         };
         /** InvitationAcceptRequest */
         InvitationAcceptRequest: {
@@ -16767,6 +16773,8 @@ export interface components {
             quantity_on_hand: number | string;
             /** Cost Price */
             cost_price?: number | string | null;
+            /** Selling Price */
+            selling_price?: number | string | null;
         };
         /** ProductBatchRead */
         ProductBatchRead: {
@@ -16795,6 +16803,8 @@ export interface components {
             quantity_on_hand: number;
             /** Cost Price */
             cost_price?: string | null;
+            /** Selling Price */
+            selling_price?: string | null;
             /**
              * Created At
              * Format: date-time
@@ -16921,6 +16931,8 @@ export interface components {
             price: string;
             /** Cost Price */
             cost_price: string | null;
+            /** Selling Price */
+            selling_price?: string | null;
             /** Tax Rate */
             tax_rate?: string | null;
             /** Is Active */
@@ -16959,6 +16971,8 @@ export interface components {
             variant_id?: string | null;
             /** Cost Price */
             cost_price?: number | string | null;
+            /** Selling Price */
+            selling_price?: number | string | null;
             /** Supplier Warranty Months */
             supplier_warranty_months?: number | null;
             /** Customer Warranty Months */
@@ -17003,6 +17017,8 @@ export interface components {
             status: string;
             /** Cost Price */
             cost_price?: string | null;
+            /** Selling Price */
+            selling_price?: string | null;
             /** Supplier Warranty Months */
             supplier_warranty_months?: number | null;
             /** Supplier Warranty Until */
@@ -17062,6 +17078,8 @@ export interface components {
             imei?: string | null;
             /** Cost Price */
             cost_price?: number | string | null;
+            /** Selling Price */
+            selling_price?: number | string | null;
             /** Supplier Warranty Months */
             supplier_warranty_months?: number | null;
             /** Customer Warranty Months */
@@ -17183,6 +17201,8 @@ export interface components {
             price?: string | null;
             /** Cost Price */
             cost_price?: string | null;
+            /** Selling Price */
+            selling_price?: string | null;
             /** Attributes */
             attributes?: {
                 [key: string]: unknown;
@@ -17827,6 +17847,8 @@ export interface components {
             quantity: number;
             /** Unit Cost */
             unit_cost?: number | string | null;
+            /** Selling Price */
+            selling_price?: number | string | null;
         };
         /**
          * PurchaseOrderUpdateRequest
@@ -18866,6 +18888,8 @@ export interface components {
             status: string;
             /** Cost Price */
             cost_price?: string | null;
+            /** Selling Price */
+            selling_price?: string | null;
             /** Supplier Warranty Months */
             supplier_warranty_months?: number | null;
             /** Supplier Warranty Until */
@@ -18949,6 +18973,8 @@ export interface components {
             store_id?: string | null;
             /** Cost Price */
             cost_price?: string | null;
+            /** Selling Price */
+            selling_price?: string | null;
             /** Supplier Warranty Months */
             supplier_warranty_months?: number | null;
             /** Supplier Warranty Until */
