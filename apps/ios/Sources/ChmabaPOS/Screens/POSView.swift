@@ -33,7 +33,7 @@ final class POSViewModel: ObservableObject {
         let product: ProductRead
         var quantity: Int
         var id: UUID { product.id }
-        var lineTotal: Decimal { product.price.value * Decimal(quantity) }
+        var lineTotal: Decimal { product.effectivePrice.value * Decimal(quantity) }
     }
 
     func load() async {
@@ -418,7 +418,7 @@ struct CartSheet: View {
                                     Text(line.product.name)
                                         .font(.system(size: 13, weight: .semibold))
                                         .foregroundStyle(ChmabaColor.textPrimary)
-                                    Text(money(line.product.price.value))
+                                    Text(money(line.product.effectivePrice.value))
                                         .font(.system(size: 11))
                                         .foregroundStyle(ChmabaColor.textSecondary)
                                 }

@@ -319,7 +319,7 @@ struct ProductCard: View {
                         .foregroundStyle(Color(hex: 0x303139))
                         .lineLimit(2)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    Text(money(product.price.value))
+                    Text(money(product.effectivePrice.value))
                         .font(.system(size: 12.5, weight: .heavy))
                         .tracking(-0.39)
                         .foregroundStyle(ChmabaColor.textPrimary)
