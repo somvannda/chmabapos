@@ -667,6 +667,10 @@ class ProductSerial(Base):
     imei: Mapped[str | None] = mapped_column(String(40), nullable=True)
     status: Mapped[str] = mapped_column(String(20), default="in_stock")
     cost_price: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    # Optional selling price frozen from the purchase order line so identical
+    # variants bought at different costs can sell at different prices. Null means
+    # the variant/product catalog price applies.
+    selling_price: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
     # Warranty the supplier gives the company; the clock starts when the unit is
     # received into stock.
     supplier_warranty_months: Mapped[int | None] = mapped_column(Integer, nullable=True)
@@ -1073,6 +1077,9 @@ class ProductBatch(Base):
     expiry_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     quantity_on_hand: Mapped[Decimal] = mapped_column(Numeric(12, 3), default=Decimal("0"))
     cost_price: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    # Selling price override for this received stock lot. Null falls back to the
+    # product/variant catalog price.
+    selling_price: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 

@@ -838,6 +838,9 @@ class ProductVariantRead(APIModel):
     image: str | None = None
     price: Decimal | None = None
     cost_price: Decimal | None = None
+    # Selling price from the next in-stock received lot, when that lot carries a
+    # purchase-order override. Null means the catalog price applies.
+    selling_price: Decimal | None = None
     attributes: dict[str, Any] | None = None
     is_active: bool = True
     position: int = 0
@@ -890,6 +893,7 @@ class ProductSerialRead(APIModel):
     imei: str | None = None
     status: str = "in_stock"
     cost_price: Decimal | None = None
+    selling_price: Decimal | None = None
     supplier_warranty_months: int | None = None
     supplier_warranty_until: datetime | None = None
     customer_warranty_months: int | None = None
@@ -950,6 +954,7 @@ class ProductSerialInput(BaseModel):
     imei: str | None = Field(default=None, max_length=40)
     variant_id: UUID | None = None
     cost_price: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)
+    selling_price: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)
     supplier_warranty_months: int | None = Field(default=None, ge=0, le=1200)
     customer_warranty_months: int | None = Field(default=None, ge=0, le=1200)
     condition_grade: str | None = Field(default=None, max_length=20)
@@ -974,6 +979,7 @@ class ProductSerialUpdateRequest(BaseModel):
     status: Literal["in_stock", "sold", "returned", "defective", "scrapped"] | None = None
     imei: str | None = Field(default=None, max_length=40)
     cost_price: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)
+    selling_price: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)
     supplier_warranty_months: int | None = Field(default=None, ge=0, le=1200)
     customer_warranty_months: int | None = Field(default=None, ge=0, le=1200)
     variant_id: UUID | None = None
@@ -1000,6 +1006,7 @@ class SerialLookupRead(APIModel):
     variant_name: str | None = None
     store_id: UUID | None = None
     cost_price: Decimal | None = None
+    selling_price: Decimal | None = None
     supplier_warranty_months: int | None = None
     supplier_warranty_until: datetime | None = None
     customer_warranty_months: int | None = None
@@ -1694,6 +1701,7 @@ class ProductBatchRead(APIModel):
     expiry_date: date | None = None
     quantity_on_hand: float = 0
     cost_price: Decimal | None = None
+    selling_price: Decimal | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -1716,6 +1724,7 @@ class ProductBatchInput(BaseModel):
     expiry_date: date | None = None
     quantity_on_hand: Decimal = Field(default=Decimal("0"), ge=0, max_digits=12, decimal_places=3)
     cost_price: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)
+    selling_price: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)
 
 
 class ProductBatchesSetRequest(BaseModel):
@@ -1740,6 +1749,7 @@ class ProductRead(APIModel):
     modifier_group_id: UUID | None = None
     price: Decimal
     cost_price: Decimal | None
+    selling_price: Decimal | None = None
     tax_rate: Decimal | None = None
     is_active: bool
     created_at: datetime
@@ -1761,6 +1771,7 @@ class InventoryVariantRead(APIModel):
     # stock a variant holds without falling back to the parent product.
     price: Decimal | None = None
     cost_price: Decimal | None = None
+    selling_price: Decimal | None = None
 
 
 class InventoryRead(APIModel):
@@ -1769,6 +1780,7 @@ class InventoryRead(APIModel):
     product_name: str
     sku: str
     price: Decimal
+    selling_price: Decimal | None = None
     # Catalog cost basis. Null when the product has no cost recorded; the UI
     # must not treat a missing cost as zero when valuing stock.
     cost_price: Decimal | None = None
@@ -1884,6 +1896,7 @@ class InventoryRestockSerialInput(BaseModel):
     serial_number: str = Field(min_length=1, max_length=120)
     imei: str | None = Field(default=None, max_length=40)
     unit_cost: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)
+    selling_price: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)
     supplier_id: UUID | None = None
     supplier_warranty_months: int | None = Field(default=None, ge=0, le=1200)
     customer_warranty_months: int | None = Field(default=None, ge=0, le=1200)
@@ -1945,6 +1958,7 @@ class PurchaseOrderUpdateItem(BaseModel):
     variant_id: UUID | None = None
     quantity: int = Field(gt=0, le=100_000)
     unit_cost: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)
+    selling_price: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)
 
 
 class PurchaseOrderUpdateRequest(BaseModel):

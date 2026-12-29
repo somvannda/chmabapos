@@ -45495,6 +45495,18 @@
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Price"
           },
+          "selling_price": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selling Price"
+          },
           "cost_price": {
             "anyOf": [
               {
@@ -45745,6 +45757,22 @@
             ],
             "title": "Unit Cost"
           },
+          "selling_price": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,10}|(?=[\\d.]{1,13}0*$)\\d{0,10}\\.\\d{0,2}0*$)"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selling Price"
+          },
           "supplier_id": {
             "anyOf": [
               {
@@ -45896,6 +45924,18 @@
               }
             ],
             "title": "Cost Price"
+          },
+          "selling_price": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selling Price"
           }
         },
         "type": "object",
@@ -50666,6 +50706,22 @@
               }
             ],
             "title": "Cost Price"
+          },
+          "selling_price": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,10}|(?=[\\d.]{1,13}0*$)\\d{0,10}\\.\\d{0,2}0*$)"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selling Price"
           }
         },
         "type": "object",
@@ -50746,6 +50802,18 @@
               }
             ],
             "title": "Cost Price"
+          },
+          "selling_price": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selling Price"
           },
           "created_at": {
             "type": "string",
@@ -51107,6 +51175,18 @@
             ],
             "title": "Cost Price"
           },
+          "selling_price": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selling Price"
+          },
           "tax_rate": {
             "anyOf": [
               {
@@ -51224,6 +51304,22 @@
               }
             ],
             "title": "Cost Price"
+          },
+          "selling_price": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,10}|(?=[\\d.]{1,13}0*$)\\d{0,10}\\.\\d{0,2}0*$)"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selling Price"
           },
           "supplier_warranty_months": {
             "anyOf": [
@@ -51387,6 +51483,18 @@
               }
             ],
             "title": "Cost Price"
+          },
+          "selling_price": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selling Price"
           },
           "supplier_warranty_months": {
             "anyOf": [
@@ -51674,6 +51782,22 @@
               }
             ],
             "title": "Cost Price"
+          },
+          "selling_price": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,10}|(?=[\\d.]{1,13}0*$)\\d{0,10}\\.\\d{0,2}0*$)"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selling Price"
           },
           "supplier_warranty_months": {
             "anyOf": [
@@ -52195,6 +52319,18 @@
               }
             ],
             "title": "Cost Price"
+          },
+          "selling_price": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selling Price"
           },
           "attributes": {
             "anyOf": [
@@ -53700,6 +53836,22 @@
               }
             ],
             "title": "Unit Cost"
+          },
+          "selling_price": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,10}|(?=[\\d.]{1,13}0*$)\\d{0,10}\\.\\d{0,2}0*$)"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selling Price"
           }
         },
         "type": "object",
@@ -56839,6 +56991,18 @@
             ],
             "title": "Cost Price"
           },
+          "selling_price": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selling Price"
+          },
           "supplier_warranty_months": {
             "anyOf": [
               {
@@ -57168,6 +57332,18 @@
               }
             ],
             "title": "Cost Price"
+          },
+          "selling_price": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selling Price"
           },
           "supplier_warranty_months": {
             "anyOf": [

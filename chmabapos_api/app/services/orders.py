@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from decimal import ROUND_HALF_UP, Decimal
@@ -50,6 +51,68 @@ def _batch_ordering(method: str):
     if method == "fifo":
         return (ProductBatch.created_at,)
     return (ProductBatch.expiry_date.asc().nulls_last(), ProductBatch.created_at)
+
+
+async def received_lot_selling_prices(
+    db: AsyncSession,
+    *,
+    store_id: UUID,
+    product_ids: Sequence[UUID],
+    costing_method: str = "wac",
+) -> tuple[dict[UUID, Decimal | None], dict[UUID, Decimal | None]]:
+    """Next received-lot selling price override per product and per variant.
+
+    The first in-stock batch in the store's rotation order is the one the next
+    sale draws from, so its override is the price the POS must show. A batch
+    without an override maps to ``None`` (the catalog price applies) even when a
+    later batch has one; once the first lot is consumed the next one takes over.
+    """
+    product_prices: dict[UUID, Decimal | None] = {}
+    variant_prices: dict[UUID, Decimal | None] = {}
+    if not product_ids:
+        return product_prices, variant_prices
+    batches = (
+        await db.execute(
+            select(ProductBatch)
+            .where(
+                ProductBatch.store_id == store_id,
+                ProductBatch.product_id.in_(product_ids),
+                ProductBatch.quantity_on_hand > 0,
+            )
+            .order_by(*_batch_ordering(costing_method))
+        )
+    ).scalars().all()
+    for batch in batches:
+        if batch.variant_id is not None:
+            if batch.variant_id not in variant_prices:
+                variant_prices[batch.variant_id] = batch.selling_price
+        elif batch.product_id not in product_prices:
+            product_prices[batch.product_id] = batch.selling_price
+    return product_prices, variant_prices
+
+
+async def next_received_lot_selling_price(
+    db: AsyncSession,
+    *,
+    store_id: UUID,
+    product_id: UUID,
+    variant_id: UUID | None,
+    costing_method: str = "wac",
+) -> Decimal | None:
+    """Selling price override from the next in-stock received lot, if any."""
+    conditions = [
+        ProductBatch.store_id == store_id,
+        ProductBatch.product_id == product_id,
+        ProductBatch.quantity_on_hand > 0,
+    ]
+    if variant_id is None:
+        conditions.append(ProductBatch.variant_id.is_(None))
+    else:
+        conditions.append(ProductBatch.variant_id == variant_id)
+    batch = (
+        await db.execute(select(ProductBatch).where(*conditions).order_by(*_batch_ordering(costing_method)).limit(1))
+    ).scalars().first()
+    return batch.selling_price if batch is not None else None
 
 
 async def stock_unit_cost(db: AsyncSession, *, company_id: UUID, store_id: UUID, product_id: UUID, variant_id: UUID | None, quantity: Decimal, costing_method: str = "wac") -> Decimal | None:
