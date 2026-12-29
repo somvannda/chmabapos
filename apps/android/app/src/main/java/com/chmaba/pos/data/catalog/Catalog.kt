@@ -30,6 +30,7 @@ data class ProductDto(
     @SerializedName("name") val name: String = "",
     @SerializedName("sku") val sku: String = "",
     @SerializedName("price") val price: String? = null,
+    @SerializedName("selling_price") val sellingPrice: String? = null,
     @SerializedName("cost_price") val costPrice: String? = null,
     @SerializedName("tax_rate") val taxRate: String? = null,
     @SerializedName("barcode") val barcode: String? = null,
@@ -97,6 +98,7 @@ data class ProductVariantDto(
     @SerializedName("name") val name: String = "",
     @SerializedName("sku") val sku: String = "",
     @SerializedName("price") val price: String? = null,
+    @SerializedName("selling_price") val sellingPrice: String? = null,
     /** A variant keeps its own balance; the product's own row stays at zero. */
     @SerializedName("on_hand") val onHand: Double = 0.0,
 )
@@ -122,6 +124,7 @@ data class ProductSerialDto(
     @SerializedName("store_id") val storeId: String? = null,
     @SerializedName("variant_id") val variantId: String? = null,
     @SerializedName("status") val status: String = "in_stock",
+    @SerializedName("selling_price") val sellingPrice: String? = null,
 )
 
 /** Mirrors ProductSerialInput. The number is the only required field. */

@@ -57,6 +57,7 @@ data class InventoryVariantDto(
     @SerializedName("name") val name: String = "",
     @SerializedName("sku") val sku: String = "",
     @SerializedName("price") val price: String? = null,
+    @SerializedName("selling_price") val sellingPrice: String? = null,
     @SerializedName("cost_price") val costPrice: String? = null,
     @SerializedName("on_hand") val onHand: Double = 0.0,
     @SerializedName("reorder_point") val reorderPoint: Int = 0,
@@ -69,6 +70,7 @@ data class InventoryDto(
     @SerializedName("product_name") val productName: String = "",
     @SerializedName("sku") val sku: String = "",
     @SerializedName("price") val price: String? = null,
+    @SerializedName("selling_price") val sellingPrice: String? = null,
     /**
      * Catalog cost basis. Null when no cost is recorded, which is not the same
      * as zero — InventoryRead's own note says the UI must not value missing
@@ -175,6 +177,7 @@ data class PurchaseLineDto(
     @SerializedName("variant_name") val variantName: String? = null,
     @SerializedName("quantity") val quantity: Double = 0.0,
     @SerializedName("unit_cost") val unitCost: String? = null,
+    @SerializedName("selling_price") val sellingPrice: String? = null,
     /**
      * What actually arrived on the line. Absent until the order is received or partly received,
      * and the signal that the line carries a cost which can be corrected.
@@ -205,6 +208,7 @@ data class PurchaseItemBody(
     @SerializedName("variant_id") val variantId: String? = null,
     @SerializedName("quantity") val quantity: Int,
     @SerializedName("unit_cost") val unitCost: String? = null,
+    @SerializedName("selling_price") val sellingPrice: String? = null,
 )
 
 data class PurchaseCreateBody(

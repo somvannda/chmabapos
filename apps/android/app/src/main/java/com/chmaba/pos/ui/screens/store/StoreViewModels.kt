@@ -935,6 +935,7 @@ private fun PurchaseDto.toOrder(): PurchaseOrder = PurchaseOrder(
             sku = it.sku,
             quantity = it.quantity,
             unitCost = it.unitCost,
+            sellingPrice = it.sellingPrice,
             productId = it.productId.orEmpty(),
             variantId = it.variantId,
             receivedQuantity = it.receivedQuantity,

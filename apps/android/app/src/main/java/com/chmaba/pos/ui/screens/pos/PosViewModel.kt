@@ -268,7 +268,7 @@ private fun ProductDto.toPosProduct(groups: Map<String, ModifierGroupDto>): PosP
         barcode = barcode?.takeIf { it.isNotBlank() },
         trackSerials = trackSerials,
         category = category?.name ?: "Uncategorised",
-        price = price?.toDoubleOrNull() ?: 0.0,
+        price = (sellingPrice ?: price)?.toDoubleOrNull() ?: 0.0,
         stock = onHand.toInt(),
         color = TILE_PALETTE[Math.abs(key.hashCode()) % TILE_PALETTE.size],
         initials = name.split(" ")
