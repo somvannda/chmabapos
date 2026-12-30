@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { Field, Dropdown, Button, Badge, formatCurrencyAmount, Modal } from "../components/ui";
 import { formatDate, formatDateTime } from "../lib/dateFormat";
+import { printInBrowser } from "../lib/printing";
 import { api } from "../api";
 
 const BASE_FONT_SIZE = 10;
@@ -121,10 +122,12 @@ const RECEIPT_SPAN = { "1": "1 col", "2": "2 cols", "3": "3 cols" };
 const RECEIPT_FONTS = { sans: "Sans", serif: "Serif", mono: "Mono", script: "Script" };
 
 const RECEIPT_FONT_STACKS = {
-  sans: "Inter, 'Noto Sans Khmer Web', ui-sans-serif, system-ui, sans-serif",
-  serif: "Georgia, 'Times New Roman', 'Noto Sans Khmer Web', serif",
-  mono: "ui-monospace, 'SFMono-Regular', Menlo, 'Noto Sans Khmer Web', monospace",
-  script: "'Segoe Script', 'Comic Sans MS', 'Noto Sans Khmer Web', cursive",
+  // Niradei is the app's Khmer face and must come before the Noto fallback so
+  // receipt previews and printed copies match the rest of the workspace.
+  sans: "Inter, 'Niradei', 'Noto Sans Khmer Web', ui-sans-serif, system-ui, sans-serif",
+  serif: "Georgia, 'Times New Roman', 'Niradei', 'Noto Sans Khmer Web', serif",
+  mono: "ui-monospace, 'SFMono-Regular', Menlo, 'Niradei', 'Noto Sans Khmer Web', monospace",
+  script: "'Segoe Script', 'Comic Sans MS', 'Niradei', 'Noto Sans Khmer Web', cursive",
 };
 
 const RECEIPT_ZOOM = { sm: 0.85, md: 1, lg: 1.18 };
@@ -733,7 +736,7 @@ function ReceiptLiveSheet({ workspace, draft }) {
         </div>
         <div className="flex items-center gap-2">
           <Badge tone="violet">{label} · {template === "professional" ? "Professional" : "Classic"}</Badge>
-          <Button size="xs" variant="outline" onClick={() => window.print()}><Printer size={13} /> Print test</Button>
+          <Button size="xs" variant="outline" onClick={() => printInBrowser()}><Printer size={13} /> Print test</Button>
         </div>
       </div>
       <div ref={setHolder} className="app-scrollbar mt-4 overflow-x-auto rounded-xl border border-[#ececf1] bg-[#eef0f4] px-5 py-6">
@@ -1292,7 +1295,7 @@ function ReceiptModal({ order, workspace, onClose, token, storeId, notify, onPri
       {canEmail && <Button variant="soft" className="w-full" disabled={emailing} onClick={emailReceipt}>{emailing ? "Sending..." : "Email receipt to customer"} <Mail size={14} /></Button>}
       <div className="flex gap-2">
         <Button variant="outline" className="flex-1" onClick={onClose}>Close</Button>
-        <Button className="flex-1" onClick={() => (onPrint ? onPrint(order) : window.print())}><Download size={14} /> Print receipt</Button>
+        <Button className="flex-1" onClick={() => (onPrint ? onPrint(order) : printInBrowser())}><Download size={14} /> Print receipt</Button>
       </div>
     </div>
   );
@@ -1547,7 +1550,7 @@ function BuybackReceiptLiveSheet({ workspace, draft }) {
         </div>
         <div className="flex items-center gap-2">
           <Badge tone="violet">{label} · {template === "professional" ? "Professional" : "Classic"}</Badge>
-          <Button size="xs" variant="outline" onClick={() => window.print()}><Printer size={13} /> Print test</Button>
+          <Button size="xs" variant="outline" onClick={() => printInBrowser()}><Printer size={13} /> Print test</Button>
         </div>
       </div>
       <div ref={setHolder} className="app-scrollbar mt-4 overflow-x-auto rounded-xl border border-[#ececf1] bg-[#eef0f4] px-5 py-6">
@@ -1595,7 +1598,7 @@ function BuybackReceiptModal({ tradeIn, workspace, onClose, onPrint }) {
       </div>
       <div className="mt-4 flex gap-2">
         <Button variant="outline" className="flex-1" onClick={onClose}>Close</Button>
-        <Button className="flex-1" onClick={() => (onPrint ? onPrint(tradeIn) : window.print())}><Download size={14} /> Print receipt</Button>
+        <Button className="flex-1" onClick={() => (onPrint ? onPrint(tradeIn) : printInBrowser())}><Download size={14} /> Print receipt</Button>
       </div>
     </Modal>
   );

@@ -9,7 +9,9 @@ import {
   normalizePrintSettings,
   planPrintJob,
   printDocument,
+  printInBrowser,
   resolvePrinter,
+  waitForPrintFonts,
 } from "./printing.js";
 
 test("normalizePrintSettings: defaults to the browser path with safe fields", () => {
@@ -131,6 +133,47 @@ test("printDocument: runs the browser fallback directly when QZ is not planned",
   assert.equal(called, 1);
   assert.equal(result.ok, true);
   assert.equal(result.transport, PRINT_METHOD.BROWSER);
+});
+
+test("waitForPrintFonts loads the Khmer brand face and waits for fonts.ready", async () => {
+  let ready = false;
+  const loaded = [];
+  const doc = {
+    fonts: {
+      load: async (font, sample) => {
+        loaded.push([font, sample]);
+      },
+      get ready() {
+        return Promise.resolve().then(() => {
+          ready = true;
+        });
+      },
+    },
+  };
+  assert.equal(await waitForPrintFonts(doc), true);
+  assert.ok(loaded.some(([font, sample]) => font.includes('"Niradei"') && sample.includes("\u1782")));
+  assert.equal(ready, true);
+  assert.equal(await waitForPrintFonts(null), false);
+  assert.equal(await waitForPrintFonts({}), false);
+});
+
+test("printInBrowser waits for receipt fonts before opening the dialog", async () => {
+  const steps = [];
+  const doc = {
+    fonts: {
+      load: async () => {
+        steps.push("load");
+      },
+      ready: Promise.resolve().then(() => steps.push("ready")),
+    },
+  };
+  const result = await printInBrowser(() => {
+    steps.push("print");
+    return "printed";
+  }, doc);
+  assert.equal(result, "printed");
+  assert.equal(steps[steps.length - 1], "print");
+  assert.ok(steps.includes("load"));
 });
 
 test("CASH_DRAWER_PULSE is the ESC/POS pin-0 pulse", () => {
