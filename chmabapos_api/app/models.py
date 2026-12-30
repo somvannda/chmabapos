@@ -2805,6 +2805,25 @@ class LeadMessage(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class StoreEvent(Base):
+    """A monotonic cursor of store data changes for the live refresh stream.
+
+    Every successful mutating request against a data endpoint records one row.
+    Open tills tail ``seq`` over SSE and refetch the affected data, so a change
+    made on one device (receiving a purchase order, a sale, a catalog edit)
+    reaches every other open page without a manual reload.
+    """
+
+    __tablename__ = "store_events"
+    __table_args__ = (Index("ix_store_events_store_seq", "store_id", "seq"),)
+
+    seq: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    store_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("stores.id", ondelete="CASCADE"), nullable=False, index=True)
+    path: Mapped[str] = mapped_column(String(200), nullable=False)
+    method: Mapped[str] = mapped_column(String(10), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class TelegramUpdate(Base):
     """Update ids already handled, because Telegram retries a slow delivery."""
 

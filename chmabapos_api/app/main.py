@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import uuid
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
@@ -17,6 +18,7 @@ from app.api.telemetry import router as telemetry_router
 from app import analytics
 from app.config import settings
 from app.db import SessionLocal, engine
+from app.models import Store, StoreEvent
 from app.services.agent_team import run_due_agents
 from app.services.billing_lifecycle import BILLING_JOB_LOCK_KEY, reconcile_effective_capacity, run_expiry_job
 from app.services import health as health_service
@@ -475,6 +477,71 @@ async def limit_public_requests(request: Request, call_next):
                 content={"detail": "Too many requests. Please wait a moment and try again."},
             )
     return await call_next(request)
+
+
+# Mutations against store data append one cursor row so open tills can refresh
+# over /store-events/stream. The allowlist keeps high-frequency but irrelevant
+# writes (chat, support, notifications) from waking every page, and only
+# successful store-scoped requests (X-Store-ID, validated by the endpoint) count.
+STORE_EVENT_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+STORE_EVENT_PREFIXES = (
+    "/api/v1/products",
+    "/api/v1/serials",
+    "/api/v1/tickets",
+    "/api/v1/categories",
+    "/api/v1/inventory",
+    "/api/v1/orders",
+    "/api/v1/held-orders",
+    "/api/v1/purchases",
+    "/api/v1/suppliers",
+    "/api/v1/customers",
+    "/api/v1/combos",
+    "/api/v1/modifier-groups",
+    "/api/v1/expenses",
+    "/api/v1/bills",
+    "/api/v1/repairs",
+    "/api/v1/deliveries",
+    "/api/v1/trade-ins",
+    "/api/v1/tables",
+    "/api/v1/shifts",
+    "/api/v1/approvals",
+    "/api/v1/workspace",
+)
+
+
+def _store_event_target(request: Request):
+    if request.method not in STORE_EVENT_METHODS:
+        return None
+    path = request.url.path
+    if not any(path.startswith(prefix) for prefix in STORE_EVENT_PREFIXES):
+        return None
+    raw_store = request.headers.get("x-store-id")
+    if not raw_store:
+        return None
+    try:
+        return uuid.UUID(raw_store)
+    except ValueError:
+        return None
+
+
+@app.middleware("http")
+async def record_store_events(request: Request, call_next):
+    response = await call_next(request)
+    if response.status_code >= 400:
+        return response
+    store_id = _store_event_target(request)
+    if store_id is None:
+        return response
+    try:
+        async with SessionLocal() as db:
+            exists = await db.scalar(select(Store.id).where(Store.id == store_id))
+            if exists:
+                db.add(StoreEvent(store_id=store_id, path=request.url.path[:200], method=request.method))
+                await db.commit()
+    except Exception:  # a refresh cursor must never break the operation it describes
+        logger.exception("could not record store change event")
+    return response
+
 
 app.include_router(v1_router, prefix="/api/v1")
 app.include_router(admin_router, prefix="/api/v1")
