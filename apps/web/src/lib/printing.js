@@ -82,6 +82,38 @@ export function planPrintJob({ document = PRINT_DOCUMENT.RECEIPT, prefs = {}, qz
   return { document: kind, transport: PRINT_METHOD.BROWSER, printer: null, cashDrawer: false };
 }
 
+// Fonts used by receipts. The print sheet lives in a `display:none` container
+// until @media print, so some browsers do not fetch its Khmer face before the
+// print preview snapshots the page. Explicitly load the faces first.
+const PRINT_FONT_LOADS = [
+  '500 16px "Niradei"',
+  '800 16px "Niradei"',
+  '900 16px "Niradei"',
+  '400 16px "Inter"',
+  '700 16px "Inter"',
+];
+const PRINT_FONT_SAMPLE = "\u1782\u17bc\u1781\u1798\u17d2\u1794\u17c0\u179a Aa 123";
+
+/** Wait until the receipt faces are loaded so print preview never falls back. */
+export async function waitForPrintFonts(doc = typeof document === "undefined" ? null : document) {
+  if (!doc?.fonts) return false;
+  try {
+    if (typeof doc.fonts.load === "function") {
+      await Promise.all(PRINT_FONT_LOADS.map((font) => doc.fonts.load(font, PRINT_FONT_SAMPLE)));
+    }
+    if (doc.fonts.ready && typeof doc.fonts.ready.then === "function") await doc.fonts.ready;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Open the browser print dialog after the receipt fonts are ready. */
+export async function printInBrowser(print = () => window.print(), doc) {
+  await waitForPrintFonts(doc);
+  return print();
+}
+
 /**
  * Print one document, preferring QZ Tray when planned and otherwise running the
  * caller's browser fallback. The QZ adapter is `{ isAvailable, print }`; a throw
@@ -90,6 +122,7 @@ export function planPrintJob({ document = PRINT_DOCUMENT.RECEIPT, prefs = {}, qz
  * dismissible notice without blocking checkout.
  */
 export async function printDocument({ document, prefs, element, qz, fallback, onFallback } = {}) {
+  await waitForPrintFonts();
   const available = Boolean(qz && (typeof qz.isAvailable === "function" ? qz.isAvailable() : qz.isAvailable));
   const plan = planPrintJob({ document, prefs, qzAvailable: available, hasElement: Boolean(element) });
   if (plan.transport === PRINT_METHOD.QZ) {

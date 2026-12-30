@@ -45,8 +45,15 @@ test("printing wiring: the QZ transport is built from the signing API", () => {
 
 test("printing wiring: the receipt preview prints through the same helper", () => {
   assert.match(receipts, /function ReceiptModal\(\{[^}]*onPrint[^}]*\}\)/, "the preview modal must accept an onPrint handler");
-  assert.match(receipts, /onPrint \? onPrint\(order\) : window\.print\(\)/, "the preview button must use the handler when provided");
+  assert.match(receipts, /onPrint \? onPrint\(order\) : printInBrowser\(\)/, "the preview button must use the handler when provided");
   assert.match(workspace, /<ReceiptModal[\s\S]{0,220}onPrint=\{printOrderReceipt\}/, "workspace must pass the register print handler to the preview");
+});
+
+test("printing wiring: receipt fonts use the app's Niradei face before the Noto fallback", () => {
+  for (const kind of ["sans", "serif", "mono", "script"]) {
+    assert.match(receipts, new RegExp(`${kind}: "[^"]*'Niradei', 'Noto Sans Khmer Web'`), `${kind} receipt font stack must include Niradei`);
+  }
+  assert.match(receipts, /onClick=\{\(\) => printInBrowser\(\)\}/, "the print test button must wait for fonts");
 });
 
 test("printing wiring: the QZ client script is vendored and served", () => {
