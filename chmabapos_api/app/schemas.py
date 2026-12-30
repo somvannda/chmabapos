@@ -841,6 +841,11 @@ class ProductVariantRead(APIModel):
     # Selling price from the next in-stock received lot, when that lot carries a
     # purchase-order override. Null means the catalog price applies.
     selling_price: Decimal | None = None
+    # For serial-tracked stock: lowest and highest effective selling price across
+    # in-stock serial units (a unit's PO override, or the catalog price). Lets the
+    # POS show "from $X" without listing one product card per price.
+    serial_price_min: Decimal | None = None
+    serial_price_max: Decimal | None = None
     attributes: dict[str, Any] | None = None
     is_active: bool = True
     position: int = 0
@@ -1042,6 +1047,8 @@ class POSProductHit(APIModel):
     stock: float = 0
     image: str | None = None
     track_serials: bool = False
+    serial_price_min: Decimal | None = None
+    serial_price_max: Decimal | None = None
 
 
 class POSSerialHit(APIModel):
@@ -1750,6 +1757,10 @@ class ProductRead(APIModel):
     price: Decimal
     cost_price: Decimal | None
     selling_price: Decimal | None = None
+    # For serial-tracked stock: lowest and highest effective selling price across
+    # in-stock serial units (a unit's PO override, or the catalog price).
+    serial_price_min: Decimal | None = None
+    serial_price_max: Decimal | None = None
     tax_rate: Decimal | None = None
     is_active: bool
     created_at: datetime

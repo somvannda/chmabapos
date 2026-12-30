@@ -16568,6 +16568,10 @@ export interface components {
              * @default false
              */
             track_serials: boolean;
+            /** Serial Price Min */
+            serial_price_min?: string | null;
+            /** Serial Price Max */
+            serial_price_max?: string | null;
         };
         /**
          * POSSearchResult
@@ -16953,6 +16957,10 @@ export interface components {
             cost_price: string | null;
             /** Selling Price */
             selling_price?: string | null;
+            /** Serial Price Min */
+            serial_price_min?: string | null;
+            /** Serial Price Max */
+            serial_price_max?: string | null;
             /** Tax Rate */
             tax_rate?: string | null;
             /** Is Active */
@@ -17223,6 +17231,10 @@ export interface components {
             cost_price?: string | null;
             /** Selling Price */
             selling_price?: string | null;
+            /** Serial Price Min */
+            serial_price_min?: string | null;
+            /** Serial Price Max */
+            serial_price_max?: string | null;
             /** Attributes */
             attributes?: {
                 [key: string]: unknown;
