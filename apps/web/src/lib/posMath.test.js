@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { computeDiscount, serialCandidatesFor, enabledCompanyCurrencies, matchScan, normalizeScanTerm, roundMoney, storeTaxPercent, toggleOption, sellableStock } from "./posMath.js";
+import { applySerialSelectionsToCart, computeDiscount, effectiveSerialPrice, serialCandidatesFor, splitCartLineForSerials, enabledCompanyCurrencies, matchScan, normalizeScanTerm, roundMoney, storeTaxPercent, toggleOption, sellableStock } from "./posMath.js";
 
 test("discount: percent mode multiplies the subtotal", () => {
   assert.equal(computeDiscount(600, "percent", "30"), 180);
@@ -128,4 +128,44 @@ test("an untracked item has no stock limit, a tracked one does", () => {
   assert.equal(sellableStock({}, 3), 3);
   // Serial units are always counted, whatever the flag says.
   assert.equal(sellableStock({ track_inventory: false, track_serials: true }, 0), 0);
+});
+
+test("effective serial price uses the unit override, then search price, then catalog", () => {
+  assert.equal(effectiveSerialPrice({ selling_price: "2100.00" }, 1500), 2100);
+  assert.equal(effectiveSerialPrice({ price: "1800.00" }, 1500), 1800);
+  assert.equal(effectiveSerialPrice({ selling_price: null }, "1500.00"), 1500);
+  assert.equal(effectiveSerialPrice({}, "1500.00"), 1500);
+});
+
+test("splitCartLineForSerials groups by price and reprices the line", () => {
+  const entry = { id: "p1", lineKey: "p1:v1", price: 1500, catalog_price: 1500, quantity: 2, serials: [] };
+  const candidates = [
+    { serial_number: "A", selling_price: "1800.00" },
+    { serial_number: "B", selling_price: "2100.00" },
+  ];
+  const lines = splitCartLineForSerials(entry, ["A", "B"], candidates);
+  assert.equal(lines.length, 2);
+  assert.deepEqual(lines.map((line) => ({ key: line.lineKey, price: line.price, serials: line.serials })), [
+    { key: "p1:v1@1800.00", price: 1800, serials: ["A"] },
+    { key: "p1:v1@2100.00", price: 2100, serials: ["B"] },
+  ]);
+  const same = splitCartLineForSerials(entry, ["A"], [{ serial_number: "A", selling_price: "1800.00" }, { serial_number: "B", selling_price: "1800.00" }]);
+  assert.equal(same.length, 1);
+  assert.equal(same[0].price, 1800);
+  const restored = splitCartLineForSerials(entry, [], candidates);
+  assert.equal(restored[0].price, 1500);
+  assert.equal(restored[0].quantity, 2);
+});
+
+test("applySerialSelectionsToCart reprices only the pending lines", () => {
+  const cart = [
+    { id: "p1", lineKey: "p1:v1", price: 1500, catalog_price: 1500, quantity: 1, serials: [] },
+    { id: "p2", lineKey: "p2:", price: 12, quantity: 1 },
+  ];
+  const lines = [{ lineKey: "p1:v1", candidates: [{ serial_number: "A", selling_price: "1800.00" }] }];
+  const next = applySerialSelectionsToCart(cart, lines, { "p1:v1": ["A"] });
+  assert.equal(next.length, 2);
+  assert.equal(next[0].lineKey, "p1:v1@1800.00");
+  assert.equal(next[0].price, 1800);
+  assert.equal(next[1].lineKey, "p2:");
 });

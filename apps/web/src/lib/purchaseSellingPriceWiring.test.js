@@ -15,5 +15,7 @@ test("purchase orders: create and edit send a per-line selling price override", 
 test("POS prices from received-lot and serial overrides, falling back to catalog", () => {
   assert.match(sales, /variant\.selling_price \?\? variant\.price/, "variant product uses its received-lot override");
   assert.match(sales, /base\.selling_price \?\? base\.price/, "simple product uses its received-lot override");
-  assert.match(sales, /serial\.price \?\? \(serial\.selling_price/, "a scanned serial uses its own override");
+  assert.match(sales, /effectiveSerialPrice\(serial/, "a scanned or picked serial uses its own override");
+  assert.match(sales, /serial_price_min/, "the POS card shows the range from in-stock serial prices");
+  assert.match(sales, /effectiveSerialPrice\(serial, line\.basePrice\)/, "the serial picker shows each unit's effective price");
 });
