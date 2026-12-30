@@ -133,6 +133,7 @@ from app.models import (
     StoreChatConversation,
     StoreChatMessage,
     StoreChatReaction,
+    StoreEvent,
     StoreSequence,
     Supplier,
     SupplierBill,
@@ -18255,3 +18256,67 @@ async def report_expense_budget_csv(
     content = "\ufeff" + "\n".join(lines) + "\n"
     filename = f"budget-vs-actual-{report.month}.csv"
     return Response(content=content, media_type="text/csv; charset=utf-8", headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+
+
+# ---------------------------------------------------------------------------
+# Store change stream
+# ---------------------------------------------------------------------------
+#
+# Every successful mutation against a data endpoint appends a StoreEvent row in
+# the HTTP middleware (see app.main). Connected tills tail ``seq`` here and
+# refetch, so receiving a purchase order on one device updates the PO screen and
+# the point of sale on every other open page or device without a manual reload.
+
+STORE_EVENT_STREAM_POLL_SECONDS = 1.0
+STORE_EVENT_STREAM_MAX_SECONDS = 900
+
+
+async def _store_event_stream(*, after_seq: int, store_id: UUID):
+    from app.db import SessionLocal
+
+    cursor = max(after_seq, 0)
+    if cursor == 0:
+        async with SessionLocal() as db:
+            cursor = await db.scalar(select(func.max(StoreEvent.seq)).where(StoreEvent.store_id == store_id)) or 0
+    deadline = time.monotonic() + STORE_EVENT_STREAM_MAX_SECONDS
+    yield ": connected\n\n"
+    yield f"event: ready\ndata: {json.dumps({'seq': cursor})}\n\n"
+    while True:
+        rows: list[StoreEvent] = []
+        async with SessionLocal() as db:
+            rows = list(
+                (
+                    await db.execute(
+                        select(StoreEvent)
+                        .where(StoreEvent.store_id == store_id, StoreEvent.seq > cursor)
+                        .order_by(StoreEvent.seq.asc())
+                        .limit(100)
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            if rows:
+                cursor = rows[-1].seq
+                for row in rows:
+                    payload = {"seq": row.seq, "path": row.path, "method": row.method}
+                    yield f"id: {row.seq}\nevent: changed\ndata: {json.dumps(payload)}\n\n"
+        if time.monotonic() >= deadline:
+            yield "event: reconnect\ndata: {}\n\n"
+            return
+        if not rows:
+            yield f"event: heartbeat\ndata: {json.dumps({'seq': cursor})}\n\n"
+        await asyncio.sleep(STORE_EVENT_STREAM_POLL_SECONDS)
+
+
+@router.get("/store-events/stream", tags=["events"])
+async def store_events_stream(
+    after_seq: int = Query(default=0, ge=0),
+    context: StoreContext = Depends(get_store_context_read),
+) -> StreamingResponse:
+    """Server-sent events for data changes within the active store."""
+    return StreamingResponse(
+        _store_event_stream(after_seq=after_seq, store_id=context.store.id),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no", "Connection": "keep-alive"},
+    )
