@@ -28,6 +28,55 @@ export function serialCandidatesFor(candidates, { storeId, variantId } = {}) {
   return list.filter((serial) => (!serial.store_id || serial.store_id === storeId) && (!serial.variant_id || (variantId && serial.variant_id === variantId)));
 }
 
+/**
+ * The price a serial unit sells for: its own override when set, otherwise the
+ * catalog price for its product/variant. Search hits carry the already-computed
+ * price on `price`; serial rows carry the override on `selling_price`.
+ */
+export function effectiveSerialPrice(serial, catalogPrice) {
+  for (const candidate of [serial?.selling_price, serial?.price]) {
+    if (candidate !== null && candidate !== undefined && candidate !== "") return Number(candidate) || 0;
+  }
+  return Number(catalogPrice) || 0;
+}
+
+/**
+ * Split one cart line into priced lines after specific serial units are picked.
+ * Units at the same price stay together; different override prices become
+ * separate lines so the displayed total matches what the API will charge.
+ */
+export function splitCartLineForSerials(entry, chosenSerials, candidates) {
+  const chosen = Array.isArray(chosenSerials) ? chosenSerials : [];
+  if (chosen.length === 0) return [{ ...entry, serials: [], quantity: entry.quantity }];
+  const fallback = Number(entry.catalog_price ?? entry.price);
+  const groups = new Map();
+  for (const serialNumber of chosen) {
+    const candidate = (Array.isArray(candidates) ? candidates : []).find((row) => row.serial_number === serialNumber);
+    const price = effectiveSerialPrice(candidate, fallback);
+    groups.set(price, [...(groups.get(price) || []), serialNumber]);
+  }
+  const baseKey = String(entry.lineKey || entry.id).split("@")[0];
+  return [...groups.entries()].map(([price, serials]) => ({
+    ...entry,
+    price,
+    catalog_price: fallback,
+    lineKey: `${baseKey}@${price.toFixed(2)}`,
+    serials,
+    quantity: serials.length,
+  }));
+}
+
+/** Reprice every pending serial line in the cart at once. */
+export function applySerialSelectionsToCart(cart, lines, serialsByKey) {
+  const pendingByKey = new Map((Array.isArray(lines) ? lines : []).map((line) => [line.lineKey, line]));
+  return (Array.isArray(cart) ? cart : []).flatMap((entry) => {
+    const key = entry.lineKey || entry.id;
+    const line = pendingByKey.get(key);
+    if (!line) return [entry];
+    return splitCartLineForSerials(entry, serialsByKey?.[key], line.candidates || []);
+  });
+}
+
 /** Currency objects the store has enabled, for the payment modal. */
 export function enabledCompanyCurrencies(companyCurrencies) {
   return (Array.isArray(companyCurrencies) ? companyCurrencies : []).filter((row) => row && row.is_enabled && row.currency).map((row) => row.currency);

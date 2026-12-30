@@ -50102,6 +50102,30 @@
             "type": "boolean",
             "title": "Track Serials",
             "default": false
+          },
+          "serial_price_min": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serial Price Min"
+          },
+          "serial_price_max": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serial Price Max"
           }
         },
         "type": "object",
@@ -51252,6 +51276,30 @@
             ],
             "title": "Selling Price"
           },
+          "serial_price_min": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serial Price Min"
+          },
+          "serial_price_max": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serial Price Max"
+          },
           "tax_rate": {
             "anyOf": [
               {
@@ -52396,6 +52444,30 @@
               }
             ],
             "title": "Selling Price"
+          },
+          "serial_price_min": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serial Price Min"
+          },
+          "serial_price_max": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serial Price Max"
           },
           "attributes": {
             "anyOf": [

@@ -604,7 +604,7 @@ def user_read(user: User) -> UserRead:
     return UserRead.model_validate(user)
 
 
-def product_read(product: Product, balance: InventoryBalance | None = None, variants: list[ProductVariantRead] | None = None, *, selling_price: Decimal | None = None) -> ProductRead:
+def product_read(product: Product, balance: InventoryBalance | None = None, variants: list[ProductVariantRead] | None = None, *, selling_price: Decimal | None = None, serial_price_min: Decimal | None = None, serial_price_max: Decimal | None = None) -> ProductRead:
     return ProductRead(
         id=product.id,
         company_id=product.company_id,
@@ -623,6 +623,8 @@ def product_read(product: Product, balance: InventoryBalance | None = None, vari
         modifier_group_id=product.modifier_group_id,
         price=product.price,
         selling_price=selling_price,
+        serial_price_min=serial_price_min,
+        serial_price_max=serial_price_max,
         cost_price=product.cost_price,
         tax_rate=product.tax_rate,
         is_active=product.is_active,
@@ -635,7 +637,7 @@ def product_read(product: Product, balance: InventoryBalance | None = None, vari
     )
 
 
-def variant_read(variant: ProductVariant, balance: VariantInventoryBalance | None = None, *, selling_price: Decimal | None = None) -> ProductVariantRead:
+def variant_read(variant: ProductVariant, balance: VariantInventoryBalance | None = None, *, selling_price: Decimal | None = None, serial_price_min: Decimal | None = None, serial_price_max: Decimal | None = None) -> ProductVariantRead:
     return ProductVariantRead(
         id=variant.id,
         product_id=variant.product_id,
@@ -645,6 +647,8 @@ def variant_read(variant: ProductVariant, balance: VariantInventoryBalance | Non
         image=variant.image,
         price=variant.price,
         selling_price=selling_price,
+        serial_price_min=serial_price_min,
+        serial_price_max=serial_price_max,
         cost_price=variant.cost_price,
         attributes=variant.attributes,
         is_active=variant.is_active,
@@ -738,6 +742,53 @@ async def serial_stock_counts_for_company(
         by_product[product_id] = by_product.get(product_id, Decimal("0")) + units
         if variant_id:
             by_variant[variant_id] = by_variant.get(variant_id, Decimal("0")) + units
+    return by_product, by_variant
+
+
+async def serial_selling_price_ranges(
+    db: AsyncSession,
+    *,
+    store_id: UUID,
+    company_id: UUID,
+    product_ids: list[UUID],
+) -> tuple[dict[UUID, tuple[Decimal, Decimal]], dict[UUID, tuple[Decimal, Decimal]]]:
+    """Lowest/highest effective selling price of in-stock serial units.
+
+    A serial unit's price is its own purchase-order override when set, otherwise
+    the variant (or product) catalog price. Grouped once for the page so the POS
+    can show a price range on one product card instead of inventing one card per
+    price tier.
+    """
+    if not product_ids:
+        return {}, {}
+    effective_price = func.coalesce(ProductSerial.selling_price, ProductVariant.price, Product.price)
+    rows = (
+        await db.execute(
+            select(ProductSerial.product_id, ProductSerial.variant_id, func.min(effective_price), func.max(effective_price))
+            .join(Product, Product.id == ProductSerial.product_id)
+            .outerjoin(ProductVariant, ProductVariant.id == ProductSerial.variant_id)
+            .where(
+                Product.company_id == company_id,
+                ProductSerial.product_id.in_(product_ids),
+                ProductSerial.status == "in_stock",
+                or_(ProductSerial.store_id == store_id, ProductSerial.store_id.is_(None)),
+            )
+            .group_by(ProductSerial.product_id, ProductSerial.variant_id)
+        )
+    ).all()
+    by_product: dict[UUID, tuple[Decimal, Decimal]] = {}
+    by_variant: dict[UUID, tuple[Decimal, Decimal]] = {}
+    for product_id, variant_id, low, high in rows:
+        if low is None or high is None:
+            continue
+        low_value, high_value = Decimal(low), Decimal(high)
+        current = by_product.get(product_id)
+        by_product[product_id] = (
+            min(current[0], low_value) if current else low_value,
+            max(current[1], high_value) if current else high_value,
+        )
+        if variant_id:
+            by_variant[variant_id] = (low_value, high_value)
     return by_product, by_variant
 
 
@@ -4880,12 +4931,23 @@ async def list_products(
     # for the company keeps the catalogue badge and the serial modal in agreement.
     if any(product.track_serials for product in products):
         serial_by_product, serial_by_variant = await serial_stock_counts_for_company(db, context.store.id, context.membership.company_id, product_ids if scoped else None)
+        tracked_product_ids = [product.id for product in products if product.track_serials]
+        serial_range_by_product, serial_range_by_variant = await serial_selling_price_ranges(
+            db,
+            store_id=context.store.id,
+            company_id=context.membership.company_id,
+            product_ids=tracked_product_ids,
+        )
         for read in reads:
             if not read.track_serials:
                 continue
+            if read.id in serial_range_by_product:
+                read.serial_price_min, read.serial_price_max = serial_range_by_product[read.id]
             if read.variants:
                 for variant in read.variants:
                     variant.on_hand = float(serial_by_variant.get(variant.id, Decimal("0")))
+                    if variant.id in serial_range_by_variant:
+                        variant.serial_price_min, variant.serial_price_max = serial_range_by_variant[variant.id]
             else:
                 read.on_hand = float(serial_by_product.get(read.id, Decimal("0")))
     # Variant products keep their stock per variant; surface the summed total
@@ -4952,10 +5014,18 @@ async def pos_search(
 
     serial_by_product: dict[UUID, Decimal] = {}
     serial_by_variant: dict[UUID, Decimal] = {}
+    serial_range_by_product: dict[UUID, tuple[Decimal, Decimal]] = {}
+    serial_range_by_variant: dict[UUID, tuple[Decimal, Decimal]] = {}
     if product_ids:
         tracked_ids = [product.id for product in products if product.track_serials]
         if tracked_ids:
             serial_by_product, serial_by_variant = await serial_stock_counts(db, context.store.id, tracked_ids)
+            serial_range_by_product, serial_range_by_variant = await serial_selling_price_ranges(
+                db,
+                store_id=context.store.id,
+                company_id=context.membership.company_id,
+                product_ids=tracked_ids,
+            )
 
     product_sell_prices: dict[UUID, Decimal | None] = {}
     variant_sell_prices: dict[UUID, Decimal | None] = {}
@@ -4974,14 +5044,16 @@ async def pos_search(
             balance = balances.get(product.id)
             stock = float(serial_by_product.get(product.id, Decimal("0"))) if product.track_serials else (float(balance.on_hand) if balance else 0)
             hit_price = product_sell_prices.get(product.id)
-            product_hits.append(POSProductHit(product_id=product.id, variant_id=None, name=product.name, variant_name=None, sku=product.sku, barcode=product.barcode, price=hit_price if hit_price is not None else product.price, stock=stock, image=product.image, track_serials=product.track_serials))
+            serial_range = serial_range_by_product.get(product.id) if product.track_serials else None
+            product_hits.append(POSProductHit(product_id=product.id, variant_id=None, name=product.name, variant_name=None, sku=product.sku, barcode=product.barcode, price=hit_price if hit_price is not None else product.price, stock=stock, image=product.image, track_serials=product.track_serials, serial_price_min=serial_range[0] if serial_range else None, serial_price_max=serial_range[1] if serial_range else None))
             continue
         for variant in active_variants:
             balance = variant_balances.get(variant.id)
             stock = float(serial_by_variant.get(variant.id, Decimal("0"))) if product.track_serials else (float(balance.on_hand) if balance else 0)
             catalog_price = variant.price if variant.price is not None else product.price
             override_price = variant_sell_prices.get(variant.id)
-            product_hits.append(POSProductHit(product_id=product.id, variant_id=variant.id, name=product.name, variant_name=variant.name, sku=variant.sku or product.sku, barcode=variant.barcode or product.barcode, price=override_price if override_price is not None else catalog_price, stock=stock, image=variant.image or product.image, track_serials=product.track_serials))
+            serial_range = serial_range_by_variant.get(variant.id) if product.track_serials else None
+            product_hits.append(POSProductHit(product_id=product.id, variant_id=variant.id, name=product.name, variant_name=variant.name, sku=variant.sku or product.sku, barcode=variant.barcode or product.barcode, price=override_price if override_price is not None else catalog_price, stock=stock, image=variant.image or product.image, track_serials=product.track_serials, serial_price_min=serial_range[0] if serial_range else None, serial_price_max=serial_range[1] if serial_range else None))
 
     def product_rank(hit: POSProductHit) -> int:
         if lowered in {str(hit.sku).lower(), str(hit.barcode or "").lower()}:

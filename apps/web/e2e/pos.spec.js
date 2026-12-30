@@ -50,8 +50,12 @@ test.describe("POS: serial sale and discount mode", () => {
     await page.goto(`/${username}/pos`);
     await expect(page.getByRole("heading", { name: "Make a sale" })).toBeVisible();
 
-    // Add the serial-tracked product to the cart.
+    // Tapping a serial-tracked product opens the unit picker before it reaches the cart.
     await page.getByText(productName, { exact: false }).first().click();
+    await expect(page.getByText("Choose serial numbers")).toBeVisible();
+    await page.getByRole("button", { name: serialNumbers[0] }).click();
+    await page.getByRole("button", { name: /Confirm/ }).click();
+    await expect(page.getByText("Choose serial numbers")).toBeHidden();
     await expect(page.getByText(productName, { exact: false }).first()).toBeVisible();
 
     // Switch the discount unit to USD and enter a flat 30.
@@ -61,13 +65,10 @@ test.describe("POS: serial sale and discount mode", () => {
     await discountInput.fill("30");
     await expect(page.getByText("-$30.00")).toBeVisible();
 
-    // Charge: complete payment, then pick a serial from the two available units.
+    // Charge: the chosen serial is already bound, so payment completes directly.
     await page.getByRole("button", { name: /Charge \$/ }).click();
     await page.getByRole("button", { name: /Complete sale/ }).click();
-    await expect(page.getByText("Choose serial numbers")).toBeVisible();
-    await page.getByRole("button", { name: serialNumbers[0] }).click();
-    await page.getByRole("button", { name: /Confirm/ }).click();
-    await expect(page.getByText("Choose serial numbers")).toBeHidden();
+    await expect(page.getByText("Choose serial numbers")).toHaveCount(0);
   });
 
   test("search dropdown renders decimal-string prices without crashing", async ({ page }) => {
