@@ -25,7 +25,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
 from starlette.responses import JSONResponse
 from pydantic import ValidationError
 import re
-from sqlalchemy import cast, delete, func, or_, select, text, update
+from sqlalchemy import case, cast, delete, func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -55,7 +55,7 @@ from app.slugs import (
     slugify,
 )
 from app.storefront import accent_choices, resolve_accent, store_open_state
-from app.verticals import CAPABILITY_KEYS, capabilities_for, default_capabilities, default_categories, sample_products
+from app.verticals import CAPABILITY_KEYS, VERTICAL_LABELS, capabilities_for, default_capabilities, default_categories, sample_products
 from app.deps import SESSION_EXPIRED_DETAIL, StoreContext, get_current_membership, get_current_session_id, get_current_shopper, get_current_user, get_db, get_optional_shopper, get_store_context, get_store_context_read, require_permission, require_roles, require_roles_or_permission
 from app.permissions import ALL_PERMISSIONS, PERMISSIONS, member_permissions, seed_system_roles
 from app.email import html_to_text, send_email, send_invitation_email, send_new_signin_email, send_password_changed_email, send_password_reset_email, send_store_ready_email, send_verification_email, send_welcome_email, username_for
@@ -380,6 +380,7 @@ from app.schemas import (
     ConditionSupplierRow,
     MarginLineRow,
     MarginReportRow,
+    ReportSalesComparison,
     ReportSummary,
     ReportTransactionRead,
     ReservationReport,
@@ -13113,12 +13114,59 @@ def _report_window(store: Store, from_date: date | None, to_date: date | None) -
     return start_date, end_date, start_at, end_at
 
 
+async def _summary_window_totals(db: AsyncSession, store: Store, start_at: datetime, end_at: datetime, places: int) -> dict:
+    """Lightweight sales totals for a comparison window."""
+
+    def money(value: Decimal) -> Decimal:
+        return round_money(value, places)
+
+    order_rows = (
+        await db.execute(
+            select(Order.subtotal, Order.discount, Order.total).where(
+                Order.store_id == store.id,
+                Order.status == "paid",
+                func.coalesce(Order.paid_at, Order.created_at) >= start_at,
+                func.coalesce(Order.paid_at, Order.created_at) < end_at,
+            )
+        )
+    ).all()
+    gross = sum((row.subtotal for row in order_rows), Decimal("0.00"))
+    discounts = sum((row.discount for row in order_rows), Decimal("0.00"))
+    net = sum((row.total for row in order_rows), Decimal("0.00"))
+    count = len(order_rows)
+    refund_total = Decimal(str(await db.scalar(select(func.coalesce(func.sum(Refund.total), 0)).where(Refund.store_id == store.id, Refund.created_at >= start_at, Refund.created_at < end_at)) or 0))
+    refunded_revenue = Decimal(
+        str(
+            await db.scalar(
+                select(func.coalesce(func.sum(Order.total), 0)).where(
+                    Order.store_id == store.id,
+                    Order.status == "refunded",
+                    func.coalesce(Order.paid_at, Order.created_at) >= start_at,
+                    func.coalesce(Order.paid_at, Order.created_at) < end_at,
+                )
+            )
+            or 0
+        )
+    )
+    net_after_refunds = (net + refunded_revenue - refund_total).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    return {
+        "gross_sales": money(gross),
+        "discounts": money(discounts),
+        "net_sales": money(net),
+        "refunds": money(refund_total),
+        "net_after_refunds": money(net_after_refunds),
+        "transactions": count,
+        "average_order": money(net / count) if count else money(Decimal("0")),
+    }
+
+
 @router.get("/reports/summary", response_model=ReportSummary, tags=["reports"])
 async def report_summary(
     context: StoreContext = Depends(get_store_context_read),
     db: AsyncSession = Depends(get_db),
     from_date: date | None = Query(default=None),
     to_date: date | None = Query(default=None),
+    compare: bool = Query(default=True),
 ) -> ReportSummary:
     start_date, end_date, start_at, end_at = _report_window(context.store, from_date, to_date)
     # Every figure below is money in the store's currency, so a KHR summary is
@@ -13153,9 +13201,17 @@ async def report_summary(
     products: dict[str, dict] = {}
     combos: dict[str, dict] = {}
     items_sold = Decimal("0")
+    # Attribute the order-level discount to each line by its share, exactly as
+    # the margin report does, so "Sales by category" and "Margin by category"
+    # report the same net revenue for a category.
+    discount_share = case(
+        (Order.subtotal > 0, Order.discount * OrderItem.line_total / Order.subtotal),
+        else_=Decimal("0.00"),
+    )
+    net_line_total = OrderItem.line_total - discount_share
     item_totals = (
         await db.execute(
-            select(OrderItem.product_id, func.min(OrderItem.product_name), func.sum(OrderItem.quantity), func.sum(OrderItem.line_total))
+            select(OrderItem.product_id, func.min(OrderItem.product_name), func.sum(OrderItem.quantity), func.sum(net_line_total))
             .join(Order, Order.id == OrderItem.order_id)
             .where(*paid_filter, OrderItem.combo_id.is_(None), OrderItem.combo_name.is_(None))
             .group_by(OrderItem.product_id)
@@ -13174,7 +13230,7 @@ async def report_summary(
     # and category breakdowns are not skewed by bundle sales.
     combo_totals = (
         await db.execute(
-            select(OrderItem.combo_id, OrderItem.combo_name, func.min(OrderItem.product_name), func.sum(OrderItem.quantity), func.sum(OrderItem.line_total))
+            select(OrderItem.combo_id, OrderItem.combo_name, func.min(OrderItem.product_name), func.sum(OrderItem.quantity), func.sum(net_line_total))
             .join(Order, Order.id == OrderItem.order_id)
             .where(*paid_filter, or_(OrderItem.combo_id.isnot(None), OrderItem.combo_name.isnot(None)))
             .group_by(OrderItem.combo_id, OrderItem.combo_name)
@@ -13237,10 +13293,35 @@ async def report_summary(
     )
     warranty_claim_cost = (warranty_claim_cost - Decimal(str(warranty_credit or 0))).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     # Forward-looking run rate from the selected period. Estimates only; the UI
-    # presents these separately from actuals.
+    # hides them until enough distinct days actually have sales (one sale in a
+    # two-day window must not become a confident monthly projection).
     days_in_period = (end_date - start_date).days + 1
+    days_with_sales = len({_local_day(context.store, row.paid_at or row.created_at) for row in order_rows if row.total > 0})
     average_daily_net = (net_after_refunds / days_in_period).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP) if days_in_period > 0 else Decimal("0.00")
     projected_next_30_days = (average_daily_net * 30).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    projection_ready = days_with_sales >= 14
+    projected_low = (projected_next_30_days * Decimal("0.8")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    projected_high = (projected_next_30_days * Decimal("1.2")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    previous_summary = None
+    if compare:
+        window_days = (end_date - start_date).days + 1
+        prev_end = start_date - timedelta(days=1)
+        prev_start = prev_end - timedelta(days=window_days - 1)
+        tz = _store_timezone(context.store)
+        prev_start_at = datetime.combine(prev_start, datetime.min.time(), tzinfo=tz)
+        prev_end_at = datetime.combine(prev_end + timedelta(days=1), datetime.min.time(), tzinfo=tz)
+        prev_totals = await _summary_window_totals(db, context.store, prev_start_at, prev_end_at, places)
+        previous_summary = ReportSalesComparison(
+            from_date=prev_start,
+            to_date=prev_end,
+            gross_sales=prev_totals["gross_sales"],
+            discounts=prev_totals["discounts"],
+            net_sales=prev_totals["net_sales"],
+            refunds=prev_totals["refunds"],
+            net_after_refunds=prev_totals["net_after_refunds"],
+            transactions=prev_totals["transactions"],
+            average_order=prev_totals["average_order"],
+        )
     top_products = sorted(({"name": data["name"], "quantity": float(data["quantity"]), "amount": str(round_money(data["amount"], places))} for data in products.values()), key=lambda row: Decimal(row["amount"]), reverse=True)[:10]
     top_combos = sorted(({"name": data["name"], "quantity": float(data["quantity"]), "amount": str(round_money(data["amount"], places))} for data in combos.values()), key=lambda row: Decimal(row["amount"]), reverse=True)[:10]
     # The table under the report pages 10 rows at a time and the CSV export is an
@@ -13291,6 +13372,7 @@ async def report_summary(
         discounts=round_money(discounts, places),
         transactions=transactions_count,
         refunds=round_money(refund_total, places),
+        refunded_revenue=round_money(refunded_revenue, places),
         average_order=round_money(net / transactions_count, places) if transactions_count else round_money(Decimal("0"), places),
         items_sold=items_sold,
         refunds_count=int(refund_count),
@@ -13300,8 +13382,13 @@ async def report_summary(
         warranty_claim_count=int(warranty_claim_count),
         warranty_claim_cost=round_money(warranty_claim_cost, places),
         days_in_period=days_in_period,
+        days_with_sales=days_with_sales,
         average_daily_net=round_money(average_daily_net, places),
         projected_next_30_days=round_money(projected_next_30_days, places),
+        projected_next_30_days_low=round_money(projected_low, places),
+        projected_next_30_days_high=round_money(projected_high, places),
+        projection_ready=projection_ready,
+        previous=previous_summary,
         top_products=top_products,
         top_combos=top_combos,
         daily_sales=[{"date": key, "amount": round_money(amount, places)} for key, amount in sorted(daily.items())],
@@ -13637,8 +13724,9 @@ async def report_custom(
         window_days = (end_date - start_date).days + 1
         prev_end = start_date - timedelta(days=1)
         prev_start = prev_end - timedelta(days=window_days - 1)
-        prev_start_at = datetime.combine(prev_start, datetime.min.time(), tzinfo=timezone.utc)
-        prev_end_at = datetime.combine(prev_end + timedelta(days=1), datetime.min.time(), tzinfo=timezone.utc)
+        store_tz = _store_timezone(context.store)
+        prev_start_at = datetime.combine(prev_start, datetime.min.time(), tzinfo=store_tz)
+        prev_end_at = datetime.combine(prev_end + timedelta(days=1), datetime.min.time(), tzinfo=store_tz)
         prev_rows, prev_totals_raw = await run_window(prev_start_at, prev_end_at)
         prev_rows.sort(key=lambda r: float(getattr(r, sort_field)), reverse=(sort_dir != "asc"))
         if top_n:
@@ -13652,7 +13740,62 @@ async def report_custom(
         "order_types": sorted(filters["order_types"]),
         "sources": sorted(filters["sources"]),
     }
-    return CustomReportResponse(from_date=start_date, to_date=end_date, currency_code=context.store.currency_code, metrics=requested_metrics, group_by=requested_dims, sort_by=sort_metric, sort_dir=sort_dir, top_n=top_n, filters=filters_out, rows=rows, totals=totals_out, previous_from_date=prev_start, previous_to_date=prev_end, previous_rows=prev_rows, previous_totals=prev_totals)
+    # Real values that exist in this store, so the builder can render dropdowns
+    # instead of asking the owner to type internal values like "dine_in".
+    category_options = (
+        await db.execute(
+            select(Category.id, Category.name)
+            .where(Category.company_id == context.membership.company_id, Category.is_active.is_(True))
+            .order_by(Category.name)
+        )
+    ).all()
+    product_options = (
+        await db.execute(
+            select(Product.id, Product.name, Product.sku)
+            .where(Product.company_id == context.membership.company_id, Product.is_active.is_(True))
+            .order_by(Product.name)
+        )
+    ).all()
+    method_options = sorted(
+        {
+            method
+            for method in (
+                await db.execute(
+                    select(OrderTender.method)
+                    .join(Order, Order.id == OrderTender.order_id)
+                    .where(Order.store_id == context.store.id)
+                    .distinct()
+                )
+            ).scalars().all()
+            if method
+        }
+    )
+    order_type_options = sorted(
+        {
+            value
+            for value in (
+                await db.execute(select(Order.order_type).where(Order.store_id == context.store.id).distinct())
+            ).scalars().all()
+            if value
+        }
+    )
+    source_options = sorted(
+        {
+            value
+            for value in (
+                await db.execute(select(Order.source).where(Order.store_id == context.store.id).distinct())
+            ).scalars().all()
+            if value
+        }
+    )
+    filter_options = {
+        "categories": [{"value": str(row.id), "label": row.name} for row in category_options],
+        "products": [{"value": str(row.id), "label": f"{row.name} ({row.sku})"} for row in product_options],
+        "payment_methods": [{"value": method, "label": method.replace("_", " ").title()} for method in method_options],
+        "order_types": [{"value": value, "label": value.replace("_", " ").title()} for value in order_type_options],
+        "sources": [{"value": value, "label": value.replace("_", " ").title()} for value in source_options],
+    }
+    return CustomReportResponse(from_date=start_date, to_date=end_date, currency_code=context.store.currency_code, metrics=requested_metrics, group_by=requested_dims, sort_by=sort_metric, sort_dir=sort_dir, top_n=top_n, filters=filters_out, rows=rows, totals=totals_out, previous_from_date=prev_start, previous_to_date=prev_end, previous_rows=prev_rows, previous_totals=prev_totals, filter_options=filter_options)
 
 
 @router.post("/reports/custom/ai", response_model=CustomReportAIResponse, tags=["reports"])
@@ -13665,11 +13808,15 @@ async def report_custom_ai(
     """Turn a natural-language request into a custom-report configuration."""
     await require_plan_feature(db, context.membership.company_id, "advanced_reports")
     today = date.today().isoformat()
+    company_vertical = await db.scalar(select(Company.vertical).where(Company.id == context.membership.company_id)) or "general"
+    vertical_label = VERTICAL_LABELS.get(company_vertical, "Business")
     system = (
         "You are a reporting assistant for a point-of-sale system. Convert the user's request into a JSON report configuration. "
+        f"This store's business type is {vertical_label}; use product and category examples that fit this kind of shop. "
         "Available metrics: revenue, cost, margin, margin_percent, quantity, transactions, items_sold, avg_unit_price. "
         "Available group_by dimensions: product, category, variant, day, payment_method, order_type, source. "
         "Available filters (use only when mentioned): category, product, payment_method, order_type, source. "
+        "Use values the owner would recognise, such as product or category names from their own catalogue, rather than internal codes. "
         "sort_by must be one of the metrics, sort_dir is 'asc' or 'desc'. "
         "Return ONLY a JSON object with keys: metrics (array), group_by (array), filters (object mapping filter name to comma-joined values or omit), "
         "sort_by (string|null), sort_dir (string), top_n (number|null), from_date (string|null), to_date (string|null), explanation (string). "
@@ -13806,6 +13953,7 @@ async def report_condition(
     on_hand: dict[str | None, dict] = {}
     supplier_stats: dict[UUID | None, dict] = {}
     battery_counts = {"unknown": 0, "below_80": 0, "80_to_89": 0, "90_to_100": 0}
+    needs_grading_count = 0
     for serial in serials:
         stats = supplier_stats.setdefault(serial.supplier_id, {"units": 0, "in_stock": 0, "sold": 0, "returned": 0, "defective": 0})
         stats["units"] += 1
@@ -13813,6 +13961,8 @@ async def report_condition(
             stats[serial.status] += 1
         if serial.status != "in_stock":
             continue
+        if not (serial.condition_grade or "").strip():
+            needs_grading_count += 1
         row = on_hand.setdefault(serial.condition_grade, {"units": 0, "battery_total": 0, "battery_count": 0})
         row["units"] += 1
         if serial.battery_health is None:
@@ -13834,9 +13984,15 @@ async def report_condition(
     supplier_rows = [ConditionSupplierRow(supplier_id=supplier_id, supplier_name=supplier_names.get(supplier_id) if supplier_id else None, **stats) for supplier_id, stats in supplier_stats.items()]
     supplier_rows.sort(key=lambda row: row.units, reverse=True)
 
-    total_revenue = sum((row.revenue for row in by_grade), Decimal("0"))
-    total_cost = sum((row.cost for row in by_grade), Decimal("0"))
+    graded_rows = [row for row in by_grade if (row.condition_grade or "").strip()]
+    unassessed_rows = [row for row in by_grade if not (row.condition_grade or "").strip()]
+    total_revenue = sum((row.revenue for row in graded_rows), Decimal("0"))
+    total_cost = sum((row.cost for row in graded_rows), Decimal("0"))
     total_margin = total_revenue - total_cost
+    unassessed_revenue = sum((row.revenue for row in unassessed_rows), Decimal("0"))
+    unassessed_cost = sum((row.cost for row in unassessed_rows), Decimal("0"))
+    unassessed_margin = unassessed_revenue - unassessed_cost
+    unassessed_quantity = sum((row.quantity for row in unassessed_rows), 0.0)
     return ConditionReport(
         from_date=start_date,
         to_date=end_date,
@@ -13845,6 +14001,11 @@ async def report_condition(
         cost=total_cost.quantize(Decimal("0.01")),
         margin=total_margin.quantize(Decimal("0.01")),
         margin_percent=grade_margin_percent(total_margin, total_revenue),
+        unassessed_revenue=unassessed_revenue.quantize(Decimal("0.01")),
+        unassessed_cost=unassessed_cost.quantize(Decimal("0.01")),
+        unassessed_margin=unassessed_margin.quantize(Decimal("0.01")),
+        unassessed_quantity=unassessed_quantity,
+        needs_grading_count=needs_grading_count,
         by_grade=by_grade,
         on_hand_by_grade=on_hand_rows,
         battery=[
@@ -17331,6 +17492,9 @@ async def report_profit_loss(
         currency_code=context.store.currency_code,
         gross_sales=money(figures.gross_sales),
         refunds=money(figures.refunds),
+        gross_before_discounts=money(figures.gross_before_discounts),
+        discounts=money(figures.discounts),
+        tax=money(figures.tax),
         net_revenue=money(figures.net_revenue),
         cost_of_goods=money(figures.cost_of_goods),
         gross_profit=money(gross_profit),
@@ -17410,10 +17574,28 @@ async def _cash_flow_figures(db: AsyncSession, store: Store, start_at: datetime,
             )
         ).all()
     ]
+    # Paid supplier bills already land in the expense ledger as a cash expense.
+    # Surface that slice so "cash out" does not look like it ignores suppliers.
+    supplier_bill_expenses = [
+        (created_at, Decimal(str(amount or 0)))
+        for created_at, amount in (
+            await db.execute(
+                select(Expense.created_at, Expense.amount).where(
+                    Expense.store_id == store.id,
+                    Expense.status == "posted",
+                    Expense.payment_method == "cash",
+                    Expense.created_at >= start_at,
+                    Expense.created_at < end_at,
+                    Expense.id.in_(select(SupplierBill.expense_id).where(SupplierBill.expense_id.is_not(None))),
+                )
+            )
+        ).all()
+    ]
     cash_sales = sum((amount for _at, amount in sales), Decimal("0.00"))
     cash_refunds = sum((amount for _at, amount in refunds), Decimal("0.00"))
     cash_expenses = sum((amount for _at, amount in expenses), Decimal("0.00"))
     cash_buybacks = sum((amount for _at, amount in buybacks), Decimal("0.00"))
+    cash_supplier_bills = sum((amount for _at, amount in supplier_bill_expenses), Decimal("0.00"))
     return {
         "sales": sales,
         "refunds": refunds,
@@ -17423,6 +17605,7 @@ async def _cash_flow_figures(db: AsyncSession, store: Store, start_at: datetime,
         "cash_refunds": cash_refunds,
         "cash_expenses": cash_expenses,
         "cash_buybacks": cash_buybacks,
+        "cash_supplier_bills": cash_supplier_bills,
         "cash_in": cash_sales,
         "cash_out": cash_refunds + cash_expenses + cash_buybacks,
     }
@@ -17484,6 +17667,7 @@ async def report_cash_flow(
             cash_refunds=money(previous_figures["cash_refunds"]),
             cash_expenses=money(previous_figures["cash_expenses"]),
             cash_buybacks=money(previous_figures["cash_buybacks"]),
+            cash_supplier_bills=money(previous_figures["cash_supplier_bills"]),
             cash_in=money(previous_figures["cash_in"]),
             cash_out=money(previous_figures["cash_out"]),
             net_cash=money(previous_figures["cash_in"] - previous_figures["cash_out"]),
@@ -17497,6 +17681,7 @@ async def report_cash_flow(
         cash_refunds=money(figures["cash_refunds"]),
         cash_expenses=money(figures["cash_expenses"]),
         cash_buybacks=money(figures["cash_buybacks"]),
+        cash_supplier_bills=money(figures["cash_supplier_bills"]),
         cash_in=money(figures["cash_in"]),
         cash_out=money(figures["cash_out"]),
         net_cash=money(figures["cash_in"] - figures["cash_out"]),
@@ -17534,9 +17719,11 @@ async def report_profit_loss_csv(
     row("Currency", report.currency_code)
     row()
     row("Statement")
-    row("Gross sales", report.gross_sales)
+    row("Gross sales", report.gross_before_discounts if report.gross_before_discounts else report.gross_sales)
+    row("Discounts", report.discounts)
+    row("Tax", report.tax)
     row("Refunds", report.refunds)
-    row("Revenue (net of refunds)", report.net_revenue)
+    row("Revenue (net of discounts and refunds)", report.net_revenue)
     row("Cost of goods sold", report.cost_of_goods)
     row("Gross profit", report.gross_profit)
     row("Gross margin %", f"{report.gross_margin_percent:.2f}")

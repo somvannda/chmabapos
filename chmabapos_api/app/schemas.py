@@ -1270,6 +1270,9 @@ class CustomReportResponse(APIModel):
     previous_to_date: date | None = None
     previous_rows: list[CustomReportRow] = Field(default_factory=list)
     previous_totals: dict[str, Decimal] = Field(default_factory=dict)
+    # Choices that exist in this store, so the builder can offer dropdowns
+    # instead of asking the owner to type internal values such as "dine_in".
+    filter_options: dict[str, list[dict[str, str]]] = Field(default_factory=dict)
 
 
 class CustomReportAIRequest(APIModel):
@@ -1337,10 +1340,17 @@ class ConditionReport(APIModel):
     from_date: date
     to_date: date
     currency_code: str
+    # Graded (assessed) sales only. Unassessed lines are reported separately so
+    # a stock item that still needs grading is never counted as graded revenue.
     revenue: Decimal
     cost: Decimal
     margin: Decimal
     margin_percent: float
+    unassessed_revenue: Decimal = Decimal("0.00")
+    unassessed_cost: Decimal = Decimal("0.00")
+    unassessed_margin: Decimal = Decimal("0.00")
+    unassessed_quantity: float = 0
+    needs_grading_count: int = 0
     by_grade: list[ConditionGradeMarginRow] = Field(default_factory=list)
     on_hand_by_grade: list[ConditionOnHandRow] = Field(default_factory=list)
     battery: list[ConditionBatteryBucket] = Field(default_factory=list)
@@ -3253,6 +3263,19 @@ class ReportTransactionRead(APIModel):
     created_at: datetime
 
 
+class ReportSalesComparison(APIModel):
+    from_date: date
+    to_date: date
+    gross_sales: Decimal
+    discounts: Decimal
+    net_sales: Decimal
+    refunds: Decimal
+    net_after_refunds: Decimal
+    transactions: int
+    average_order: Decimal
+    items_sold: float = 0
+
+
 class ReportSummary(APIModel):
     from_date: date
     to_date: date
@@ -3262,6 +3285,7 @@ class ReportSummary(APIModel):
     discounts: Decimal
     transactions: int
     refunds: Decimal
+    refunded_revenue: Decimal = Decimal("0.00")
     average_order: Decimal
     items_sold: float = 0
     refunds_count: int = 0
@@ -3273,10 +3297,16 @@ class ReportSummary(APIModel):
     warranty_claim_count: int = 0
     warranty_claim_cost: Decimal = Decimal("0.00")
     # Forward-looking run rate derived from the selected period. These are
-    # estimates, not actuals, and are surfaced separately in the UI.
+    # estimates, not actuals, and are surfaced separately in the UI only once
+    # enough days of sales exist to make a range meaningful.
     days_in_period: int = 1
+    days_with_sales: int = 0
     average_daily_net: Decimal = Decimal("0.00")
     projected_next_30_days: Decimal = Decimal("0.00")
+    projected_next_30_days_low: Decimal = Decimal("0.00")
+    projected_next_30_days_high: Decimal = Decimal("0.00")
+    projection_ready: bool = False
+    previous: ReportSalesComparison | None = None
     top_products: list[dict[str, Any]] = Field(default_factory=list)
     top_combos: list[dict[str, Any]] = Field(default_factory=list)
     daily_sales: list[dict[str, Any]] = Field(default_factory=list)
@@ -6245,6 +6275,11 @@ class ProfitLossReport(APIModel):
     currency_code: str
     gross_sales: Decimal
     refunds: Decimal
+    # The exact sales bridge: gross_before_discounts - discounts + tax - refunds
+    # = net_revenue. gross_sales stays the post-discount paid-order total.
+    gross_before_discounts: Decimal = Decimal("0.00")
+    discounts: Decimal = Decimal("0.00")
+    tax: Decimal = Decimal("0.00")
     net_revenue: Decimal
     cost_of_goods: Decimal
     gross_profit: Decimal
@@ -6315,6 +6350,9 @@ class CashFlowComparison(APIModel):
     cash_refunds: Decimal
     cash_expenses: Decimal
     cash_buybacks: Decimal
+    # Paid supplier bills that are already inside cash_expenses; surfaced so the
+    # owner can see where supplier payments appear without double counting.
+    cash_supplier_bills: Decimal = Decimal("0.00")
     cash_in: Decimal
     cash_out: Decimal
     net_cash: Decimal
@@ -6328,6 +6366,7 @@ class CashFlowReport(APIModel):
     cash_refunds: Decimal
     cash_expenses: Decimal
     cash_buybacks: Decimal
+    cash_supplier_bills: Decimal = Decimal("0.00")
     cash_in: Decimal
     cash_out: Decimal
     net_cash: Decimal

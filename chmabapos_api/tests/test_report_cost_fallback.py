@@ -60,7 +60,8 @@ async def test_reports_use_serial_cost_when_a_sale_has_no_frozen_cost() -> None:
             assert Decimal(str(pnl["cost_of_goods"])) == Decimal("750.00")
 
             condition = (await client.get("/api/v1/reports/condition", headers=store_headers)).json()
-            assert Decimal(str(condition["cost"])) == Decimal("750.00")
+            # The laptop was never graded, so its cost lands in unassessed stock.
+            assert Decimal(str(condition["unassessed_cost"])) == Decimal("750.00")
 
             custom = (
                 await client.get(

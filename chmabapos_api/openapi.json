@@ -13443,6 +13443,16 @@
             }
           },
           {
+            "name": "compare",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true,
+              "title": "Compare"
+            }
+          },
+          {
             "name": "X-Store-ID",
             "in": "header",
             "required": false,
@@ -37213,6 +37223,12 @@
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Cash Buybacks"
           },
+          "cash_supplier_bills": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Cash Supplier Bills",
+            "default": "0.00"
+          },
           "cash_in": {
             "type": "string",
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
@@ -37309,6 +37325,12 @@
             "type": "string",
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Cash Buybacks"
+          },
+          "cash_supplier_bills": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Cash Supplier Bills",
+            "default": "0.00"
           },
           "cash_in": {
             "type": "string",
@@ -38960,6 +38982,34 @@
           "margin_percent": {
             "type": "number",
             "title": "Margin Percent"
+          },
+          "unassessed_revenue": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Unassessed Revenue",
+            "default": "0.00"
+          },
+          "unassessed_cost": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Unassessed Cost",
+            "default": "0.00"
+          },
+          "unassessed_margin": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Unassessed Margin",
+            "default": "0.00"
+          },
+          "unassessed_quantity": {
+            "type": "number",
+            "title": "Unassessed Quantity",
+            "default": 0
+          },
+          "needs_grading_count": {
+            "type": "integer",
+            "title": "Needs Grading Count",
+            "default": 0
           },
           "by_grade": {
             "items": {
@@ -41038,6 +41088,19 @@
             },
             "type": "object",
             "title": "Previous Totals"
+          },
+          "filter_options": {
+            "additionalProperties": {
+              "items": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "type": "object",
+            "title": "Filter Options"
           }
         },
         "type": "object",
@@ -52956,6 +53019,24 @@
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Refunds"
           },
+          "gross_before_discounts": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Gross Before Discounts",
+            "default": "0.00"
+          },
+          "discounts": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Discounts",
+            "default": "0.00"
+          },
+          "tax": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Tax",
+            "default": "0.00"
+          },
           "net_revenue": {
             "type": "string",
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
@@ -55509,6 +55590,72 @@
         "title": "RepairStatusRead",
         "description": "What a customer may see about their own repair, keyed by the job token."
       },
+      "ReportSalesComparison": {
+        "properties": {
+          "from_date": {
+            "type": "string",
+            "format": "date",
+            "title": "From Date"
+          },
+          "to_date": {
+            "type": "string",
+            "format": "date",
+            "title": "To Date"
+          },
+          "gross_sales": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Gross Sales"
+          },
+          "discounts": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Discounts"
+          },
+          "net_sales": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Net Sales"
+          },
+          "refunds": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Refunds"
+          },
+          "net_after_refunds": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Net After Refunds"
+          },
+          "transactions": {
+            "type": "integer",
+            "title": "Transactions"
+          },
+          "average_order": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Average Order"
+          },
+          "items_sold": {
+            "type": "number",
+            "title": "Items Sold",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "from_date",
+          "to_date",
+          "gross_sales",
+          "discounts",
+          "net_sales",
+          "refunds",
+          "net_after_refunds",
+          "transactions",
+          "average_order"
+        ],
+        "title": "ReportSalesComparison"
+      },
       "ReportSummary": {
         "properties": {
           "from_date": {
@@ -55549,6 +55696,12 @@
             "type": "string",
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Refunds"
+          },
+          "refunded_revenue": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Refunded Revenue",
+            "default": "0.00"
           },
           "average_order": {
             "type": "string",
@@ -55598,6 +55751,11 @@
             "title": "Days In Period",
             "default": 1
           },
+          "days_with_sales": {
+            "type": "integer",
+            "title": "Days With Sales",
+            "default": 0
+          },
           "average_daily_net": {
             "type": "string",
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
@@ -55609,6 +55767,33 @@
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Projected Next 30 Days",
             "default": "0.00"
+          },
+          "projected_next_30_days_low": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Projected Next 30 Days Low",
+            "default": "0.00"
+          },
+          "projected_next_30_days_high": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Projected Next 30 Days High",
+            "default": "0.00"
+          },
+          "projection_ready": {
+            "type": "boolean",
+            "title": "Projection Ready",
+            "default": false
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportSalesComparison"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "top_products": {
             "items": {

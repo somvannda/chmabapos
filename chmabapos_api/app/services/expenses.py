@@ -172,6 +172,12 @@ class PeriodFigures:
     sales: list[SaleRow]
     refund_events: list[RefundEvent]
     refunded_orders: list[RefundEvent]
+    # Subtotal, discount and tax before discounts for every order dated in the
+    # window (paid orders plus fully refunded ones). They make the revenue
+    # bridge exact: gross - discounts + tax - refunds = net revenue.
+    gross_before_discounts: Decimal = Decimal("0.00")
+    discounts: Decimal = Decimal("0.00")
+    tax: Decimal = Decimal("0.00")
 
     @property
     def net_revenue(self) -> Decimal:
@@ -203,6 +209,9 @@ async def period_figures(db: AsyncSession, store, start_at: datetime, end_at: da
     sales: list[SaleRow] = []
     gross_sales = Decimal("0.00")
     cost_of_goods = Decimal("0.00")
+    gross_before_discounts = Decimal("0.00")
+    discounts = Decimal("0.00")
+    tax_total = Decimal("0.00")
     for order in orders:
         cost = Decimal("0.00")
         for item in order.items:
@@ -210,11 +219,22 @@ async def period_figures(db: AsyncSession, store, start_at: datetime, end_at: da
         at = order.paid_at or order.created_at
         sales.append(SaleRow(at=at, revenue=order.total, cost=cost, currency_code=order.currency_code, base_rate=order.company_base_rate))
         gross_sales += order.total
+        gross_before_discounts += order.subtotal or Decimal("0.00")
+        discounts += order.discount or Decimal("0.00")
+        tax_total += order.tax or Decimal("0.00")
         cost_of_goods += cost
 
     refunded_rows = (
         await db.execute(
-            select(func.coalesce(Order.paid_at, Order.created_at), Order.total, Order.currency_code, Order.company_base_rate).where(
+            select(
+                func.coalesce(Order.paid_at, Order.created_at),
+                Order.total,
+                Order.currency_code,
+                Order.company_base_rate,
+                Order.subtotal,
+                Order.discount,
+                Order.tax,
+            ).where(
                 Order.store_id == store.id,
                 Order.status == "refunded",
                 func.coalesce(Order.paid_at, Order.created_at) >= start_at,
@@ -223,6 +243,11 @@ async def period_figures(db: AsyncSession, store, start_at: datetime, end_at: da
         )
     ).all()
     refunded_orders = [RefundEvent(at=row[0], amount=row[1], currency_code=row[2], base_rate=row[3]) for row in refunded_rows]
+    refunded_revenue = sum((row[1] for row in refunded_rows), Decimal("0.00"))
+    for row in refunded_rows:
+        gross_before_discounts += row[4] or Decimal("0.00")
+        discounts += row[5] or Decimal("0.00")
+        tax_total += row[6] or Decimal("0.00")
 
     refund_rows = (
         await db.execute(
@@ -237,12 +262,15 @@ async def period_figures(db: AsyncSession, store, start_at: datetime, end_at: da
 
     return PeriodFigures(
         gross_sales=gross_sales,
-        refunded_revenue=sum((row.amount for row in refunded_orders), Decimal("0.00")),
+        refunded_revenue=refunded_revenue,
         refunds=sum((row.amount for row in refund_events), Decimal("0.00")),
         cost_of_goods=cost_of_goods,
         sales=sales,
         refund_events=refund_events,
         refunded_orders=refunded_orders,
+        gross_before_discounts=gross_before_discounts,
+        discounts=discounts,
+        tax=tax_total,
     )
 
 
