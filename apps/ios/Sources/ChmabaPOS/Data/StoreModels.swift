@@ -15,6 +15,9 @@ struct InventoryItem: Codable, Sendable, Identifiable {
     /// Null when the product has no cost recorded. The UI must NOT treat a missing
     /// cost as zero when valuing stock -- the Android client only counts priced rows.
     let costPrice: APIDecimal?
+    /// Exact value of the units on hand, valued from received serial/PO/batch costs
+    /// with the catalog cost as fallback. Null when a unit has no cost basis.
+    let stockCost: APIDecimal?
     let onHand: Double
     let reorderPoint: Int
     let status: Status
@@ -35,16 +38,21 @@ struct InventoryItem: Codable, Sendable, Identifiable {
         variants.isEmpty ? onHand : variants.reduce(0) { $0 + $1.onHand }
     }
 
-    /// Value of this line, or nil when a unit on hand has no cost basis. A variant
-    /// is valued at its own cost, falling back to the product's -- the same rule
-    /// the web overview uses.
+    /// Value of this line, or nil when a unit on hand has no cost basis. The API
+    /// returns the exact received-cost total in `stockCost` first; older payloads
+    /// fall back to `on_hand × cost_price`.
     var stockValue: Decimal? {
         if variants.isEmpty {
+            if let total = stockCost { return total.value }
             guard let cost = costPrice else { return onHand > 0 ? nil : Decimal.zero }
             return cost.value * Decimal(onHand)
         }
         var total: Decimal = 0
         for variant in variants where variant.onHand > 0 {
+            if let variantTotal = variant.stockCost {
+                total += variantTotal.value
+                continue
+            }
             guard let cost = variant.costPrice ?? costPrice else { return nil }
             total += cost.value * Decimal(variant.onHand)
         }
@@ -74,6 +82,8 @@ struct InventoryVariant: Codable, Sendable {
     let sku: String?
     /// Null falls back to the product's cost.
     let costPrice: APIDecimal?
+    /// Exact value of this variant's units on hand, when a cost basis exists.
+    let stockCost: APIDecimal?
     let onHand: Double
     let reorderPoint: Int
     let status: InventoryItem.Status?
