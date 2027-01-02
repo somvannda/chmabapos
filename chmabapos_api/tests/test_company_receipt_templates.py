@@ -36,6 +36,8 @@ async def test_shared_receipt_templates_round_trip_across_stores() -> None:
         assert workspace["company"]["receipt_default_template"] == ""
         assert workspace["company"]["buyback_receipt_active_template"] == ""
         assert workspace["company"]["buyback_receipt_default_template"] == ""
+        assert workspace["company"]["receipt_preferences"] == {}
+        assert workspace["company"]["buyback_receipt_preferences"] == {}
 
         paid = await client.post(f"/api/v1/mock/chamabapay/{workspace['billing_payment']['external_id']}/complete")
         assert paid.status_code == 204
@@ -45,6 +47,27 @@ async def test_shared_receipt_templates_round_trip_across_stores() -> None:
 
         sales_layout = [{"id": "logo", "type": "logo", "enabled": True, "align": "center", "span": "3"}]
         buyback_layout = [{"id": "device", "type": "device", "enabled": True, "align": "left", "span": "3"}]
+        sales_prefs = {
+            "receipt_prefix": "AIS",
+            "receipt_size": "a5",
+            "receipt_template": "professional",
+            "receipt_logo": "data:image/png;base64,abc",
+            "receipt_language": "both",
+            "receipt_labels": {"en": {"receipt_heading": "INVOICE"}, "km": {}},
+            "receipt_note": "Shared note",
+            "receipt_show_sku": False,
+            "tax_label": "VAT",
+            "tax_inclusive": False,
+            "charge_tax": True,
+        }
+        buyback_prefs = {
+            "buyback_receipt_prefix": "BB",
+            "buyback_receipt_size": "a5",
+            "buyback_receipt_template": "professional",
+            "buyback_receipt_logo": "",
+            "buyback_receipt_declaration": "Shared declaration",
+            "buyback_receipt_note": "Shared buyback note",
+        }
         updated = await client.patch(
             "/api/v1/company",
             headers=headers,
@@ -52,9 +75,11 @@ async def test_shared_receipt_templates_round_trip_across_stores() -> None:
                 "receipt_templates": {"Compact": sales_layout},
                 "receipt_active_template": "Compact",
                 "receipt_default_template": "Compact",
+                "receipt_preferences": sales_prefs,
                 "buyback_receipt_templates": {"Trade-in": buyback_layout},
                 "buyback_receipt_active_template": "Trade-in",
                 "buyback_receipt_default_template": "Trade-in",
+                "buyback_receipt_preferences": buyback_prefs,
             },
         )
         assert updated.status_code == 200, updated.text
@@ -62,20 +87,35 @@ async def test_shared_receipt_templates_round_trip_across_stores() -> None:
         assert body["receipt_templates"] == {"Compact": sales_layout}
         assert body["receipt_active_template"] == "Compact"
         assert body["receipt_default_template"] == "Compact"
+        assert body["receipt_preferences"] == sales_prefs
         assert body["buyback_receipt_templates"] == {"Trade-in": buyback_layout}
         assert body["buyback_receipt_active_template"] == "Trade-in"
         assert body["buyback_receipt_default_template"] == "Trade-in"
+        assert body["buyback_receipt_preferences"] == buyback_prefs
 
         for store_id in (store_one, store_two):
             current = await client.get("/api/v1/workspaces/current", headers={**headers, "X-Store-ID": store_id})
             assert current.status_code == 200
-            company = current.json()["company"]
+            current_body = current.json()
+            company = current_body["company"]
             assert company["receipt_templates"] == {"Compact": sales_layout}
             assert company["receipt_active_template"] == "Compact"
             assert company["receipt_default_template"] == "Compact"
+            assert company["receipt_preferences"] == sales_prefs
             assert company["buyback_receipt_templates"] == {"Trade-in": buyback_layout}
             assert company["buyback_receipt_active_template"] == "Trade-in"
             assert company["buyback_receipt_default_template"] == "Trade-in"
+            assert company["buyback_receipt_preferences"] == buyback_prefs
+            store_prefs = current_body["store"]["preferences"]
+            for key, value in {**sales_prefs, **buyback_prefs}.items():
+                assert store_prefs[key] == value
+
+        # A store created after the design was saved inherits the shared fields
+        # that backend order numbering/tax calculation read from store preferences.
+        third = await client.post("/api/v1/stores", headers=headers, json={"name": "Branch Three", "currency_code": "USD", "timezone": "Asia/Phnom_Penh"})
+        assert third.status_code == 201, third.text
+        for key, value in {**sales_prefs, **buyback_prefs}.items():
+            assert third.json()["preferences"][key] == value
 
         # An empty map clears the shared templates back to the built-in fallback.
         cleared = await client.patch(

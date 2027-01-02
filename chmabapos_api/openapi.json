@@ -38507,6 +38507,11 @@
             "title": "Receipt Default Template",
             "default": ""
           },
+          "receipt_preferences": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Receipt Preferences"
+          },
           "buyback_receipt_templates": {
             "additionalProperties": {
               "items": {
@@ -38527,6 +38532,11 @@
             "type": "string",
             "title": "Buyback Receipt Default Template",
             "default": ""
+          },
+          "buyback_receipt_preferences": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Buyback Receipt Preferences"
           },
           "created_at": {
             "type": "string",
@@ -38752,6 +38762,18 @@
             ],
             "title": "Receipt Default Template"
           },
+          "receipt_preferences": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt Preferences"
+          },
           "buyback_receipt_templates": {
             "anyOf": [
               {
@@ -38791,6 +38813,18 @@
               }
             ],
             "title": "Buyback Receipt Default Template"
+          },
+          "buyback_receipt_preferences": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Buyback Receipt Preferences"
           }
         },
         "type": "object",

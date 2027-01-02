@@ -54,6 +54,66 @@ test("shared receipt templates: the company's active/default choice overrides an
   assert.equal(prefs.buyback_receipt_default_template, "TradeIn");
 });
 
+test("shared receipt templates: company receipt design fields override another store's old look", () => {
+  const workspace = {
+    company: {
+      receipt_templates: { Modern: [{ id: "items", type: "items", enabled: true }] },
+      receipt_active_template: "Modern",
+      receipt_default_template: "Modern",
+      receipt_preferences: {
+        receipt_prefix: "AIS",
+        receipt_size: "a5",
+        receipt_template: "professional",
+        receipt_logo: "data:image/png;base64,abc",
+        receipt_language: "both",
+        receipt_labels: { en: { receipt_heading: "INVOICE" }, km: {} },
+        receipt_note: "Shared note",
+        receipt_show_sku: false,
+        tax_label: "VAT",
+        tax_inclusive: false,
+        charge_tax: true,
+      },
+      buyback_receipt_templates: { TradeIn: buybackLayout },
+      buyback_receipt_active_template: "TradeIn",
+      buyback_receipt_default_template: "TradeIn",
+      buyback_receipt_preferences: {
+        buyback_receipt_prefix: "BB",
+        buyback_receipt_size: "a5",
+        buyback_receipt_template: "professional",
+        buyback_receipt_logo: "data:image/png;base64,abc",
+        buyback_receipt_declaration: "Shared declaration",
+        buyback_receipt_note: "Shared buyback note",
+      },
+    },
+    store: {
+      preferences: {
+        receipt_prefix: "CHM",
+        receipt_size: "thermal",
+        receipt_template: "classic",
+        receipt_logo: "",
+        receipt_language: "en",
+        receipt_note: "Old note",
+        receipt_show_sku: true,
+        buyback_receipt_size: "thermal",
+        loyalty_enabled: true,
+      },
+    },
+  };
+  const prefs = receiptPreferences(workspace);
+  assert.equal(prefs.receipt_prefix, "AIS");
+  assert.equal(prefs.receipt_size, "a5");
+  assert.equal(prefs.receipt_template, "professional");
+  assert.equal(prefs.receipt_logo, "data:image/png;base64,abc");
+  assert.equal(prefs.receipt_language, "both");
+  assert.equal(prefs.receipt_note, "Shared note");
+  assert.equal(prefs.receipt_show_sku, false);
+  assert.equal(prefs.tax_label, "VAT");
+  assert.equal(prefs.buyback_receipt_size, "a5");
+  assert.equal(prefs.buyback_receipt_template, "professional");
+  assert.equal(prefs.buyback_receipt_declaration, "Shared declaration");
+  assert.equal(prefs.loyalty_enabled, true);
+});
+
 test("shared receipt templates: a store's legacy templates are used until the company has shared ones", () => {
   const legacyBuyback = [{ id: "payout", type: "payout", enabled: true }];
   const workspace = {
