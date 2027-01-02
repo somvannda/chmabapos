@@ -496,6 +496,7 @@ private fun InventoryDto.toItem(): InventoryItem {
         // Absent cost stays null rather than collapsing to 0, so the row is
         // excluded from valuation instead of understating it.
         unitCost = costPrice?.toDoubleOrNull(),
+        stockCost = stockCost?.toDoubleOrNull(),
         trackSerials = trackSerials,
         // A variant product's own balance is one number and each variant's is another; both are
         // shown, because either alone misleads.
@@ -508,6 +509,7 @@ private fun InventoryDto.toItem(): InventoryItem {
                 reorderPoint = it.reorderPoint,
                 // A variant is valued at its own cost, falling back to the product's.
                 unitCost = it.costPrice?.toDoubleOrNull(),
+                stockCost = it.stockCost?.toDoubleOrNull(),
             )
         },
     )

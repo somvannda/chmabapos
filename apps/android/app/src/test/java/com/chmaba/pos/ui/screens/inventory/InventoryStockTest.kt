@@ -17,6 +17,7 @@ class InventoryStockTest {
     private fun item(
         units: Int = 0,
         unitCost: Double? = null,
+        stockCost: Double? = null,
         variants: List<StockVariant> = emptyList(),
     ) = InventoryItem(
         productId = "p1",
@@ -27,6 +28,7 @@ class InventoryStockTest {
         color = Color.Unspecified,
         initials = "MB",
         unitCost = unitCost,
+        stockCost = stockCost,
         variants = variants,
     )
 
@@ -57,6 +59,20 @@ class InventoryStockTest {
             variants = listOf(StockVariant("v1", "Only", "MB-A", units = 2, reorderPoint = 1)),
         )
         assertEquals(100.0, variantProduct.stockValue!!, 0.001)
+    }
+
+    @Test
+    fun exactStockCostFromReceivedLayersBeatsCatalogMultiplication() {
+        val simple = item(units = 2, unitCost = 804.85, stockCost = 1500.0)
+        assertEquals(1500.0, simple.stockValue!!, 0.001)
+
+        val variantProduct = item(
+            unitCost = 804.85,
+            variants = listOf(
+                StockVariant("v1", "Space Gray 16/512", "MB-A", units = 2, reorderPoint = 10, unitCost = 804.85, stockCost = 1500.0),
+            ),
+        )
+        assertEquals(1500.0, variantProduct.stockValue!!, 0.001)
     }
 
     @Test
