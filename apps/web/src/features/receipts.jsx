@@ -696,7 +696,15 @@ function ReceiptLiveSheet({ workspace, draft }) {
   const minHeight = mmH ? Math.round(mmH * 3.779527559055118) : null;
   const pw = {
     ...workspace,
-    company: { ...(workspace?.company || {}), receipt_templates: {}, buyback_receipt_templates: {} },
+    company: {
+      ...(workspace?.company || {}),
+      receipt_templates: {},
+      receipt_active_template: "",
+      receipt_default_template: "",
+      buyback_receipt_templates: {},
+      buyback_receipt_active_template: "",
+      buyback_receipt_default_template: "",
+    },
     store: { ...(workspace?.store || {}), preferences: prefs },
   };
   const order = buildReceiptDemo(workspace, prefs);
@@ -933,8 +941,16 @@ function ReceiptsPane({ workspace, onUpdateStore, onUpdateCompany, notify, loadi
       };
     if (onUpdateCompany) {
       const companyPatch = isBuybackTab
-        ? { buyback_receipt_templates: nextTemplates }
-        : { receipt_templates: nextTemplates };
+        ? {
+          buyback_receipt_templates: nextTemplates,
+          buyback_receipt_active_template: active,
+          buyback_receipt_default_template: def,
+        }
+        : {
+          receipt_templates: nextTemplates,
+          receipt_active_template: active,
+          receipt_default_template: def,
+        };
       const company = await onUpdateCompany(companyPatch, { silent: true, refresh: false });
       if (!company) return null;
     } else if (isBuybackTab) {
@@ -1056,7 +1072,7 @@ function ReceiptsPane({ workspace, onUpdateStore, onUpdateCompany, notify, loadi
         <div>
           <h3 className="text-sm font-extrabold">Receipts</h3>
           <p className="mt-1 text-xs leading-5 text-[#92939d]">Configure sales and buyback documents independently.</p>
-          <p className="mt-1 text-[10px] leading-4 text-[#92939d]">Layout templates are shared across all stores in your workspace. Paper size, logo, note, and the active template stay specific to this store.</p>
+          <p className="mt-1 text-[10px] leading-4 text-[#92939d]">Layout templates and the active/default template are shared across all stores in your workspace. Paper size, logo, note, and other receipt fields stay specific to this store.</p>
         </div>
         <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#f0efff] text-[#6957f5]"><Receipt size={17} /></div>
       </div>
@@ -1527,7 +1543,15 @@ function BuybackReceiptLiveSheet({ workspace, draft }) {
   const minHeight = mmH ? Math.round(mmH * 3.779527559055118) : null;
   const previewWorkspace = {
     ...workspace,
-    company: { ...(workspace?.company || {}), receipt_templates: {}, buyback_receipt_templates: {} },
+    company: {
+      ...(workspace?.company || {}),
+      receipt_templates: {},
+      receipt_active_template: "",
+      receipt_default_template: "",
+      buyback_receipt_templates: {},
+      buyback_receipt_active_template: "",
+      buyback_receipt_default_template: "",
+    },
     store: {
       ...(workspace?.store || {}),
       preferences: prefs,

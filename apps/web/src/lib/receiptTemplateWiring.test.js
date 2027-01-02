@@ -30,8 +30,8 @@ test("shared receipt templates: saving a layout writes templates to the company 
   );
   assert.match(
     persist[0],
-    /buyback_receipt_templates: nextTemplates[\s\S]*receipt_templates: nextTemplates/,
-    "sales and buyback layouts must be sent as shared company maps",
+    /buyback_receipt_templates: nextTemplates[\s\S]*buyback_receipt_active_template: active[\s\S]*buyback_receipt_default_template: def[\s\S]*receipt_templates: nextTemplates[\s\S]*receipt_active_template: active[\s\S]*receipt_default_template: def/,
+    "sales and buyback layouts plus their active/default choice must be sent as shared company values",
   );
   assert.doesNotMatch(
     persist[0],
