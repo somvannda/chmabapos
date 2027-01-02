@@ -45,6 +45,19 @@ test("shared receipt templates: saving a layout writes templates to the company 
   );
 });
 
+test("shared receipt templates: live preview drafts override shared company design", () => {
+  assert.match(
+    receipts,
+    /const pw = \{[\s\S]*?receipt_preferences: \{\}[\s\S]*?buyback_receipt_preferences: \{\}/,
+    "sales live preview must clear shared design so the draft wins",
+  );
+  assert.match(
+    receipts,
+    /const previewWorkspace = \{[\s\S]*?receipt_preferences: \{\}[\s\S]*?buyback_receipt_preferences: \{\}/,
+    "buyback live preview must clear shared design so the draft wins",
+  );
+});
+
 test("shared receipt templates: receipt bodies read effective shared templates", () => {
   for (const name of ["ReceiptProfessionalBody", "ReceiptClassicBody", "BuybackReceiptBody"]) {
     const body = receipts.slice(receipts.indexOf(`function ${name}(`));

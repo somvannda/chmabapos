@@ -701,9 +701,11 @@ function ReceiptLiveSheet({ workspace, draft }) {
       receipt_templates: {},
       receipt_active_template: "",
       receipt_default_template: "",
+      receipt_preferences: {},
       buyback_receipt_templates: {},
       buyback_receipt_active_template: "",
       buyback_receipt_default_template: "",
+      buyback_receipt_preferences: {},
     },
     store: { ...(workspace?.store || {}), preferences: prefs },
   };
@@ -1553,9 +1555,11 @@ function BuybackReceiptLiveSheet({ workspace, draft }) {
       receipt_templates: {},
       receipt_active_template: "",
       receipt_default_template: "",
+      receipt_preferences: {},
       buyback_receipt_templates: {},
       buyback_receipt_active_template: "",
       buyback_receipt_default_template: "",
+      buyback_receipt_preferences: {},
     },
     store: {
       ...(workspace?.store || {}),
