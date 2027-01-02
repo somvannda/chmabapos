@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
 import pytest
@@ -218,10 +218,11 @@ async def test_expense_approval_and_recurring_bills() -> None:
             assert refused["status"] == "rejected"
 
             # Recurring: a due bill is cloned once, then the schedule advances.
+            # Keep the end date ahead of today so the due-row check stays valid.
             recurring = await client.post(
                 "/api/v1/expenses",
                 headers=owner_headers,
-                json={"spent_on": "2026-01-15", "amount": "40.00", "category_id": rent, "recurrence": "monthly", "recurrence_end_on": "2026-12-31"},
+                json={"spent_on": "2026-01-15", "amount": "40.00", "category_id": rent, "recurrence": "monthly", "recurrence_end_on": (date.today() + timedelta(days=365)).isoformat()},
             )
             assert recurring.status_code == 201, recurring.text
             assert recurring.json()["next_due_on"] == "2026-02-15"

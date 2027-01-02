@@ -67,8 +67,9 @@ private val LimeSoft = Color(0xFFEFF9E6)
  * A stocked product. Mirrors the web inventory view: on-hand units, the reorder
  * point, and a level derived from the two.
  *
- * [unitCost] is null when the product has no cost recorded. Such a row is still
- * listed and counted, but is excluded from the stock valuation.
+ * [unitCost] is the fallback per-unit cost; [stockCost] is the API's exact cost
+ * total for the units on hand. A row with neither is still listed and counted,
+ * but is excluded from the stock valuation.
  */
 data class InventoryItem(
     val productId: String,
@@ -79,6 +80,8 @@ data class InventoryItem(
     val color: Color,
     val initials: String,
     val unitCost: Double? = null,
+    /** Exact cost of the units this row holds, from the API's received-cost basis. */
+    val stockCost: Double? = null,
     /** InventoryRead.track_serials: the product is tracked unit-by-unit. */
     val trackSerials: Boolean = false,
     /**
@@ -100,18 +103,25 @@ data class InventoryItem(
 
     /**
      * Value of this line at cost, or null when a unit on hand has no cost basis.
-     * A variant is valued at its own cost, falling back to the product's, the same
-     * rule the web overview uses.
+     * The API's exact received-cost total wins; older payloads value the variant
+     * at its own cost, falling back to the product's.
      */
     val stockValue: Double?
         get() {
             if (variants.isEmpty()) {
+                val exact = stockCost
+                if (exact != null) return exact
                 val cost = unitCost ?: return if (units > 0) null else 0.0
                 return units * cost
             }
             var total = 0.0
             for (variant in variants) {
                 if (variant.units <= 0) continue
+                val exact = variant.stockCost
+                if (exact != null) {
+                    total += exact
+                    continue
+                }
                 val cost = variant.unitCost ?: unitCost ?: return null
                 total += variant.units * cost
             }
@@ -128,6 +138,8 @@ data class StockVariant(
     val reorderPoint: Int,
     /** The variant's own cost basis; null falls back to the product's. */
     val unitCost: Double? = null,
+    /** Exact cost value of the variant's units on hand, when known. */
+    val stockCost: Double? = null,
 )
 
 private enum class StockFilter(val label: String) {

@@ -8,7 +8,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, select
+from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -45,6 +45,181 @@ async def weighted_average_cost(db: AsyncSession, store_id: UUID, product_id: UU
     if total_quantity and total_quantity > 0 and total_cost is not None:
         return (Decimal(total_cost) / Decimal(total_quantity)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     return None
+
+
+@dataclass(frozen=True)
+class InventoryCostInputs:
+    """Cost layers needed to value every stocked row in one inventory read.
+
+    Serial units carry their own receipt cost (plus capitalised refurbishment);
+    non-serial stock uses FIFO/FEFO batches when the store picks that method and
+    the batches cover the balance, otherwise the weighted average of costed
+    receipts. Catalog cost is the final fallback for legacy stock with no
+    recorded receipt cost.
+    """
+
+    serial_units: dict[tuple[UUID, UUID | None], Decimal]
+    serial_known_cost: dict[tuple[UUID, UUID | None], Decimal]
+    serial_missing_units: dict[tuple[UUID, UUID | None], Decimal]
+    receipt_average: dict[tuple[UUID, UUID | None], Decimal]
+    batch_quantity: dict[tuple[UUID, UUID | None], Decimal]
+    batch_costed_quantity: dict[tuple[UUID, UUID | None], Decimal]
+    batch_cost: dict[tuple[UUID, UUID | None], Decimal]
+
+    def resolve(
+        self,
+        key: tuple[UUID, UUID | None],
+        *,
+        on_hand: Decimal,
+        catalog_cost: Decimal | None,
+        track_serials: bool,
+        costing_method: str,
+    ) -> tuple[Decimal | None, Decimal | None]:
+        """Return ``(unit_cost, stock_cost)`` for a product or variant row."""
+        quantity = Decimal(str(on_hand or 0))
+        if quantity <= 0:
+            unit = Decimal(catalog_cost).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP) if catalog_cost is not None else None
+            return unit, Decimal("0.00")
+
+        if track_serials:
+            known_cost = self.serial_known_cost.get(key, Decimal("0"))
+            counted = self.serial_units.get(key, Decimal("0"))
+            missing = self.serial_missing_units.get(key, Decimal("0")) + max(quantity - counted, Decimal("0"))
+            if missing > 0:
+                if catalog_cost is None:
+                    return None, None
+                known_cost += Decimal(catalog_cost) * missing
+            total = known_cost.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            unit = (total / quantity).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            return unit, total
+
+        if costing_method in ("fifo", "fefo"):
+            batch_qty = self.batch_quantity.get(key, Decimal("0"))
+            costed_qty = self.batch_costed_quantity.get(key, Decimal("0"))
+            if batch_qty == quantity and costed_qty == quantity:
+                total = self.batch_cost.get(key, Decimal("0")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                unit = (total / quantity).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                return unit, total
+
+        average = self.receipt_average.get(key)
+        if average is not None:
+            total = (average * quantity).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        elif catalog_cost is not None:
+            total = (Decimal(catalog_cost) * quantity).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        else:
+            return None, None
+        unit = (total / quantity).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        return unit, total
+
+
+async def load_inventory_cost_inputs(
+    db: AsyncSession,
+    *,
+    company_id: UUID,
+    store_id: UUID,
+    product_ids: Sequence[UUID] | None,
+    costing_method: str = "wac",
+) -> InventoryCostInputs:
+    """Load receipt, serial and batch cost layers for inventory valuation.
+
+    ``product_ids`` scopes the three grouped queries to the inventory page so a
+    large catalogue does not read every serial/movement row; pass ``None`` only
+    when the caller already limited the company's rows another way.
+    """
+    if product_ids is not None and len(product_ids) == 0:
+        return InventoryCostInputs({}, {}, {}, {}, {}, {}, {})
+
+    serial_stmt = (
+        select(
+            ProductSerial.product_id,
+            ProductSerial.variant_id,
+            func.count(ProductSerial.id),
+            func.coalesce(func.sum(func.coalesce(ProductSerial.cost_price, 0) + func.coalesce(ProductSerial.refurb_cost, 0)), 0),
+            func.coalesce(
+                func.sum(case((and_(ProductSerial.cost_price.is_(None), ProductSerial.refurb_cost.is_(None)), 1), else_=0)),
+                0,
+            ),
+        )
+        .join(Product, Product.id == ProductSerial.product_id)
+        .where(
+            Product.company_id == company_id,
+            ProductSerial.status == "in_stock",
+            or_(ProductSerial.store_id == store_id, ProductSerial.store_id.is_(None)),
+        )
+        .group_by(ProductSerial.product_id, ProductSerial.variant_id)
+    )
+    receipt_stmt = (
+        select(
+            StockMovement.product_id,
+            StockMovement.variant_id,
+            func.sum(StockMovement.quantity),
+            func.sum(StockMovement.quantity * StockMovement.unit_cost),
+        )
+        .join(Product, Product.id == StockMovement.product_id)
+        .where(
+            Product.company_id == company_id,
+            StockMovement.store_id == store_id,
+            StockMovement.quantity > 0,
+            StockMovement.unit_cost.is_not(None),
+        )
+        .group_by(StockMovement.product_id, StockMovement.variant_id)
+    )
+    batch_stmt = (
+        select(
+            ProductBatch.product_id,
+            ProductBatch.variant_id,
+            func.sum(ProductBatch.quantity_on_hand),
+            func.coalesce(func.sum(case((ProductBatch.cost_price.is_not(None), ProductBatch.quantity_on_hand), else_=0)), 0),
+            func.coalesce(
+                func.sum(case((ProductBatch.cost_price.is_not(None), ProductBatch.quantity_on_hand * ProductBatch.cost_price), else_=0)),
+                0,
+            ),
+        )
+        .where(
+            ProductBatch.company_id == company_id,
+            ProductBatch.store_id == store_id,
+            ProductBatch.quantity_on_hand > 0,
+        )
+        .group_by(ProductBatch.product_id, ProductBatch.variant_id)
+    )
+    if product_ids is not None:
+        serial_stmt = serial_stmt.where(ProductSerial.product_id.in_(product_ids))
+        receipt_stmt = receipt_stmt.where(StockMovement.product_id.in_(product_ids))
+        batch_stmt = batch_stmt.where(ProductBatch.product_id.in_(product_ids))
+
+    serial_units: dict[tuple[UUID, UUID | None], Decimal] = {}
+    serial_known_cost: dict[tuple[UUID, UUID | None], Decimal] = {}
+    serial_missing_units: dict[tuple[UUID, UUID | None], Decimal] = {}
+    for product_id, variant_id, units, known_cost, missing in (await db.execute(serial_stmt)).all():
+        key = (product_id, variant_id)
+        serial_units[key] = Decimal(units)
+        serial_known_cost[key] = Decimal(known_cost)
+        serial_missing_units[key] = Decimal(missing)
+
+    receipt_average: dict[tuple[UUID, UUID | None], Decimal] = {}
+    for product_id, variant_id, total_quantity, total_cost in (await db.execute(receipt_stmt)).all():
+        if total_quantity and Decimal(total_quantity) > 0 and total_cost is not None:
+            receipt_average[(product_id, variant_id)] = (Decimal(total_cost) / Decimal(total_quantity)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+    batch_quantity: dict[tuple[UUID, UUID | None], Decimal] = {}
+    batch_costed_quantity: dict[tuple[UUID, UUID | None], Decimal] = {}
+    batch_cost: dict[tuple[UUID, UUID | None], Decimal] = {}
+    if costing_method in ("fifo", "fefo"):
+        for product_id, variant_id, quantity, costed_quantity, cost_value in (await db.execute(batch_stmt)).all():
+            key = (product_id, variant_id)
+            batch_quantity[key] = Decimal(quantity)
+            batch_costed_quantity[key] = Decimal(costed_quantity)
+            batch_cost[key] = Decimal(cost_value)
+
+    return InventoryCostInputs(
+        serial_units=serial_units,
+        serial_known_cost=serial_known_cost,
+        serial_missing_units=serial_missing_units,
+        receipt_average=receipt_average,
+        batch_quantity=batch_quantity,
+        batch_costed_quantity=batch_costed_quantity,
+        batch_cost=batch_cost,
+    )
 
 
 def _batch_ordering(method: str):

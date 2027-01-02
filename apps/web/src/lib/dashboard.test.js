@@ -115,6 +115,21 @@ test("inventorySnapshot values variant stock instead of the empty product row", 
   assert.equal(snapshot.missingCost, 0);
 });
 
+test("inventorySnapshot prefers the exact received-cost total over catalog multiplication", () => {
+  const snapshot = inventorySnapshot([
+    { status: "low", on_hand: 2, cost_price: 804.85, stock_cost: 1500 },
+    {
+      status: "out",
+      on_hand: 0,
+      cost_price: 804.85,
+      reorder_point: 10,
+      variants: [{ on_hand: 2, cost_price: 804.85, stock_cost: 1500 }],
+    },
+  ]);
+  assert.equal(snapshot.value, 3000);
+  assert.equal(snapshot.missingCost, 0);
+});
+
 test("inventorySnapshot falls back to the product cost and flags a missing one", () => {
   const snapshot = inventorySnapshot([
     { status: "out", on_hand: 0, cost_price: 50, reorder_point: 1, variants: [{ on_hand: 2, cost_price: null }] },

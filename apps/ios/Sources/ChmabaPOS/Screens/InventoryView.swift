@@ -3,10 +3,11 @@ import SwiftUI
 /// Inventory, ported from `data-screen="inventory"` in
 /// apps/android/prototype/mobile-ui.html, reading `GET /inventory`.
 ///
-/// Stock value sums `on_hand × cost_price` over rows that HAVE a cost basis. Rows
-/// without one are excluded and counted, rather than treated as zero -- the API
-/// documents that missing cost must not be read as free stock, and the Android client
-/// shows the same disclosure.
+/// Stock value uses the API's exact `stock_cost` total (received serial / PO /
+/// batch cost with catalog fallback); older payloads sum `on_hand × cost_price`.
+/// Rows without any cost basis are excluded and counted, rather than treated as
+/// zero -- the API documents that missing cost must not be read as free stock,
+/// and the Android client shows the same disclosure.
 struct InventoryView: View {
     @EnvironmentObject private var session: Session
 

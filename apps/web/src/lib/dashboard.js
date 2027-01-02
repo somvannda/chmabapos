@@ -109,9 +109,10 @@ export function percentChange(current, previous) {
 // A variant product keeps its stock on the variants and leaves the product-level
 // row at zero, so the variants are the real lines. Reading only `on_hand` here
 // counted every variant product as out of stock and valued it at nothing; the
-// variants are used instead, each at its own cost (falling back to the product's
-// when the variant has none). A null cost price means the row is counted, so it
-// can be flagged, but excluded from valuation.
+// variants are used instead. The API's `stock_cost` is the exact received-cost
+// total for the units on hand; older payloads fall back to `on_hand × cost_price`
+// with the variant falling back to the product's cost. A null cost means the row
+// is counted so it can be flagged, but excluded from valuation.
 export function inventorySnapshot(inventory = []) {
   let value = 0;
   let low = 0;
@@ -123,11 +124,11 @@ export function inventorySnapshot(inventory = []) {
       if (item?.status === "low") low += 1;
       else if (item?.status === "out") out += 1;
       const onHand = Number(item?.on_hand) || 0;
-      if (item?.cost_price === null || item?.cost_price === undefined) {
+      if (item?.stock_cost == null && item?.cost_price == null) {
         if (onHand > 0) missingCost += 1;
         continue;
       }
-      value += onHand * Number(item.cost_price);
+      value += item?.stock_cost != null ? Number(item.stock_cost) : onHand * Number(item.cost_price);
       continue;
     }
     const quantity = variants.reduce((sum, variant) => sum + (Number(variant?.on_hand) || 0), 0);
@@ -138,6 +139,10 @@ export function inventorySnapshot(inventory = []) {
     for (const variant of variants) {
       const onHand = Number(variant?.on_hand) || 0;
       if (onHand <= 0) continue;
+      if (variant?.stock_cost != null) {
+        value += Number(variant.stock_cost);
+        continue;
+      }
       const cost = variant?.cost_price ?? item?.cost_price;
       if (cost === null || cost === undefined) {
         missingCost += 1;

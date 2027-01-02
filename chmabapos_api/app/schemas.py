@@ -1778,10 +1778,12 @@ class InventoryVariantRead(APIModel):
     on_hand: float
     reorder_point: int
     status: Literal["healthy", "low", "out"]
-    # Retail price and cost basis for this variant, when set. Used to value the
-    # stock a variant holds without falling back to the parent product.
+    # Per-unit cost basis and exact total cost of the units on hand. The unit
+    # cost uses received serial/PO/batch costs before the catalog fallback;
+    # ``stock_cost`` is null when any unit on hand has no known cost.
     price: Decimal | None = None
     cost_price: Decimal | None = None
+    stock_cost: Decimal | None = None
     selling_price: Decimal | None = None
 
 
@@ -1792,9 +1794,13 @@ class InventoryRead(APIModel):
     sku: str
     price: Decimal
     selling_price: Decimal | None = None
-    # Catalog cost basis. Null when the product has no cost recorded; the UI
-    # must not treat a missing cost as zero when valuing stock.
+    # Per-unit cost basis for the stock on hand, with the catalog cost as the
+    # final fallback for stock received before cost layers existed. Null when
+    # the value is unknown; the UI must not treat a missing cost as zero.
     cost_price: Decimal | None = None
+    # Exact total cost of the units on hand. Null when any unit on hand has no
+    # cost basis.
+    stock_cost: Decimal | None = None
     on_hand: float
     reorder_point: int
     status: Literal["healthy", "low", "out"]
