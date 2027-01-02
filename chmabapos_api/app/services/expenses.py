@@ -10,7 +10,8 @@ Three ideas shape this module:
 * Stock is not an expense. Purchase orders buy an asset; the cost enters the
   profit-and-loss statement as cost of goods sold when the unit is sold. This
   module computes that cost with the same precedence as the margin report:
-  the frozen line cost, then serial costs, then variant/product fallback.
+  the frozen line cost, then serial costs, then FIFO/FEFO or weighted-average
+  receipt cost, then variant/product fallback.
 """
 from __future__ import annotations
 
@@ -24,7 +25,8 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.models import Expense, ExpenseCategory, Order, OrderItem, Product, ProductVariant, Refund
+from app.models import Expense, ExpenseCategory, Order, Refund
+from app.services.report_costs import ReportCostResolver
 
 # The starter chart of accounts. Kept deliberately short: a merchant who needs
 # a finer split adds a category, and a long default list only makes the picker
@@ -197,35 +199,14 @@ async def period_figures(db: AsyncSession, store, start_at: datetime, end_at: da
         )
     ).scalars().unique().all()
 
-    product_ids = {item.product_id for order in orders for item in order.items}
-    variant_ids = {item.variant_id for order in orders for item in order.items if item.variant_id}
-    product_costs = (
-        {pid: cost for pid, cost in (await db.execute(select(Product.id, Product.cost_price).where(Product.id.in_(product_ids)))).all()}
-        if product_ids
-        else {}
-    )
-    variant_costs = (
-        {vid: cost for vid, cost in (await db.execute(select(ProductVariant.id, ProductVariant.cost_price).where(ProductVariant.id.in_(variant_ids)))).all()}
-        if variant_ids
-        else {}
-    )
-
-    def item_cost(item: OrderItem) -> Decimal:
-        if item.cost_price is not None:
-            return item.cost_price * item.quantity
-        serial_costs = [Decimal(serial.cost_price or 0) + Decimal(serial.refurb_cost or 0) for serial in (item.serials or []) if serial.cost_price is not None or serial.refurb_cost is not None]
-        if serial_costs and len(serial_costs) == len(item.serials or []):
-            return sum(serial_costs, Decimal("0"))
-        unit_cost = variant_costs.get(item.variant_id) if item.variant_id else None
-        if unit_cost is None:
-            unit_cost = product_costs.get(item.product_id)
-        return (unit_cost or Decimal("0")) * item.quantity
-
+    cost_resolver = ReportCostResolver(db, store)
     sales: list[SaleRow] = []
     gross_sales = Decimal("0.00")
     cost_of_goods = Decimal("0.00")
     for order in orders:
-        cost = sum((item_cost(item) for item in order.items), Decimal("0.00"))
+        cost = Decimal("0.00")
+        for item in order.items:
+            cost += await cost_resolver.item_cost(item)
         at = order.paid_at or order.created_at
         sales.append(SaleRow(at=at, revenue=order.total, cost=cost, currency_code=order.currency_code, base_rate=order.company_base_rate))
         gross_sales += order.total
