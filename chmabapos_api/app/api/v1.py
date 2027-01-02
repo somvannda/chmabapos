@@ -470,7 +470,7 @@ from app.schemas import (
 from app.security import create_opaque_token, create_token, create_verification_code, decode_token, hash_opaque_token, hash_password, verify_password
 from app.services.billing_lifecycle import enforce_plan_capacity, pause_stores_over_capacity, record_capacity_actions, restore_capacity, revoke_staff_over_capacity
 from app.services.google_auth import GOOGLE_AUTH_URL, exchange_authorization_code, verify_google_id_token
-from app.services.orders import complete_order, consume_inventory_batches, ensure_transaction_available, hold_order_stock, next_received_lot_selling_price, received_lot_selling_prices, release_order_stock, stock_unit_cost, transaction_usage, weighted_average_cost
+from app.services.orders import complete_order, consume_inventory_batches, ensure_transaction_available, hold_order_stock, load_inventory_cost_inputs, next_received_lot_selling_price, received_lot_selling_prices, release_order_stock, stock_unit_cost, transaction_usage, weighted_average_cost
 from app.services.billing_emails import queue_billing_failure_email, queue_billing_receipt_email
 from app.services.email_layout import data_table, transactional_email
 from app.services.inventory import low_stock_items
@@ -8841,34 +8841,65 @@ async def inventory_for_product(db: AsyncSession, store_id: UUID, product: Produ
     variant_rows: list[InventoryVariantRead] = []
     variants = (await db.execute(select(ProductVariant).where(ProductVariant.product_id == product.id).order_by(ProductVariant.position, ProductVariant.name))).scalars().all()
     store = await db.get(Store, store_id)
+    costing_method = store.costing_method if store is not None else "wac"
     product_sell_prices, variant_sell_prices = await received_lot_selling_prices(
         db,
         store_id=store_id,
         product_ids=[product.id],
-        costing_method=store.costing_method if store is not None else "wac",
+        costing_method=costing_method,
     )
     serial_by_product: dict[UUID, Decimal] = {}
     serial_by_variant: dict[UUID, Decimal] = {}
     if product.track_serials:
         serial_by_product, serial_by_variant = await serial_stock_counts(db, store_id, [product.id])
+    cost_inputs = await load_inventory_cost_inputs(
+        db,
+        company_id=product.company_id,
+        store_id=store_id,
+        product_ids=[product.id],
+        costing_method=costing_method,
+    )
     if variants:
         balances = {row.variant_id: row for row in (await db.execute(select(VariantInventoryBalance).where(VariantInventoryBalance.store_id == store_id, VariantInventoryBalance.variant_id.in_([variant.id for variant in variants])))).scalars().all()}
+        variant_costs: list[Decimal | None] = []
         for variant in variants:
             variant_balance = balances.get(variant.id)
             variant_on_hand = variant_balance.on_hand if variant_balance else Decimal("0")
             if product.track_serials:
                 variant_on_hand = serial_by_variant.get(variant.id, Decimal("0"))
             variant_reorder = variant_balance.reorder_point if variant_balance else 10
-            variant_rows.append(InventoryVariantRead(variant_id=variant.id, name=variant.name, sku=variant.sku, on_hand=float(variant_on_hand), reorder_point=variant_reorder, status=stock_state(variant_on_hand, variant_reorder), price=variant.price, selling_price=variant_sell_prices.get(variant.id), cost_price=variant.cost_price))
+            variant_cost, variant_stock_cost = cost_inputs.resolve(
+                (product.id, variant.id),
+                on_hand=variant_on_hand,
+                catalog_cost=variant.cost_price if variant.cost_price is not None else product.cost_price,
+                track_serials=product.track_serials,
+                costing_method=costing_method,
+            )
+            variant_costs.append(variant_stock_cost)
+            variant_rows.append(InventoryVariantRead(variant_id=variant.id, name=variant.name, sku=variant.sku, on_hand=float(variant_on_hand), reorder_point=variant_reorder, status=stock_state(variant_on_hand, variant_reorder), price=variant.price, selling_price=variant_sell_prices.get(variant.id), cost_price=variant_cost, stock_cost=variant_stock_cost))
         # A variant product keeps its stock per variant and leaves the product-level
         # balance at zero. Surface the summed variant stock at the product level so
         # every consumer (purchase order dropdown, inventory page, products page)
         # agrees on how many units are available, instead of some showing 0.
         on_hand = sum((Decimal(str(row.on_hand)) for row in variant_rows), Decimal("0"))
-    elif product.track_serials:
-        # A tracked product without variants keeps its units on the product row.
-        on_hand = serial_by_product.get(product.id, Decimal("0"))
-    return InventoryRead(store_id=store_id, product_id=product.id, product_name=product.name, sku=product.sku, price=product.price, selling_price=product_sell_prices.get(product.id), cost_price=product.cost_price, on_hand=float(on_hand), reorder_point=reorder_point, status=stock_state(on_hand, reorder_point), updated_at=balance.updated_at if balance else product.updated_at, track_serials=product.track_serials, image=product.image, variants=variant_rows)
+        if all(cost is not None for cost in variant_costs):
+            product_stock_cost: Decimal | None = sum((cost or Decimal("0") for cost in variant_costs), Decimal("0")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            product_unit_cost = (product_stock_cost / on_hand).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP) if on_hand > 0 else product.cost_price
+        else:
+            product_stock_cost = None
+            product_unit_cost = product.cost_price if on_hand <= 0 else None
+    else:
+        if product.track_serials:
+            # A tracked product without variants keeps its units on the product row.
+            on_hand = serial_by_product.get(product.id, Decimal("0"))
+        product_unit_cost, product_stock_cost = cost_inputs.resolve(
+            (product.id, None),
+            on_hand=Decimal(str(on_hand)),
+            catalog_cost=product.cost_price,
+            track_serials=product.track_serials,
+            costing_method=costing_method,
+        )
+    return InventoryRead(store_id=store_id, product_id=product.id, product_name=product.name, sku=product.sku, price=product.price, selling_price=product_sell_prices.get(product.id), cost_price=product_unit_cost, stock_cost=product_stock_cost, on_hand=float(on_hand), reorder_point=reorder_point, status=stock_state(on_hand, reorder_point), updated_at=balance.updated_at if balance else product.updated_at, track_serials=product.track_serials, image=product.image, variants=variant_rows)
 
 
 @router.get("/inventory", response_model=list[InventoryRead], tags=["inventory"])
@@ -8919,6 +8950,13 @@ async def list_inventory(context: StoreContext = Depends(get_store_context), _vi
         product_ids=product_ids,
         costing_method=context.store.costing_method,
     )
+    cost_inputs = await load_inventory_cost_inputs(
+        db,
+        company_id=context.membership.company_id,
+        store_id=context.store.id,
+        product_ids=product_ids if scoped else (None if product_ids else []),
+        costing_method=context.store.costing_method,
+    )
     inventory: list[InventoryRead] = []
     for product in products:
         balance = balances.get(product.id)
@@ -8927,17 +8965,40 @@ async def list_inventory(context: StoreContext = Depends(get_store_context), _vi
         variant_rows: list[InventoryVariantRead] = []
         product_variants = variants_by_product.get(product.id, [])
         if product_variants:
+            variant_costs: list[Decimal | None] = []
             for variant in product_variants:
                 variant_balance = variant_balances.get(variant.id)
                 variant_on_hand = variant_balance.on_hand if variant_balance else Decimal("0")
                 if product.track_serials:
                     variant_on_hand = serial_by_variant.get(variant.id, Decimal("0"))
                 variant_reorder = variant_balance.reorder_point if variant_balance else 10
-                variant_rows.append(InventoryVariantRead(variant_id=variant.id, name=variant.name, sku=variant.sku, on_hand=float(variant_on_hand), reorder_point=variant_reorder, status=stock_state(variant_on_hand, variant_reorder), price=variant.price, selling_price=variant_sell_prices.get(variant.id), cost_price=variant.cost_price))
+                variant_cost, variant_stock_cost = cost_inputs.resolve(
+                    (product.id, variant.id),
+                    on_hand=variant_on_hand,
+                    catalog_cost=variant.cost_price if variant.cost_price is not None else product.cost_price,
+                    track_serials=product.track_serials,
+                    costing_method=context.store.costing_method,
+                )
+                variant_costs.append(variant_stock_cost)
+                variant_rows.append(InventoryVariantRead(variant_id=variant.id, name=variant.name, sku=variant.sku, on_hand=float(variant_on_hand), reorder_point=variant_reorder, status=stock_state(variant_on_hand, variant_reorder), price=variant.price, selling_price=variant_sell_prices.get(variant.id), cost_price=variant_cost, stock_cost=variant_stock_cost))
             on_hand = sum((Decimal(str(row.on_hand)) for row in variant_rows), Decimal("0"))
-        elif product.track_serials:
-            on_hand = serial_by_product.get(product.id, Decimal("0"))
-        inventory.append(InventoryRead(store_id=context.store.id, product_id=product.id, product_name=product.name, sku=product.sku, price=product.price, selling_price=product_sell_prices.get(product.id), cost_price=product.cost_price, on_hand=float(on_hand), reorder_point=reorder_point, status=stock_state(on_hand, reorder_point), updated_at=balance.updated_at if balance else product.updated_at, track_serials=product.track_serials, image=product.image, variants=variant_rows))
+            if all(cost is not None for cost in variant_costs):
+                product_stock_cost: Decimal | None = sum((cost or Decimal("0") for cost in variant_costs), Decimal("0")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                product_unit_cost = (product_stock_cost / on_hand).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP) if on_hand > 0 else product.cost_price
+            else:
+                product_stock_cost = None
+                product_unit_cost = product.cost_price if on_hand <= 0 else None
+        else:
+            if product.track_serials:
+                on_hand = serial_by_product.get(product.id, Decimal("0"))
+            product_unit_cost, product_stock_cost = cost_inputs.resolve(
+                (product.id, None),
+                on_hand=Decimal(str(on_hand)),
+                catalog_cost=product.cost_price,
+                track_serials=product.track_serials,
+                costing_method=context.store.costing_method,
+            )
+        inventory.append(InventoryRead(store_id=context.store.id, product_id=product.id, product_name=product.name, sku=product.sku, price=product.price, selling_price=product_sell_prices.get(product.id), cost_price=product_unit_cost, stock_cost=product_stock_cost, on_hand=float(on_hand), reorder_point=reorder_point, status=stock_state(on_hand, reorder_point), updated_at=balance.updated_at if balance else product.updated_at, track_serials=product.track_serials, image=product.image, variants=variant_rows))
 
     def effective_status(item: InventoryRead) -> str:
         # on_hand already reflects summed variant stock for variant products,

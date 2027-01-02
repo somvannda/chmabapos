@@ -45584,6 +45584,18 @@
             ],
             "title": "Cost Price"
           },
+          "stock_cost": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stock Cost"
+          },
           "on_hand": {
             "type": "number",
             "title": "On Hand"
@@ -45989,6 +46001,18 @@
               }
             ],
             "title": "Cost Price"
+          },
+          "stock_cost": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stock Cost"
           },
           "selling_price": {
             "anyOf": [

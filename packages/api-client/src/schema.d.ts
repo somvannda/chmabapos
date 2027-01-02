@@ -14781,6 +14781,8 @@ export interface components {
             selling_price?: string | null;
             /** Cost Price */
             cost_price?: string | null;
+            /** Stock Cost */
+            stock_cost?: string | null;
             /** On Hand */
             on_hand: number;
             /** Reorder Point */
@@ -14885,6 +14887,8 @@ export interface components {
             price?: string | null;
             /** Cost Price */
             cost_price?: string | null;
+            /** Stock Cost */
+            stock_cost?: string | null;
             /** Selling Price */
             selling_price?: string | null;
         };
