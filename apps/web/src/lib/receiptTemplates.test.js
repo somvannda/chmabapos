@@ -1,0 +1,70 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { receiptPreferences } from "./receiptTemplates.js";
+
+const salesLayout = [{ id: "logo", type: "logo", enabled: true }];
+const buybackLayout = [{ id: "device", type: "device", enabled: true }];
+
+test("shared receipt templates: company templates apply to every store", () => {
+  const workspace = {
+    company: {
+      receipt_templates: { Compact: salesLayout },
+      buyback_receipt_templates: { TradeIn: buybackLayout },
+    },
+    store: {
+      preferences: {
+        receipt_active_template: "Compact",
+        receipt_default_template: "Compact",
+        buyback_receipt_active_template: "TradeIn",
+      },
+    },
+  };
+  const prefs = receiptPreferences(workspace);
+  assert.deepEqual(prefs.receipt_templates, { Compact: salesLayout });
+  assert.deepEqual(prefs.buyback_receipt_templates, { TradeIn: buybackLayout });
+  assert.equal(prefs.receipt_active_template, "Compact");
+  assert.equal(prefs.buyback_receipt_active_template, "TradeIn");
+});
+
+test("shared receipt templates: a store's legacy templates are used until the company has shared ones", () => {
+  const legacyBuyback = [{ id: "payout", type: "payout", enabled: true }];
+  const workspace = {
+    company: { receipt_templates: {}, buyback_receipt_templates: {} },
+    store: {
+      preferences: {
+        receipt_templates: { Legacy: salesLayout, buyback: legacyBuyback },
+        buyback_receipt_templates: { LegacyBuyback: buybackLayout },
+      },
+    },
+  };
+  const prefs = receiptPreferences(workspace);
+  assert.deepEqual(prefs.receipt_templates, { Legacy: salesLayout, buyback: legacyBuyback });
+  assert.deepEqual(prefs.buyback_receipt_templates, { LegacyBuyback: buybackLayout });
+});
+
+test("shared receipt templates: company templates do not mutate or copy store preferences", () => {
+  const companyTemplates = { Shared: salesLayout };
+  const workspace = {
+    company: { receipt_templates: companyTemplates, buyback_receipt_templates: {} },
+    store: { preferences: { receipt_templates: { Old: [] }, receipt_prefix: "CHM" } },
+  };
+  const prefs = receiptPreferences(workspace);
+  assert.deepEqual(prefs.receipt_templates, { Shared: salesLayout });
+  assert.equal(prefs.receipt_prefix, "CHM");
+  assert.deepEqual(workspace.store.preferences.receipt_templates, { Old: [] });
+  assert.notEqual(prefs.buyback_receipt_templates, workspace.company.buyback_receipt_templates);
+});
+
+test("shared receipt templates: legacy single buyback layout stays available when no named map exists", () => {
+  const workspace = {
+    company: {},
+    store: {
+      preferences: {
+        receipt_templates: { buyback: buybackLayout },
+      },
+    },
+  };
+  const prefs = receiptPreferences(workspace);
+  assert.deepEqual(prefs.receipt_templates, { buyback: buybackLayout });
+  assert.deepEqual(prefs.buyback_receipt_templates, {});
+});

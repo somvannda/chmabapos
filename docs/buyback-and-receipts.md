@@ -176,7 +176,10 @@ different legal meaning and different required fields:
 The web app already has a full template system
 (`apps/web/src/features/receipts.jsx`):
 
-- Named templates stored in `prefs.receipt_templates` (`{ name: layout[] }`).
+- Named templates shared across the workspace in `company.settings`
+  (`receipt_templates` and `buyback_receipt_templates`, each `{ name: layout[] }`).
+  Each store keeps its own active/default template and receipt fields in its
+  own `preferences`.
 - Sections from `RECEIPT_SECTIONS`: `logo`, `business_name`, `store_name`,
   `order_number`, `receipt_date`, `cashier`, `address`, `phone`, `email`,
   `tax_id`, `customer_name`, `customer_phone`, `items`, `note`, plus blank
@@ -206,8 +209,9 @@ template editor keeps its current section list.
 
 ### 7.3 Default buyback template
 
-A built-in fallback layout named `buyback` (used when `receipt_templates` has no
-`buyback` key):
+A built-in fallback layout named `buyback` (used when a store has no saved
+buyback template and the older per-store `receipt_templates` has no `buyback`
+key):
 
 ```
 logo                 (center)

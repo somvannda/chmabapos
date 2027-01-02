@@ -4,10 +4,10 @@ import { readFileSync } from "node:fs";
 
 // Guards the inbox store switcher. A user who can reach more than one store may
 // switch between them from inside the inbox; the list itself is already scoped
-// to their access by the API, so the switcher only renders what it is given. The
-// switch must keep the merchant in the inbox rather than bouncing them to the
-// dashboard, since that would lose their place in the conversation. Rendering is
-// not available in this suite, so this static check pins the wiring down.
+// to their access by the API, so the switcher only renders what it is given.
+// Switching stores must keep the current page open rather than bouncing the
+// merchant to the dashboard and losing their place. Rendering is not available
+// in this suite, so this static check pins the wiring down.
 const read = (relative) =>
   readFileSync(new URL(relative, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const inbox = read("../features/inbox.jsx");
@@ -37,17 +37,14 @@ test("inbox store switcher: only offered when the user can reach more than one s
 test("inbox store switcher: workspace passes the accessible stores and keeps the inbox open", () => {
   assert.match(
     workspace,
-    /<LiveInboxView[^>]*stores=\{stores\}[^>]*onSwitchStore=\{\(id\) => switchStore\(id, \{ keepView: true \}\)\}/,
+    /<LiveInboxView[^>]*stores=\{stores\}[^>]*onSwitchStore=\{\(id\) => switchStore\(id\)\}/,
     "workspace must pass stores and a switch that stays in the inbox",
   );
-  assert.match(
-    workspace,
-    /switchStore = async \(nextStoreId, options = \{\}\)/,
-    "switchStore must accept a keepView option",
-  );
-  assert.match(
-    workspace,
-    /if \(!options\.keepView\) setActiveView\("dashboard"\)/,
-    "switchStore must not always navigate away to the dashboard",
+  const switchBody = workspace.match(/const switchStore = async[\s\S]*?const createStore/);
+  assert.ok(switchBody, "switchStore must exist");
+  assert.doesNotMatch(
+    switchBody[0],
+    /setActiveView\("dashboard"\)/,
+    "switchStore must keep the current page open instead of navigating to the dashboard",
   );
 });

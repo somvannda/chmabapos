@@ -199,6 +199,18 @@ class Company(Base):
     def time_format(self) -> str:
         """Display time style (``12h``/``24h``). ``""`` = device default."""
         return (self.settings or {}).get("time_format") or ""
+
+    @property
+    def receipt_templates(self) -> dict:
+        """Named sales receipt layouts shared by every store in the company."""
+        value = (self.settings or {}).get("receipt_templates")
+        return value if isinstance(value, dict) else {}
+
+    @property
+    def buyback_receipt_templates(self) -> dict:
+        """Named buyback receipt layouts shared by every store in the company."""
+        value = (self.settings or {}).get("buyback_receipt_templates")
+        return value if isinstance(value, dict) else {}
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 

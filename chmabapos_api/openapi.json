@@ -38486,6 +38486,28 @@
             "title": "Time Format",
             "default": ""
           },
+          "receipt_templates": {
+            "additionalProperties": {
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "type": "object",
+            "title": "Receipt Templates"
+          },
+          "buyback_receipt_templates": {
+            "additionalProperties": {
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "type": "object",
+            "title": "Buyback Receipt Templates"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -38669,6 +38691,42 @@
               }
             ],
             "title": "Time Format"
+          },
+          "receipt_templates": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt Templates"
+          },
+          "buyback_receipt_templates": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Buyback Receipt Templates"
           }
         },
         "type": "object",

@@ -2432,6 +2432,21 @@ async def update_company(payload: CompanyUpdateRequest, membership: Membership =
             else:
                 settings_bag.pop("time_format", None)
         company.settings = settings_bag
+    if "receipt_templates" in payload.model_fields_set or "buyback_receipt_templates" in payload.model_fields_set:
+        # Shared receipt layouts live in the same company settings bag so a
+        # template designed in one store can be picked in every other store.
+        settings_bag = dict(company.settings or {})
+        if "receipt_templates" in payload.model_fields_set:
+            if payload.receipt_templates:
+                settings_bag["receipt_templates"] = payload.receipt_templates
+            else:
+                settings_bag.pop("receipt_templates", None)
+        if "buyback_receipt_templates" in payload.model_fields_set:
+            if payload.buyback_receipt_templates:
+                settings_bag["buyback_receipt_templates"] = payload.buyback_receipt_templates
+            else:
+                settings_bag.pop("buyback_receipt_templates", None)
+        company.settings = settings_bag
     if "aba_payway_links" in payload.model_fields_set and payload.aba_payway_links is not None:
         for currency, link in payload.aba_payway_links.items():
             await sync_aba_payway_link(db, company, link, external_id=f"company:{company.id}", merchant_name=company.name, currency=currency)

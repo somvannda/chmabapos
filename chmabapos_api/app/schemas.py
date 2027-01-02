@@ -304,6 +304,9 @@ class CompanyRead(APIModel):
     # Merchant-chosen display formats (see Company.settings). Empty = device default.
     date_format: str = ""
     time_format: str = ""
+    # Named receipt layout templates shared across every store in the workspace.
+    receipt_templates: dict[str, list[dict]] = Field(default_factory=dict)
+    buyback_receipt_templates: dict[str, list[dict]] = Field(default_factory=dict)
     created_at: datetime
 
 
@@ -490,6 +493,10 @@ class CompanyUpdateRequest(BaseModel):
     # Display formats applied across the app and printed receipts.
     date_format: str | None = None
     time_format: str | None = None
+    # Named receipt layout templates shared across stores. Send the whole map to
+    # replace it, or an empty map to clear it back to the built-in fallback.
+    receipt_templates: dict[str, list[dict]] | None = None
+    buyback_receipt_templates: dict[str, list[dict]] | None = None
 
     @field_validator("date_format", mode="after")
     @classmethod
