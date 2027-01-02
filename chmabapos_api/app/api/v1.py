@@ -2432,20 +2432,27 @@ async def update_company(payload: CompanyUpdateRequest, membership: Membership =
             else:
                 settings_bag.pop("time_format", None)
         company.settings = settings_bag
-    if "receipt_templates" in payload.model_fields_set or "buyback_receipt_templates" in payload.model_fields_set:
-        # Shared receipt layouts live in the same company settings bag so a
-        # template designed in one store can be picked in every other store.
+    receipt_fields = (
+        "receipt_templates",
+        "receipt_active_template",
+        "receipt_default_template",
+        "buyback_receipt_templates",
+        "buyback_receipt_active_template",
+        "buyback_receipt_default_template",
+    )
+    if any(field in payload.model_fields_set for field in receipt_fields):
+        # Shared receipt layouts and the active/default layout choice live in the
+        # same company settings bag so a layout designed in one store is selected
+        # in every other store too.
         settings_bag = dict(company.settings or {})
-        if "receipt_templates" in payload.model_fields_set:
-            if payload.receipt_templates:
-                settings_bag["receipt_templates"] = payload.receipt_templates
+        for field in receipt_fields:
+            if field not in payload.model_fields_set:
+                continue
+            value = getattr(payload, field)
+            if value:
+                settings_bag[field] = value
             else:
-                settings_bag.pop("receipt_templates", None)
-        if "buyback_receipt_templates" in payload.model_fields_set:
-            if payload.buyback_receipt_templates:
-                settings_bag["buyback_receipt_templates"] = payload.buyback_receipt_templates
-            else:
-                settings_bag.pop("buyback_receipt_templates", None)
+                settings_bag.pop(field, None)
         company.settings = settings_bag
     if "aba_payway_links" in payload.model_fields_set and payload.aba_payway_links is not None:
         for currency, link in payload.aba_payway_links.items():

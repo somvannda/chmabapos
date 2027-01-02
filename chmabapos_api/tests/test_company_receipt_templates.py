@@ -32,6 +32,10 @@ async def test_shared_receipt_templates_round_trip_across_stores() -> None:
         store_one = workspace["store"]["id"]
         assert workspace["company"]["receipt_templates"] == {}
         assert workspace["company"]["buyback_receipt_templates"] == {}
+        assert workspace["company"]["receipt_active_template"] == ""
+        assert workspace["company"]["receipt_default_template"] == ""
+        assert workspace["company"]["buyback_receipt_active_template"] == ""
+        assert workspace["company"]["buyback_receipt_default_template"] == ""
 
         paid = await client.post(f"/api/v1/mock/chamabapay/{workspace['billing_payment']['external_id']}/complete")
         assert paid.status_code == 204
@@ -46,27 +50,50 @@ async def test_shared_receipt_templates_round_trip_across_stores() -> None:
             headers=headers,
             json={
                 "receipt_templates": {"Compact": sales_layout},
+                "receipt_active_template": "Compact",
+                "receipt_default_template": "Compact",
                 "buyback_receipt_templates": {"Trade-in": buyback_layout},
+                "buyback_receipt_active_template": "Trade-in",
+                "buyback_receipt_default_template": "Trade-in",
             },
         )
         assert updated.status_code == 200, updated.text
         body = updated.json()
         assert body["receipt_templates"] == {"Compact": sales_layout}
+        assert body["receipt_active_template"] == "Compact"
+        assert body["receipt_default_template"] == "Compact"
         assert body["buyback_receipt_templates"] == {"Trade-in": buyback_layout}
+        assert body["buyback_receipt_active_template"] == "Trade-in"
+        assert body["buyback_receipt_default_template"] == "Trade-in"
 
         for store_id in (store_one, store_two):
             current = await client.get("/api/v1/workspaces/current", headers={**headers, "X-Store-ID": store_id})
             assert current.status_code == 200
             company = current.json()["company"]
             assert company["receipt_templates"] == {"Compact": sales_layout}
+            assert company["receipt_active_template"] == "Compact"
+            assert company["receipt_default_template"] == "Compact"
             assert company["buyback_receipt_templates"] == {"Trade-in": buyback_layout}
+            assert company["buyback_receipt_active_template"] == "Trade-in"
+            assert company["buyback_receipt_default_template"] == "Trade-in"
 
         # An empty map clears the shared templates back to the built-in fallback.
         cleared = await client.patch(
             "/api/v1/company",
             headers=headers,
-            json={"receipt_templates": {}, "buyback_receipt_templates": {}},
+            json={
+                "receipt_templates": {},
+                "receipt_active_template": "",
+                "receipt_default_template": "",
+                "buyback_receipt_templates": {},
+                "buyback_receipt_active_template": "",
+                "buyback_receipt_default_template": "",
+            },
         )
         assert cleared.status_code == 200, cleared.text
         assert cleared.json()["receipt_templates"] == {}
         assert cleared.json()["buyback_receipt_templates"] == {}
+        assert cleared.json()["receipt_active_template"] == ""
+        assert cleared.json()["receipt_default_template"] == ""
+        assert cleared.json()["buyback_receipt_active_template"] == ""
+        assert cleared.json()["buyback_receipt_default_template"] == ""

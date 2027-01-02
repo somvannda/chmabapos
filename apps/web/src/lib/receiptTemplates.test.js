@@ -26,6 +26,34 @@ test("shared receipt templates: company templates apply to every store", () => {
   assert.equal(prefs.buyback_receipt_active_template, "TradeIn");
 });
 
+test("shared receipt templates: the company's active/default choice overrides another store's old selection", () => {
+  const compactLayout = [{ id: "logo", type: "logo", enabled: true }];
+  const modernLayout = [{ id: "items", type: "items", enabled: true }];
+  const workspace = {
+    company: {
+      receipt_templates: { Compact: compactLayout, Modern: modernLayout },
+      receipt_active_template: "Modern",
+      receipt_default_template: "Modern",
+      buyback_receipt_templates: { TradeIn: buybackLayout },
+      buyback_receipt_active_template: "TradeIn",
+      buyback_receipt_default_template: "TradeIn",
+    },
+    store: {
+      preferences: {
+        receipt_active_template: "Compact",
+        receipt_default_template: "Compact",
+        buyback_receipt_active_template: "Old",
+        buyback_receipt_default_template: "Old",
+      },
+    },
+  };
+  const prefs = receiptPreferences(workspace);
+  assert.equal(prefs.receipt_active_template, "Modern");
+  assert.equal(prefs.receipt_default_template, "Modern");
+  assert.equal(prefs.buyback_receipt_active_template, "TradeIn");
+  assert.equal(prefs.buyback_receipt_default_template, "TradeIn");
+});
+
 test("shared receipt templates: a store's legacy templates are used until the company has shared ones", () => {
   const legacyBuyback = [{ id: "payout", type: "payout", enabled: true }];
   const workspace = {

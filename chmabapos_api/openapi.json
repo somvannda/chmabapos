@@ -38497,6 +38497,16 @@
             "type": "object",
             "title": "Receipt Templates"
           },
+          "receipt_active_template": {
+            "type": "string",
+            "title": "Receipt Active Template",
+            "default": ""
+          },
+          "receipt_default_template": {
+            "type": "string",
+            "title": "Receipt Default Template",
+            "default": ""
+          },
           "buyback_receipt_templates": {
             "additionalProperties": {
               "items": {
@@ -38507,6 +38517,16 @@
             },
             "type": "object",
             "title": "Buyback Receipt Templates"
+          },
+          "buyback_receipt_active_template": {
+            "type": "string",
+            "title": "Buyback Receipt Active Template",
+            "default": ""
+          },
+          "buyback_receipt_default_template": {
+            "type": "string",
+            "title": "Buyback Receipt Default Template",
+            "default": ""
           },
           "created_at": {
             "type": "string",
@@ -38710,6 +38730,28 @@
             ],
             "title": "Receipt Templates"
           },
+          "receipt_active_template": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt Active Template"
+          },
+          "receipt_default_template": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt Default Template"
+          },
           "buyback_receipt_templates": {
             "anyOf": [
               {
@@ -38727,6 +38769,28 @@
               }
             ],
             "title": "Buyback Receipt Templates"
+          },
+          "buyback_receipt_active_template": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Buyback Receipt Active Template"
+          },
+          "buyback_receipt_default_template": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Buyback Receipt Default Template"
           }
         },
         "type": "object",

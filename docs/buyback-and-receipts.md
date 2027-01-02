@@ -176,10 +176,11 @@ different legal meaning and different required fields:
 The web app already has a full template system
 (`apps/web/src/features/receipts.jsx`):
 
-- Named templates shared across the workspace in `company.settings`
-  (`receipt_templates` and `buyback_receipt_templates`, each `{ name: layout[] }`).
-  Each store keeps its own active/default template and receipt fields in its
-  own `preferences`.
+- Named templates and the active/default template choice are shared across the
+  workspace in `company.settings` (`receipt_templates`,
+  `buyback_receipt_templates`, plus their active/default template names).
+  Each store keeps its own receipt fields (prefix, logo, note, paper size,
+  labels, etc.) in its own `preferences`.
 - Sections from `RECEIPT_SECTIONS`: `logo`, `business_name`, `store_name`,
   `order_number`, `receipt_date`, `cashier`, `address`, `phone`, `email`,
   `tax_id`, `customer_name`, `customer_phone`, `items`, `note`, plus blank
