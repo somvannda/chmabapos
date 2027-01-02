@@ -11662,6 +11662,11 @@ export interface components {
             cash_expenses: string;
             /** Cash Buybacks */
             cash_buybacks: string;
+            /**
+             * Cash Supplier Bills
+             * @default 0.00
+             */
+            cash_supplier_bills: string;
             /** Cash In */
             cash_in: string;
             /** Cash Out */
@@ -11702,6 +11707,11 @@ export interface components {
             cash_expenses: string;
             /** Cash Buybacks */
             cash_buybacks: string;
+            /**
+             * Cash Supplier Bills
+             * @default 0.00
+             */
+            cash_supplier_bills: string;
             /** Cash In */
             cash_in: string;
             /** Cash Out */
@@ -12327,6 +12337,31 @@ export interface components {
             margin: string;
             /** Margin Percent */
             margin_percent: number;
+            /**
+             * Unassessed Revenue
+             * @default 0.00
+             */
+            unassessed_revenue: string;
+            /**
+             * Unassessed Cost
+             * @default 0.00
+             */
+            unassessed_cost: string;
+            /**
+             * Unassessed Margin
+             * @default 0.00
+             */
+            unassessed_margin: string;
+            /**
+             * Unassessed Quantity
+             * @default 0
+             */
+            unassessed_quantity: number;
+            /**
+             * Needs Grading Count
+             * @default 0
+             */
+            needs_grading_count: number;
             /** By Grade */
             by_grade?: components["schemas"]["ConditionGradeMarginRow"][];
             /** On Hand By Grade */
@@ -13186,6 +13221,12 @@ export interface components {
             /** Previous Totals */
             previous_totals?: {
                 [key: string]: string;
+            };
+            /** Filter Options */
+            filter_options?: {
+                [key: string]: {
+                    [key: string]: string;
+                }[];
             };
         };
         /** CustomReportRow */
@@ -17474,6 +17515,21 @@ export interface components {
             gross_sales: string;
             /** Refunds */
             refunds: string;
+            /**
+             * Gross Before Discounts
+             * @default 0.00
+             */
+            gross_before_discounts: string;
+            /**
+             * Discounts
+             * @default 0.00
+             */
+            discounts: string;
+            /**
+             * Tax
+             * @default 0.00
+             */
+            tax: string;
             /** Net Revenue */
             net_revenue: string;
             /** Cost Of Goods */
@@ -18364,6 +18420,38 @@ export interface components {
             /** Collected At */
             collected_at?: string | null;
         };
+        /** ReportSalesComparison */
+        ReportSalesComparison: {
+            /**
+             * From Date
+             * Format: date
+             */
+            from_date: string;
+            /**
+             * To Date
+             * Format: date
+             */
+            to_date: string;
+            /** Gross Sales */
+            gross_sales: string;
+            /** Discounts */
+            discounts: string;
+            /** Net Sales */
+            net_sales: string;
+            /** Refunds */
+            refunds: string;
+            /** Net After Refunds */
+            net_after_refunds: string;
+            /** Transactions */
+            transactions: number;
+            /** Average Order */
+            average_order: string;
+            /**
+             * Items Sold
+             * @default 0
+             */
+            items_sold: number;
+        };
         /** ReportSummary */
         ReportSummary: {
             /**
@@ -18388,6 +18476,11 @@ export interface components {
             transactions: number;
             /** Refunds */
             refunds: string;
+            /**
+             * Refunded Revenue
+             * @default 0.00
+             */
+            refunded_revenue: string;
             /** Average Order */
             average_order: string;
             /**
@@ -18431,6 +18524,11 @@ export interface components {
              */
             days_in_period: number;
             /**
+             * Days With Sales
+             * @default 0
+             */
+            days_with_sales: number;
+            /**
              * Average Daily Net
              * @default 0.00
              */
@@ -18440,6 +18538,22 @@ export interface components {
              * @default 0.00
              */
             projected_next_30_days: string;
+            /**
+             * Projected Next 30 Days Low
+             * @default 0.00
+             */
+            projected_next_30_days_low: string;
+            /**
+             * Projected Next 30 Days High
+             * @default 0.00
+             */
+            projected_next_30_days_high: string;
+            /**
+             * Projection Ready
+             * @default false
+             */
+            projection_ready: boolean;
+            previous?: components["schemas"]["ReportSalesComparison"] | null;
             /** Top Products */
             top_products?: {
                 [key: string]: unknown;
@@ -29409,6 +29523,7 @@ export interface operations {
             query?: {
                 from_date?: string | null;
                 to_date?: string | null;
+                compare?: boolean;
             };
             header?: {
                 "X-Store-ID"?: string | null;

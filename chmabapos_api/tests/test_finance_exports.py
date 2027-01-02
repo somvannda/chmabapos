@@ -59,7 +59,8 @@ async def test_profit_loss_and_expense_exports_are_csv() -> None:
             assert statement.headers["content-type"].startswith("text/csv")
             body = statement.text
             assert "Chmaba profit & loss" in body
-            assert "Revenue (net of refunds)" in body
+            assert "Revenue (net of discounts and refunds)" in body
+            assert "Discounts" in body
             assert "Cost of goods sold" in body
             assert "Net profit" in body
             assert "Rent" in body

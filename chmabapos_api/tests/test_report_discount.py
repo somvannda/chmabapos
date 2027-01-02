@@ -32,9 +32,19 @@ async def test_reports_attribute_the_order_discount() -> None:
             row = next(item for item in body["rows"] if item["product_id"] == product["id"])
             assert Decimal(str(row["revenue"])) == Decimal("160.00")
 
+            # The category breakdown reports the same net revenue as margin.
+            summary = (await client.get("/api/v1/reports/summary", headers=store_headers)).json()
+            assert Decimal(str(summary["discounts"])) == Decimal("40.00")
+            assert Decimal(str(summary["net_after_refunds"])) == Decimal(str(order.json()["total"]))
+            assert Decimal(str(summary["category_sales"][0]["amount"])) == Decimal("160.00")
+            assert Decimal(str(body["by_category"][0]["revenue"])) == Decimal("160.00")
+
             condition = await client.get("/api/v1/reports/condition", headers=store_headers)
             assert condition.status_code == 200, condition.text
-            assert Decimal(str(condition.json()["revenue"])) == Decimal("160.00")
+            # A sale with no condition grade is not graded stock: it is reported
+            # separately so it never inflates "graded revenue".
+            assert Decimal(str(condition.json()["revenue"])) == Decimal("0.00")
+            assert Decimal(str(condition.json()["unassessed_revenue"])) == Decimal("160.00")
     finally:
         if company_id:
             await cleanup_company(company_id, [email] if email else [])

@@ -66,7 +66,7 @@ function ThemeToggle() {  const { theme, toggleTheme } = useTheme();  return <bu
 
 const money = (value, currency = "USD") => {  const amount = Number(value) || 0;  if (currency === "KHR") return `${Math.round(amount * 4000).toLocaleString()}៛`;  return `$${amount.toFixed(2)}`;};
 
-function formatCurrencyAmount(value, code = "USD") {  const amount = Number(value) || 0;  if (code === "KHR") return `${Math.round(amount).toLocaleString()}៛`;  if (code === "THB") return `฿${amount.toFixed(2)}`;  return `$${amount.toFixed(2)}`;}
+function formatCurrencyAmount(value, code = "USD") {  const amount = Number(value) || 0;  const format = (options) => amount.toLocaleString("en-US", options);  if (code === "KHR") return `${Math.round(amount).toLocaleString("en-US")}៛`;  if (code === "THB") return `฿${format({ minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;  return `$${format({ minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;}
 
 function amountForCurrency(value, currencyCode, rates, baseCurrency = "USD") {  if (currencyCode === baseCurrency) return Number(value) || 0;  const direct = rates.find((item) => item.base_currency_code === baseCurrency && item.quote_currency_code === currencyCode && item.is_active);  if (direct) return (Number(value) || 0) * Number(direct.rate);  const inverse = rates.find((item) => item.base_currency_code === currencyCode && item.quote_currency_code === baseCurrency && item.is_active);  if (inverse) return (Number(value) || 0) / Number(inverse.rate);  return null;}
 

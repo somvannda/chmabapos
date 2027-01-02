@@ -21,7 +21,7 @@ function MetricCard({ label, value, change, direction, tone, icon: Icon, detail,
     </div>
     <div className="mt-3 flex items-center justify-between gap-2">
       <span className={`inline-flex items-center gap-1 text-[11px] font-bold ${trend.className}`}><TrendIcon size={13} />{change}</span>
-      <span className="truncate text-[10px] text-[#a4a5ad]">{detail}</span>
+      <span className="text-right text-[10px] leading-4 text-[#a4a5ad]">{detail}</span>
     </div>
   </>;
   const className = "surface-shadow card-border block w-full rounded-2xl bg-white p-4 text-left dark:bg-[#1f2025] sm:p-5";
