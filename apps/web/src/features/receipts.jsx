@@ -19,6 +19,7 @@ import {
 import { Field, Dropdown, Button, Badge, formatCurrencyAmount, Modal } from "../components/ui";
 import { formatDate, formatDateTime } from "../lib/dateFormat";
 import { printInBrowser } from "../lib/printing";
+import { receiptPreferences } from "../lib/receiptTemplates";
 import { api } from "../api";
 
 const BASE_FONT_SIZE = 10;
@@ -284,7 +285,7 @@ function getFallbackLayout() {
 function layoutFromTemplates(prefs) {
   const templates = prefs?.receipt_templates;
   if (!templates || typeof templates !== "object") return null;
-  const names = Object.keys(templates);
+  const names = Object.keys(templates).filter((name) => name !== "buyback");
   if (!names.length) return null;
   const preferred = [prefs.receipt_default_template, prefs.receipt_active_template].find((name) => name && names.includes(name));
   const name = preferred || names[0];
@@ -364,7 +365,7 @@ function itemDetailRows(item, prefs, classes) {
 
 function ProfessionalSection({ type, order, workspace, lang = "en", labels = {} }) {
   const currency = order.currency_code || workspace?.store?.currency_code || "USD";
-  const prefs = workspace?.store?.preferences || {};
+  const prefs = receiptPreferences(workspace);
   const customerName = order.customer?.name || order.customer_name;
   const customerPhone = order.customer?.phone;
   const customerEmail = order.customer?.email;
@@ -480,7 +481,7 @@ function ProfessionalSection({ type, order, workspace, lang = "en", labels = {} 
 
 function ClassicSection({ type, order, workspace, lang = "en", labels = {} }) {
   const currency = order.currency_code || workspace?.store?.currency_code || "USD";
-  const prefs = workspace?.store?.preferences || {};
+  const prefs = receiptPreferences(workspace);
   const customerName = order.customer?.name || order.customer_name;
   const customerPhone = order.customer?.phone;
   const customerEmail = order.customer?.email;
@@ -634,7 +635,7 @@ function ReservationNote({ order, workspace }) {
 }
 
 function ReceiptProfessionalBody({ order, workspace }) {
-  const prefs = workspace?.store?.preferences || {};
+  const prefs = receiptPreferences(workspace);
   const lang = prefs.receipt_language || "en";
   const labels = prefs.receipt_labels || { en: {}, km: {} };
   const sections = getReceiptLayout(prefs).filter((section) => section.enabled);
@@ -656,7 +657,7 @@ function ReceiptProfessionalBody({ order, workspace }) {
 }
 
 function ReceiptClassicBody({ order, workspace }) {
-  const prefs = workspace?.store?.preferences || {};
+  const prefs = receiptPreferences(workspace);
   const lang = prefs.receipt_language || "en";
   const labels = prefs.receipt_labels || { en: {}, km: {} };
   const sections = getReceiptLayout(prefs).filter((section) => section.enabled);
@@ -678,21 +679,26 @@ function ReceiptClassicBody({ order, workspace }) {
 }
 
 function ReceiptSheetBody({ order, workspace }) {
-  const prefs = workspace?.store?.preferences || {};
+  const prefs = receiptPreferences(workspace);
   const size = prefs.receipt_size === "a4" ? "a4" : prefs.receipt_size === "a5" ? "a5" : "thermal";
   const template = size === "thermal" ? "classic" : prefs.receipt_template === "professional" ? "professional" : "classic";
   return template === "professional" ? <ReceiptProfessionalBody order={order} workspace={workspace} /> : <ReceiptClassicBody order={order} workspace={workspace} />;
 }
 
 function ReceiptLiveSheet({ workspace, draft }) {
-  const prefs = draft || {};
+  const basePrefs = receiptPreferences(workspace);
+  const prefs = { ...basePrefs, ...(draft || {}) };
   const size = prefs.receipt_size === "a4" ? "a4" : prefs.receipt_size === "a5" ? "a5" : "thermal";
   const template = size === "thermal" ? "classic" : prefs.receipt_template === "professional" ? "professional" : "classic";
   const mmW = size === "thermal" ? 80 : size === "a5" ? 148 : 210;
   const mmH = size === "thermal" ? null : size === "a5" ? 210 : 297;
   const width = Math.round(mmW * 3.779527559055118);
   const minHeight = mmH ? Math.round(mmH * 3.779527559055118) : null;
-  const pw = { ...workspace, store: { ...(workspace?.store || {}), preferences: { ...(workspace?.store?.preferences || {}), ...prefs } } };
+  const pw = {
+    ...workspace,
+    company: { ...(workspace?.company || {}), receipt_templates: {}, buyback_receipt_templates: {} },
+    store: { ...(workspace?.store || {}), preferences: prefs },
+  };
   const order = buildReceiptDemo(workspace, prefs);
   const [holder, setHolder] = useState(null);
   const [sheet, setSheet] = useState(null);
@@ -806,18 +812,8 @@ function buildInitialBuybackName(prefs) {
   return names[0] || "Default";
 }
 
-function ReceiptsPane({ workspace, onUpdateStore, notify, loading }) {
-  const prefs = workspace?.store?.preferences || {};
-  const [activeTab, setActiveTab] = useState("sales");
-  const [buybackForm, setBuybackForm] = useState({
-    buyback_receipt_prefix: prefs.buyback_receipt_prefix || "BB",
-    buyback_receipt_size: prefs.buyback_receipt_size || prefs.receipt_size || "thermal",
-    buyback_receipt_template: prefs.buyback_receipt_template || (["professional", "detailed"].includes(prefs.receipt_template) ? "professional" : "classic"),
-    buyback_receipt_logo: prefs.buyback_receipt_logo || "",
-    buyback_receipt_declaration: prefs.buyback_receipt_declaration || "",
-    buyback_receipt_note: prefs.buyback_receipt_note ?? prefs.receipt_note ?? "",
-  });
-  const [form, setForm] = useState({
+function buildReceiptForm(prefs) {
+  return {
     receipt_prefix: prefs.receipt_prefix || "CHM",
     tax_label: prefs.tax_label || "Service tax",
     tax_inclusive: Boolean(prefs.tax_inclusive),
@@ -833,29 +829,67 @@ function ReceiptsPane({ workspace, onUpdateStore, notify, loading }) {
     receipt_show_variant: prefs.receipt_show_variant !== false,
     receipt_show_attributes: prefs.receipt_show_attributes !== false,
     receipt_show_serial: prefs.receipt_show_serial !== false,
-  });
+  };
+}
+
+function buildBuybackForm(prefs) {
+  return {
+    buyback_receipt_prefix: prefs.buyback_receipt_prefix || "BB",
+    buyback_receipt_size: prefs.buyback_receipt_size || prefs.receipt_size || "thermal",
+    buyback_receipt_template: prefs.buyback_receipt_template || (["professional", "detailed"].includes(prefs.receipt_template) ? "professional" : "classic"),
+    buyback_receipt_logo: prefs.buyback_receipt_logo || "",
+    buyback_receipt_declaration: prefs.buyback_receipt_declaration || "",
+    buyback_receipt_note: prefs.buyback_receipt_note ?? prefs.receipt_note ?? "",
+  };
+}
+
+function buildSalesDefaultName(prefs) {
+  const names = prefs.receipt_templates && typeof prefs.receipt_templates === "object" ? Object.keys(prefs.receipt_templates) : [];
+  const salesNames = names.filter((name) => name !== "buyback");
+  if (prefs.receipt_default_template && salesNames.includes(prefs.receipt_default_template)) return prefs.receipt_default_template;
+  if (prefs.receipt_active_template && salesNames.includes(prefs.receipt_active_template)) return prefs.receipt_active_template;
+  return salesNames[0] || "Default";
+}
+
+function buildBuybackDefaultName(prefs) {
+  const names = prefs.buyback_receipt_templates && typeof prefs.buyback_receipt_templates === "object"
+    ? Object.keys(prefs.buyback_receipt_templates)
+    : [];
+  if (prefs.buyback_receipt_default_template && names.includes(prefs.buyback_receipt_default_template)) return prefs.buyback_receipt_default_template;
+  if (prefs.buyback_receipt_active_template && names.includes(prefs.buyback_receipt_active_template)) return prefs.buyback_receipt_active_template;
+  return names[0] || "Default";
+}
+
+function ReceiptsPane({ workspace, onUpdateStore, onUpdateCompany, notify, loading }) {
+  const storePrefs = workspace?.store?.preferences || {};
+  const prefs = receiptPreferences(workspace);
+  const [activeTab, setActiveTab] = useState("sales");
+  const [buybackForm, setBuybackForm] = useState(() => buildBuybackForm(prefs));
+  const [form, setForm] = useState(() => buildReceiptForm(prefs));
   const [salesTemplates, setSalesTemplates] = useState(() => buildInitialTemplates(prefs));
   const [buybackTemplates, setBuybackTemplates] = useState(() => buildInitialBuybackTemplates(prefs));
   const [salesActiveName, setSalesActiveName] = useState(() => buildInitialName(prefs));
   const [buybackActiveName, setBuybackActiveName] = useState(() => buildInitialBuybackName(prefs));
-  const [salesDefaultName, setSalesDefaultName] = useState(() => {
-    const names = prefs.receipt_templates && typeof prefs.receipt_templates === "object" ? Object.keys(prefs.receipt_templates) : [];
-    const salesNames = names.filter((name) => name !== "buyback");
-    if (prefs.receipt_default_template && salesNames.includes(prefs.receipt_default_template)) return prefs.receipt_default_template;
-    if (prefs.receipt_active_template && salesNames.includes(prefs.receipt_active_template)) return prefs.receipt_active_template;
-    return salesNames[0] || "Default";
-  });
-  const [buybackDefaultName, setBuybackDefaultName] = useState(() => {
-    const names = prefs.buyback_receipt_templates && typeof prefs.buyback_receipt_templates === "object"
-      ? Object.keys(prefs.buyback_receipt_templates)
-      : [];
-    if (prefs.buyback_receipt_default_template && names.includes(prefs.buyback_receipt_default_template)) return prefs.buyback_receipt_default_template;
-    if (prefs.buyback_receipt_active_template && names.includes(prefs.buyback_receipt_active_template)) return prefs.buyback_receipt_active_template;
-    return names[0] || "Default";
-  });
+  const [salesDefaultName, setSalesDefaultName] = useState(() => buildSalesDefaultName(prefs));
+  const [buybackDefaultName, setBuybackDefaultName] = useState(() => buildBuybackDefaultName(prefs));
   const [newName, setNewName] = useState("");
   const [labelsOpen, setLabelsOpen] = useState(false);
   const [dragIndex, setDragIndex] = useState(null);
+  const storeId = workspace?.store?.id;
+  // Switching stores keeps this page open, so reload this store's fields and
+  // active selections while keeping the shared company templates.
+  useEffect(() => {
+    const nextPrefs = receiptPreferences(workspace);
+    setBuybackForm(buildBuybackForm(nextPrefs));
+    setForm(buildReceiptForm(nextPrefs));
+    setSalesTemplates(buildInitialTemplates(nextPrefs));
+    setBuybackTemplates(buildInitialBuybackTemplates(nextPrefs));
+    setSalesActiveName(buildInitialName(nextPrefs));
+    setBuybackActiveName(buildInitialBuybackName(nextPrefs));
+    setSalesDefaultName(buildSalesDefaultName(nextPrefs));
+    setBuybackDefaultName(buildBuybackDefaultName(nextPrefs));
+    setNewName("");
+  }, [storeId]);
 
   const isBuybackTab = activeTab === "buyback";
   const activeForm = isBuybackTab ? buybackForm : form;
@@ -885,25 +919,34 @@ function ReceiptsPane({ workspace, onUpdateStore, notify, loading }) {
     const selectedLayout = nextTemplates[active] || [];
     const preferences = isBuybackTab
       ? {
-        ...prefs,
+        ...storePrefs,
         ...buybackForm,
-        buyback_receipt_templates: nextTemplates,
         buyback_receipt_active_template: active,
         buyback_receipt_default_template: def,
       }
       : {
-        ...prefs,
+        ...storePrefs,
         ...form,
-        receipt_templates: {
-          ...nextTemplates,
-          ...(Array.isArray(prefs.receipt_templates?.buyback) && !prefs.buyback_receipt_templates
-            ? { buyback: prefs.receipt_templates.buyback }
-            : {}),
-        },
         receipt_active_template: active,
         receipt_default_template: def,
         receipt_layout: selectedLayout,
       };
+    if (onUpdateCompany) {
+      const companyPatch = isBuybackTab
+        ? { buyback_receipt_templates: nextTemplates }
+        : { receipt_templates: nextTemplates };
+      const company = await onUpdateCompany(companyPatch, { silent: true, refresh: false });
+      if (!company) return null;
+    } else if (isBuybackTab) {
+      preferences.buyback_receipt_templates = nextTemplates;
+    } else {
+      preferences.receipt_templates = {
+        ...nextTemplates,
+        ...(Array.isArray(storePrefs.receipt_templates?.buyback) && !storePrefs.buyback_receipt_templates
+          ? { buyback: storePrefs.receipt_templates.buyback }
+          : {}),
+      };
+    }
     const updated = await onUpdateStore({ preferences });
     if (updated) notify("Receipt saved");
     return updated;
@@ -1013,6 +1056,7 @@ function ReceiptsPane({ workspace, onUpdateStore, notify, loading }) {
         <div>
           <h3 className="text-sm font-extrabold">Receipts</h3>
           <p className="mt-1 text-xs leading-5 text-[#92939d]">Configure sales and buyback documents independently.</p>
+          <p className="mt-1 text-[10px] leading-4 text-[#92939d]">Layout templates are shared across all stores in your workspace. Paper size, logo, note, and the active template stay specific to this store.</p>
         </div>
         <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#f0efff] text-[#6957f5]"><Receipt size={17} /></div>
       </div>
@@ -1275,7 +1319,7 @@ function ReceiptsPane({ workspace, onUpdateStore, notify, loading }) {
 function ReceiptModal({ order, workspace, onClose, token, storeId, notify, onPrint }) {
   const [emailing, setEmailing] = useState(false);
   if (!order) return null;
-  const prefs = workspace?.store?.preferences || {};
+  const prefs = receiptPreferences(workspace);
   const receiptSize = prefs.receipt_size || "thermal";
   const receiptTemplate = prefs.receipt_size === "thermal" ? "classic" : prefs.receipt_template === "professional" ? "professional" : "classic";
   const canEmail = Boolean(order.customer?.email) && ["paid", "refunded", "pending_pickup"].includes(order.status);
@@ -1373,7 +1417,7 @@ function getBuybackReceiptTemplate(prefs = {}) {
 function BuybackSection({ type, tradeIn, workspace, lang = "en", labels = {} }) {
   const currency = workspace?.store?.currency_code || workspace?.company?.default_currency_code || "USD";
   const isElectronics = workspace?.company?.vertical === "electronics";
-  const prefs = workspace?.store?.preferences || {};
+  const prefs = receiptPreferences(workspace);
   const customerName = tradeIn?.customer?.name || tradeIn?.customer_name;
   const customerPhone = tradeIn?.customer?.phone;
   const receiptPrefix = String(prefs.buyback_receipt_prefix || "BB").trim().toUpperCase() || "BB";
@@ -1450,7 +1494,7 @@ function BuybackSection({ type, tradeIn, workspace, lang = "en", labels = {} }) 
 }
 
 function BuybackReceiptBody({ tradeIn, workspace }) {
-  const prefs = workspace?.store?.preferences || {};
+  const prefs = receiptPreferences(workspace);
   const lang = prefs.receipt_language || "en";
   const labels = prefs.receipt_labels || { en: {}, km: {} };
   const sections = getBuybackLayout(prefs).filter((section) => section.enabled);
@@ -1470,8 +1514,9 @@ function BuybackReceiptBody({ tradeIn, workspace }) {
 }
 
 function BuybackReceiptLiveSheet({ workspace, draft }) {
+  const basePrefs = receiptPreferences(workspace);
   const prefs = {
-    ...(workspace?.store?.preferences || {}),
+    ...basePrefs,
     ...(draft || {}),
   };
   const size = prefs.buyback_receipt_size === "a4" ? "a4" : prefs.buyback_receipt_size === "a5" ? "a5" : "thermal";
@@ -1482,6 +1527,7 @@ function BuybackReceiptLiveSheet({ workspace, draft }) {
   const minHeight = mmH ? Math.round(mmH * 3.779527559055118) : null;
   const previewWorkspace = {
     ...workspace,
+    company: { ...(workspace?.company || {}), receipt_templates: {}, buyback_receipt_templates: {} },
     store: {
       ...(workspace?.store || {}),
       preferences: prefs,
@@ -1571,7 +1617,7 @@ function BuybackReceiptLiveSheet({ workspace, draft }) {
 
 function BuybackReceiptPrintSheet({ tradeIn, workspace }) {
   if (!tradeIn) return null;
-  const prefs = workspace?.store?.preferences || {};
+  const prefs = receiptPreferences(workspace);
   const receiptSize = getBuybackReceiptSize(prefs);
   const receiptTemplate = getBuybackReceiptTemplate(prefs);
   return (
@@ -1585,7 +1631,7 @@ function BuybackReceiptPrintSheet({ tradeIn, workspace }) {
 
 function BuybackReceiptModal({ tradeIn, workspace, onClose, onPrint }) {
   if (!tradeIn) return null;
-  const prefs = workspace?.store?.preferences || {};
+  const prefs = receiptPreferences(workspace);
   const receiptSize = getBuybackReceiptSize(prefs);
   const receiptTemplate = getBuybackReceiptTemplate(prefs);
   const prefix = String(prefs.buyback_receipt_prefix || "BB").trim().toUpperCase() || "BB";
@@ -1606,7 +1652,7 @@ function BuybackReceiptModal({ tradeIn, workspace, onClose, onPrint }) {
 
 function ReceiptPrintSheet({ order, workspace }) {
   if (!order) return null;
-  const prefs = workspace?.store?.preferences || {};
+  const prefs = receiptPreferences(workspace);
   const receiptSize = prefs.receipt_size || "thermal";
   const receiptTemplate = prefs.receipt_size === "thermal" ? "classic" : prefs.receipt_template === "professional" ? "professional" : "classic";
   return (
