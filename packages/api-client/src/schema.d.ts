@@ -12151,6 +12151,18 @@ export interface components {
              * @default
              */
             time_format: string;
+            /** Receipt Templates */
+            receipt_templates?: {
+                [key: string]: {
+                    [key: string]: unknown;
+                }[];
+            };
+            /** Buyback Receipt Templates */
+            buyback_receipt_templates?: {
+                [key: string]: {
+                    [key: string]: unknown;
+                }[];
+            };
             /**
              * Created At
              * Format: date-time
@@ -12187,6 +12199,18 @@ export interface components {
             date_format?: string | null;
             /** Time Format */
             time_format?: string | null;
+            /** Receipt Templates */
+            receipt_templates?: {
+                [key: string]: {
+                    [key: string]: unknown;
+                }[];
+            } | null;
+            /** Buyback Receipt Templates */
+            buyback_receipt_templates?: {
+                [key: string]: {
+                    [key: string]: unknown;
+                }[];
+            } | null;
         };
         /** ConditionBatteryBucket */
         ConditionBatteryBucket: {
