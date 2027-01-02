@@ -19,7 +19,7 @@ import {
 import { Field, Dropdown, Button, Badge, formatCurrencyAmount, Modal } from "../components/ui";
 import { formatDate, formatDateTime } from "../lib/dateFormat";
 import { printInBrowser } from "../lib/printing";
-import { receiptPreferences } from "../lib/receiptTemplates";
+import { receiptPreferences, SHARED_RECEIPT_PREFERENCE_KEYS } from "../lib/receiptTemplates";
 import { api } from "../api";
 
 const BASE_FONT_SIZE = 10;
@@ -925,15 +925,18 @@ function ReceiptsPane({ workspace, onUpdateStore, onUpdateCompany, notify, loadi
     const active = nextActive && nextTemplates[nextActive] ? nextActive : names[0] || "Default";
     const def = nextDefault && nextTemplates[nextDefault] ? nextDefault : active;
     const selectedLayout = nextTemplates[active] || [];
+    const storeOnlyPrefs = onUpdateCompany
+      ? Object.fromEntries(Object.entries(storePrefs).filter(([key]) => !SHARED_RECEIPT_PREFERENCE_KEYS.includes(key)))
+      : storePrefs;
     const preferences = isBuybackTab
       ? {
-        ...storePrefs,
+        ...storeOnlyPrefs,
         ...buybackForm,
         buyback_receipt_active_template: active,
         buyback_receipt_default_template: def,
       }
       : {
-        ...storePrefs,
+        ...storeOnlyPrefs,
         ...form,
         receipt_active_template: active,
         receipt_default_template: def,
@@ -945,11 +948,13 @@ function ReceiptsPane({ workspace, onUpdateStore, onUpdateCompany, notify, loadi
           buyback_receipt_templates: nextTemplates,
           buyback_receipt_active_template: active,
           buyback_receipt_default_template: def,
+          buyback_receipt_preferences: buybackForm,
         }
         : {
           receipt_templates: nextTemplates,
           receipt_active_template: active,
           receipt_default_template: def,
+          receipt_preferences: form,
         };
       const company = await onUpdateCompany(companyPatch, { silent: true, refresh: false });
       if (!company) return null;
@@ -1072,7 +1077,7 @@ function ReceiptsPane({ workspace, onUpdateStore, onUpdateCompany, notify, loadi
         <div>
           <h3 className="text-sm font-extrabold">Receipts</h3>
           <p className="mt-1 text-xs leading-5 text-[#92939d]">Configure sales and buyback documents independently.</p>
-          <p className="mt-1 text-[10px] leading-4 text-[#92939d]">Layout templates and the active/default template are shared across all stores in your workspace. Paper size, logo, note, and other receipt fields stay specific to this store.</p>
+          <p className="mt-1 text-[10px] leading-4 text-[#92939d]">Receipt design and settings are shared across all stores in your workspace. Store name, address, phone, and email print from each store.</p>
         </div>
         <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#f0efff] text-[#6957f5]"><Receipt size={17} /></div>
       </div>

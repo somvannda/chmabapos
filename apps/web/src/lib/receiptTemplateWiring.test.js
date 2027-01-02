@@ -30,8 +30,13 @@ test("shared receipt templates: saving a layout writes templates to the company 
   );
   assert.match(
     persist[0],
-    /buyback_receipt_templates: nextTemplates[\s\S]*buyback_receipt_active_template: active[\s\S]*buyback_receipt_default_template: def[\s\S]*receipt_templates: nextTemplates[\s\S]*receipt_active_template: active[\s\S]*receipt_default_template: def/,
-    "sales and buyback layouts plus their active/default choice must be sent as shared company values",
+    /buyback_receipt_templates: nextTemplates[\s\S]*buyback_receipt_active_template: active[\s\S]*buyback_receipt_default_template: def[\s\S]*buyback_receipt_preferences: buybackForm[\s\S]*receipt_templates: nextTemplates[\s\S]*receipt_active_template: active[\s\S]*receipt_default_template: def[\s\S]*receipt_preferences: form/,
+    "sales and buyback layouts, design fields and active/default choices must be sent as shared company values",
+  );
+  assert.match(
+    persist[0],
+    /SHARED_RECEIPT_PREFERENCE_KEYS/,
+    "saving must strip shared receipt fields from the store preferences update",
   );
   assert.doesNotMatch(
     persist[0],
