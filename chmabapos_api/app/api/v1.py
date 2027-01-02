@@ -2437,14 +2437,16 @@ async def update_company(payload: CompanyUpdateRequest, membership: Membership =
         "receipt_templates",
         "receipt_active_template",
         "receipt_default_template",
+        "receipt_preferences",
         "buyback_receipt_templates",
         "buyback_receipt_active_template",
         "buyback_receipt_default_template",
+        "buyback_receipt_preferences",
     )
     if any(field in payload.model_fields_set for field in receipt_fields):
-        # Shared receipt layouts and the active/default layout choice live in the
-        # same company settings bag so a layout designed in one store is selected
-        # in every other store too.
+        # Shared receipt layouts, design fields and the active/default layout
+        # choice live in the same company settings bag so a receipt designed in
+        # one store looks the same in every other store.
         settings_bag = dict(company.settings or {})
         for field in receipt_fields:
             if field not in payload.model_fields_set:
@@ -2455,6 +2457,21 @@ async def update_company(payload: CompanyUpdateRequest, membership: Membership =
             else:
                 settings_bag.pop(field, None)
         company.settings = settings_bag
+    if "receipt_preferences" in payload.model_fields_set or "buyback_receipt_preferences" in payload.model_fields_set:
+        # Keep the store preference copy in step for readers such as order
+        # numbering and tax calculation, which still resolve those values per
+        # store.
+        shared_receipt_prefs: dict = {}
+        for key in ("receipt_preferences", "buyback_receipt_preferences"):
+            value = (company.settings or {}).get(key)
+            if isinstance(value, dict):
+                shared_receipt_prefs.update(value)
+        if shared_receipt_prefs:
+            stores = (await db.execute(select(Store).where(Store.company_id == company.id))).scalars().all()
+            for store in stores:
+                prefs = dict(store.preferences or {})
+                prefs.update(shared_receipt_prefs)
+                store.preferences = prefs
     if "aba_payway_links" in payload.model_fields_set and payload.aba_payway_links is not None:
         for currency, link in payload.aba_payway_links.items():
             await sync_aba_payway_link(db, company, link, external_id=f"company:{company.id}", merchant_name=company.name, currency=currency)
@@ -3942,6 +3959,11 @@ async def create_store(payload: StoreCreateRequest, membership: Membership = set
     currency_result = await db.execute(select(Currency).where(Currency.code == payload.currency_code, Currency.is_active.is_(True)))
     if not currency_result.scalar_one_or_none():
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Currency is not supported")
+    shared_receipt_prefs: dict = {}
+    for key in ("receipt_preferences", "buyback_receipt_preferences"):
+        value = (company.settings or {}).get(key)
+        if isinstance(value, dict):
+            shared_receipt_prefs.update(value)
     store = Store(
         company_id=company.id,
         name=payload.name.strip(),
@@ -3952,6 +3974,7 @@ async def create_store(payload: StoreCreateRequest, membership: Membership = set
         currency_code=payload.currency_code,
         slug=await _resolve_store_slug(db, company.id, payload.slug, payload.name),
         listed_in_directory=bool(payload.listed_in_directory),
+        preferences=shared_receipt_prefs or None,
     )
     db.add(store)
     await db.flush()

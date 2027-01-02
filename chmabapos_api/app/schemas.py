@@ -308,9 +308,11 @@ class CompanyRead(APIModel):
     receipt_templates: dict[str, list[dict]] = Field(default_factory=dict)
     receipt_active_template: str = ""
     receipt_default_template: str = ""
+    receipt_preferences: dict[str, Any] = Field(default_factory=dict)
     buyback_receipt_templates: dict[str, list[dict]] = Field(default_factory=dict)
     buyback_receipt_active_template: str = ""
     buyback_receipt_default_template: str = ""
+    buyback_receipt_preferences: dict[str, Any] = Field(default_factory=dict)
     created_at: datetime
 
 
@@ -502,9 +504,11 @@ class CompanyUpdateRequest(BaseModel):
     receipt_templates: dict[str, list[dict]] | None = None
     receipt_active_template: str | None = None
     receipt_default_template: str | None = None
+    receipt_preferences: dict[str, Any] | None = None
     buyback_receipt_templates: dict[str, list[dict]] | None = None
     buyback_receipt_active_template: str | None = None
     buyback_receipt_default_template: str | None = None
+    buyback_receipt_preferences: dict[str, Any] | None = None
 
     @field_validator("date_format", mode="after")
     @classmethod

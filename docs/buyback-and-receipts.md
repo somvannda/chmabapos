@@ -176,11 +176,13 @@ different legal meaning and different required fields:
 The web app already has a full template system
 (`apps/web/src/features/receipts.jsx`):
 
-- Named templates and the active/default template choice are shared across the
-  workspace in `company.settings` (`receipt_templates`,
-  `buyback_receipt_templates`, plus their active/default template names).
-  Each store keeps its own receipt fields (prefix, logo, note, paper size,
-  labels, etc.) in its own `preferences`.
+- Named templates, the active/default template choice, and the receipt design
+  settings (paper size, Classic/Professional template, language, logo, note,
+  labels, item details, tax label/toggles and buyback design) are shared across
+  the workspace in `company.settings` (`receipt_templates`,
+  `buyback_receipt_templates`, their active/default template names, and
+  `receipt_preferences` / `buyback_receipt_preferences`). Store name, address,
+  phone and email still print from the active store.
 - Sections from `RECEIPT_SECTIONS`: `logo`, `business_name`, `store_name`,
   `order_number`, `receipt_date`, `cashier`, `address`, `phone`, `email`,
   `tax_id`, `customer_name`, `customer_phone`, `items`, `note`, plus blank
@@ -250,8 +252,9 @@ existing sales receipt editor:
 - **Print automatically**: after a buyback is accepted, print immediately
   (mirrors *Auto-print receipt* for sales).
 
-All customization is stored as store preferences, so it survives reprints and
-applies company/store-wide.
+All receipt customization is stored on the company (and mirrored onto each store
+for the backend prefix/tax readers), so it survives reprints and applies
+workspace-wide.
 
 ### 7.5 Printing
 
