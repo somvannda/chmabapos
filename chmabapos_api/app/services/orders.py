@@ -290,6 +290,30 @@ async def next_received_lot_selling_price(
     return batch.selling_price if batch is not None else None
 
 
+async def stock_unit_cost_with_source(db: AsyncSession, *, company_id: UUID, store_id: UUID, product_id: UUID, variant_id: UUID | None, quantity: Decimal, costing_method: str = "wac") -> tuple[Decimal | None, str | None]:
+    """Best-known per-unit cost for a non-serial stock draw and where it came from.
+
+    Mirrors the costing basis a sale line gets at fulfillment: FIFO/FEFO batch
+    layers first, then the weighted average of costed inflows, then the variant
+    or product catalog cost. ``(None, None)`` means the cost is unknown.
+    """
+    if costing_method in ("fifo", "fefo"):
+        batch_cost = await _batch_unit_cost(db, company_id, store_id, product_id, variant_id, quantity, costing_method)
+        if batch_cost is not None:
+            return batch_cost, "batch"
+    average = await weighted_average_cost(db, store_id, product_id, variant_id)
+    if average is not None:
+        return average, "weighted_average"
+    if variant_id:
+        variant_cost = await db.scalar(select(ProductVariant.cost_price).where(ProductVariant.id == variant_id))
+        if variant_cost is not None:
+            return variant_cost, "variant"
+    product_cost = await db.scalar(select(Product.cost_price).where(Product.id == product_id))
+    if product_cost is not None:
+        return product_cost, "product"
+    return None, None
+
+
 async def stock_unit_cost(db: AsyncSession, *, company_id: UUID, store_id: UUID, product_id: UUID, variant_id: UUID | None, quantity: Decimal, costing_method: str = "wac") -> Decimal | None:
     """Best-known per-unit cost for a non-serial stock draw.
 
@@ -297,18 +321,16 @@ async def stock_unit_cost(db: AsyncSession, *, company_id: UUID, store_id: UUID,
     layers first, then the weighted average of costed inflows, then the variant
     or product catalog cost. ``None`` means the cost is unknown.
     """
-    if costing_method in ("fifo", "fefo"):
-        batch_cost = await _batch_unit_cost(db, company_id, store_id, product_id, variant_id, quantity, costing_method)
-        if batch_cost is not None:
-            return batch_cost
-    average = await weighted_average_cost(db, store_id, product_id, variant_id)
-    if average is not None:
-        return average
-    if variant_id:
-        variant_cost = await db.scalar(select(ProductVariant.cost_price).where(ProductVariant.id == variant_id))
-        if variant_cost is not None:
-            return variant_cost
-    return await db.scalar(select(Product.cost_price).where(Product.id == product_id))
+    cost, _source = await stock_unit_cost_with_source(
+        db,
+        company_id=company_id,
+        store_id=store_id,
+        product_id=product_id,
+        variant_id=variant_id,
+        quantity=quantity,
+        costing_method=costing_method,
+    )
+    return cost
 
 
 async def consume_inventory_batches(db: AsyncSession, *, company_id: UUID, store_id: UUID, product_id: UUID, variant_id: UUID | None, quantity: Decimal, costing_method: str = "wac") -> None:

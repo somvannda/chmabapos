@@ -471,6 +471,7 @@ from app.security import create_opaque_token, create_token, create_verification_
 from app.services.billing_lifecycle import enforce_plan_capacity, pause_stores_over_capacity, record_capacity_actions, restore_capacity, revoke_staff_over_capacity
 from app.services.google_auth import GOOGLE_AUTH_URL, exchange_authorization_code, verify_google_id_token
 from app.services.orders import complete_order, consume_inventory_batches, ensure_transaction_available, hold_order_stock, load_inventory_cost_inputs, next_received_lot_selling_price, received_lot_selling_prices, release_order_stock, stock_unit_cost, transaction_usage, weighted_average_cost
+from app.services.report_costs import ReportCostResolver
 from app.services.billing_emails import queue_billing_failure_email, queue_billing_receipt_email
 from app.services.email_layout import data_table, transactional_email
 from app.services.inventory import low_stock_items
@@ -13314,6 +13315,7 @@ async def report_margin(
     combos: dict[str, dict] = {}
     by_variant: dict[str, dict] = {}
     by_category: dict[str, dict] = {}
+    cost_resolver = ReportCostResolver(db, context.store)
 
     def line_cost_source(item: OrderItem) -> str | None:
         serials = list(item.serials or [])
@@ -13344,6 +13346,8 @@ async def report_margin(
                 combo_entry["revenue"] += line_revenue
                 if item.cost_price is not None:
                     combo_entry["cost"] += item.cost_price * item.quantity
+                else:
+                    combo_entry["cost"] += await cost_resolver.item_cost(item)
                 continue
             entry = rows.setdefault(str(item.product_id), {"name": item.product_name, "sku": item.sku, "quantity": Decimal("0"), "revenue": Decimal("0"), "cost": Decimal("0"), "lines": []})
             entry["quantity"] += item.quantity
@@ -13351,16 +13355,10 @@ async def report_margin(
             if item.cost_price is not None:
                 # Cost frozen at fulfillment — historical margin is immutable.
                 line_cost = item.cost_price * item.quantity
+                cost_source = line_cost_source(item)
             else:
-                serials = list(item.serials or [])
-                serial_costs = [Decimal(serial.cost_price or 0) + Decimal(serial.refurb_cost or 0) for serial in serials if serial.cost_price is not None or serial.refurb_cost is not None]
-                if serials and len(serial_costs) == len(serials):
-                    line_cost = sum(serial_costs, Decimal("0"))
-                else:
-                    unit_cost = variant_costs.get(item.variant_id) if item.variant_id else None
-                    if unit_cost is None:
-                        unit_cost = product_costs.get(item.product_id)
-                    line_cost = (unit_cost or Decimal("0")) * item.quantity
+                line_cost, resolved_source = await cost_resolver.item_cost_with_source(item)
+                cost_source = resolved_source or line_cost_source(item)
             entry["cost"] += line_cost
             entry["lines"].append(
                 {
@@ -13372,7 +13370,7 @@ async def report_margin(
                     "quantity": item.quantity,
                     "revenue": line_revenue,
                     "cost": line_cost,
-                    "cost_source": line_cost_source(item),
+                    "cost_source": cost_source,
                 }
             )
 
@@ -13445,7 +13443,7 @@ _CUSTOM_REPORT_DIMENSIONS = {"product", "category", "variant", "day", "payment_m
 _CUSTOM_REPORT_FILTERS = {"category", "product", "payment_method", "order_type", "source"}
 
 
-def _aggregate_custom_report(orders, requested_metrics, requested_dims, product_categories, category_names, product_names, variant_names, filters):
+async def _aggregate_custom_report(orders, requested_metrics, requested_dims, product_categories, category_names, product_names, variant_names, filters, cost_resolver):
     buckets: dict[str, dict] = {}
 
     def bucket_key(order, item):
@@ -13505,8 +13503,7 @@ def _aggregate_custom_report(orders, requested_metrics, requested_dims, product_
             for item in order.items:
                 if item.combo_id or item.combo_name or not item_passes(item):
                     continue
-                if item.cost_price is not None:
-                    entry["cost"] += item.cost_price * item.quantity
+                entry["cost"] += await cost_resolver.item_cost(item)
                 entry["quantity"] += item.quantity
                 entry["units"] += item.quantity
                 entry["unit_prices"] += item.unit_price * item.quantity
@@ -13522,8 +13519,7 @@ def _aggregate_custom_report(orders, requested_metrics, requested_dims, product_
             entry["quantity"] += item.quantity
             entry["units"] += item.quantity
             entry["unit_prices"] += item.unit_price * item.quantity
-            if item.cost_price is not None:
-                entry["cost"] += item.cost_price * item.quantity
+            entry["cost"] += await cost_resolver.item_cost(item)
             entry["transactions"].add(order.id)
 
     def margin_pct(margin, revenue):
@@ -13574,6 +13570,7 @@ async def report_custom(
     sort_metric = sort_by if sort_by in _CUSTOM_REPORT_METRICS else requested_metrics[0]
     sort_key_map = {"revenue": "revenue", "cost": "cost", "margin": "margin", "quantity": "quantity", "transactions": "transactions", "items_sold": "items_sold", "avg_unit_price": "avg_unit_price", "margin_percent": "margin_percent"}
     sort_field = sort_key_map.get(sort_metric, "revenue")
+    cost_resolver = ReportCostResolver(db, context.store)
 
     async def run_window(s_at, e_at):
         orders = (await db.execute(select(Order).where(Order.store_id == context.store.id, Order.status == "paid", func.coalesce(Order.paid_at, Order.created_at) >= s_at, func.coalesce(Order.paid_at, Order.created_at) < e_at).options(selectinload(Order.items), selectinload(Order.tenders)))).scalars().unique().all()
@@ -13603,7 +13600,7 @@ async def report_custom(
                 elif name_to_id.get(raw.lower()):
                     resolved.add(name_to_id[raw.lower()])
             resolved_filters["product_ids"] = resolved
-        return _aggregate_custom_report(orders, requested_metrics, requested_dims, prod_cats, cat_names, prod_names, var_names, resolved_filters)
+        return await _aggregate_custom_report(orders, requested_metrics, requested_dims, prod_cats, cat_names, prod_names, var_names, resolved_filters, cost_resolver)
 
     rows, totals = await run_window(start_at, end_at)
     rows.sort(key=lambda r: float(getattr(r, sort_field)), reverse=(sort_dir != "asc"))
@@ -13762,10 +13759,7 @@ async def report_condition(
     start_date, end_date, start_at, end_at = _report_window(context.store, from_date, to_date)
 
     orders = (await db.execute(select(Order).where(Order.store_id == context.store.id, Order.status == "paid", func.coalesce(Order.paid_at, Order.created_at) >= start_at, func.coalesce(Order.paid_at, Order.created_at) < end_at).options(selectinload(Order.items)))).scalars().unique().all()
-    product_ids = {item.product_id for order in orders for item in order.items}
-    variant_ids = {item.variant_id for order in orders for item in order.items if item.variant_id}
-    product_costs = {pid: cost for pid, cost in (await db.execute(select(Product.id, Product.cost_price).where(Product.id.in_(product_ids)))).all()} if product_ids else {}
-    variant_costs = {vid: cost for vid, cost in (await db.execute(select(ProductVariant.id, ProductVariant.cost_price).where(ProductVariant.id.in_(variant_ids)))).all()} if variant_ids else {}
+    cost_resolver = ReportCostResolver(db, context.store)
     graded: dict[str | None, dict] = {}
     for order in orders:
         order_subtotal = order.subtotal or Decimal("0.00")
@@ -13774,18 +13768,7 @@ async def report_condition(
             entry = graded.setdefault(item.condition_grade, {"quantity": Decimal("0"), "revenue": Decimal("0"), "cost": Decimal("0")})
             entry["quantity"] += item.quantity
             entry["revenue"] += item.line_total - discount_share
-            if item.cost_price is not None:
-                # Cost frozen at fulfillment — historical margin is immutable.
-                entry["cost"] += item.cost_price * item.quantity
-                continue
-            serial_costs = [Decimal(serial.cost_price or 0) + Decimal(serial.refurb_cost or 0) for serial in (item.serials or []) if serial.cost_price is not None or serial.refurb_cost is not None]
-            if serial_costs and len(serial_costs) == len(item.serials or []):
-                entry["cost"] += sum(serial_costs, Decimal("0"))
-            else:
-                unit_cost = variant_costs.get(item.variant_id) if item.variant_id else None
-                if unit_cost is None:
-                    unit_cost = product_costs.get(item.product_id)
-                entry["cost"] += (unit_cost or Decimal("0")) * item.quantity
+            entry["cost"] += await cost_resolver.item_cost(item)
 
     def grade_margin_percent(margin: Decimal, revenue: Decimal) -> float:
         return float((margin / revenue * Decimal("100")).quantize(Decimal("0.01"))) if revenue > 0 else 0.0
