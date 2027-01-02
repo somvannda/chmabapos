@@ -306,7 +306,11 @@ class CompanyRead(APIModel):
     time_format: str = ""
     # Named receipt layout templates shared across every store in the workspace.
     receipt_templates: dict[str, list[dict]] = Field(default_factory=dict)
+    receipt_active_template: str = ""
+    receipt_default_template: str = ""
     buyback_receipt_templates: dict[str, list[dict]] = Field(default_factory=dict)
+    buyback_receipt_active_template: str = ""
+    buyback_receipt_default_template: str = ""
     created_at: datetime
 
 
@@ -496,7 +500,11 @@ class CompanyUpdateRequest(BaseModel):
     # Named receipt layout templates shared across stores. Send the whole map to
     # replace it, or an empty map to clear it back to the built-in fallback.
     receipt_templates: dict[str, list[dict]] | None = None
+    receipt_active_template: str | None = None
+    receipt_default_template: str | None = None
     buyback_receipt_templates: dict[str, list[dict]] | None = None
+    buyback_receipt_active_template: str | None = None
+    buyback_receipt_default_template: str | None = None
 
     @field_validator("date_format", mode="after")
     @classmethod

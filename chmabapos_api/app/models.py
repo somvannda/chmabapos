@@ -207,10 +207,34 @@ class Company(Base):
         return value if isinstance(value, dict) else {}
 
     @property
+    def receipt_active_template(self) -> str:
+        """Sales receipt layout currently selected, shared across the company."""
+        value = (self.settings or {}).get("receipt_active_template")
+        return value if isinstance(value, str) else ""
+
+    @property
+    def receipt_default_template(self) -> str:
+        """Default sales receipt layout, shared across the company."""
+        value = (self.settings or {}).get("receipt_default_template")
+        return value if isinstance(value, str) else ""
+
+    @property
     def buyback_receipt_templates(self) -> dict:
         """Named buyback receipt layouts shared by every store in the company."""
         value = (self.settings or {}).get("buyback_receipt_templates")
         return value if isinstance(value, dict) else {}
+
+    @property
+    def buyback_receipt_active_template(self) -> str:
+        """Buyback receipt layout currently selected, shared across the company."""
+        value = (self.settings or {}).get("buyback_receipt_active_template")
+        return value if isinstance(value, str) else ""
+
+    @property
+    def buyback_receipt_default_template(self) -> str:
+        """Default buyback receipt layout, shared across the company."""
+        value = (self.settings or {}).get("buyback_receipt_default_template")
+        return value if isinstance(value, str) else ""
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 

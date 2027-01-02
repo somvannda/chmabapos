@@ -12157,12 +12157,32 @@ export interface components {
                     [key: string]: unknown;
                 }[];
             };
+            /**
+             * Receipt Active Template
+             * @default
+             */
+            receipt_active_template: string;
+            /**
+             * Receipt Default Template
+             * @default
+             */
+            receipt_default_template: string;
             /** Buyback Receipt Templates */
             buyback_receipt_templates?: {
                 [key: string]: {
                     [key: string]: unknown;
                 }[];
             };
+            /**
+             * Buyback Receipt Active Template
+             * @default
+             */
+            buyback_receipt_active_template: string;
+            /**
+             * Buyback Receipt Default Template
+             * @default
+             */
+            buyback_receipt_default_template: string;
             /**
              * Created At
              * Format: date-time
@@ -12205,12 +12225,20 @@ export interface components {
                     [key: string]: unknown;
                 }[];
             } | null;
+            /** Receipt Active Template */
+            receipt_active_template?: string | null;
+            /** Receipt Default Template */
+            receipt_default_template?: string | null;
             /** Buyback Receipt Templates */
             buyback_receipt_templates?: {
                 [key: string]: {
                     [key: string]: unknown;
                 }[];
             } | null;
+            /** Buyback Receipt Active Template */
+            buyback_receipt_active_template?: string | null;
+            /** Buyback Receipt Default Template */
+            buyback_receipt_default_template?: string | null;
         };
         /** ConditionBatteryBucket */
         ConditionBatteryBucket: {
